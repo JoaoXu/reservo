@@ -1,5 +1,9 @@
 # Deployment
 
+Production runs on AWS (eu-west-1); the Terraform and the step-by-step
+procedures are in [deploy/aws/README.md](../deploy/aws/README.md). This page
+covers what any deployment needs.
+
 The same image runs three ways: the web app (`node src/server.ts`), the
 worker (`node src/worker.ts`) and migrations (`node scripts/migrate.ts`).
 
@@ -7,72 +11,51 @@ worker (`node src/worker.ts`) and migrations (`node scripts/migrate.ts`).
 
 | Variable | Notes |
 |---|---|
-| `DATABASE_URL` | Postgres 14+ connection string. For Cloud SQL sockets, also set `PGHOST=/cloudsql/<instance>`. |
+| `DATABASE_URL` | Postgres 14+ connection string. A `PGHOST` starting with `/` (Unix socket directory) overrides the host. |
 | `DATA_ENCRYPTION_KEY` | 32 random bytes, base64. Encrypts payment keys. **Back it up**: losing it means every studio re-enters its keys. |
 | `CRON_SECRET` | Long random string for `POST /internal/cron`. |
 | `PUBLIC_BASE_URL` | Where ifthenpay callbacks land, e.g. `https://app.reservo.pt`. |
 | `PLATFORM_DOMAIN` | Studios get `<slug>.<PLATFORM_DOMAIN>`, e.g. `reservo.pt`. |
-| `TRUST_PROXY_HOPS` | `1` behind Cloud Run or an ALB. |
+| `TRUST_PROXY_HOPS` | `1` behind a load balancer (the ALB). |
 | `INLINE_WORKER` | `false` when a scheduler or the worker runs jobs. |
+| `MEDIA_STORAGE` | `s3` in production (default when `NODE_ENV=production`), `local` in development. |
+| `MEDIA_BUCKET`, `AWS_REGION` | S3 bucket for uploads. Credentials come from the ECS task role. |
+| `MEDIA_BASE_URL` | Where browsers load images from, e.g. `https://media.reservo.pt` (CloudFront). Also added to the CSP. |
+
+Optional: `MEDIA_DIR` (local storage folder, default `data/media`),
+`MEDIA_MAX_BYTES` (default 5 MB), `MEDIA_MAX_PER_TENANT` (default 200).
 
 Messages: `EMAIL_PROVIDER=brevo`, `SMS_PROVIDER=brevo`, `BREVO_API_KEY`,
 `EMAIL_FROM` (a domain verified in Brevo); `WHATSAPP_PROVIDER=meta`,
 `META_WHATSAPP_TOKEN`, `META_WHATSAPP_PHONE_ID` and the approved template names.
 
-## Google Cloud (recommended to start: cheapest at low traffic)
+## AWS shape
 
-`deploy/gcp/main.tf` creates Cloud Run, Cloud SQL (Postgres 16, backups and
-point-in-time recovery on), Secret Manager entries, a migration job and a
-Cloud Scheduler job that runs background work every minute.
-
-```bash
-gcloud artifacts repositories create reservo --repository-format=docker --location=europe-west1
-docker build -t europe-west1-docker.pkg.dev/$PROJECT/reservo/app:v1 .
-docker push europe-west1-docker.pkg.dev/$PROJECT/reservo/app:v1
-cd deploy/gcp
-terraform init
-terraform apply -var project_id=$PROJECT -var image=europe-west1-docker.pkg.dev/$PROJECT/reservo/app:v1
-gcloud run jobs execute reservo-migrate --region europe-west1 --wait
-```
-
-Domains: map `app.reservo.pt` and the wildcard `*.reservo.pt` to the service
-with a global external Application Load Balancer + serverless NEG and a
-Certificate Manager wildcard certificate (DNS authorisation). For studio
-custom domains, add each to the certificate map (or use Cloud Run domain
-mappings for a handful).
-
-Each deploy: build and push the image, `gcloud run jobs update reservo-migrate --image …`,
-execute it, then `gcloud run deploy reservo --image …`. Migrations are
-additive, so the old version keeps working while the new one rolls out.
-
-## AWS
-
-Equivalent setup:
-
-- **App:** ECS Fargate service (0.25 vCPU / 512 MB is plenty at first) behind
-  an Application Load Balancer with an ACM wildcard certificate for
-  `*.reservo.pt`; add each studio's custom domain as an extra certificate on
-  the HTTPS listener. Health check path `/healthz`. App Runner also works and
-  is simpler, at the cost of custom-domain limits.
-- **Database:** RDS for PostgreSQL 16, `db.t4g.micro`, automated backups 7+
-  days, encryption at rest, in private subnets. Allow 5432 only from the
-  service's security group.
+- **App:** ECS Fargate (ARM64, 0.25 vCPU / 512 MB) behind an Application
+  Load Balancer with an ACM wildcard certificate; health check `/healthz`;
+  rolling deploys with circuit-breaker rollback.
+- **Database:** RDS for PostgreSQL 16, `db.t4g.micro`, 7-day backups,
+  encrypted, private subnets, 5432 open only to the app's security group.
 - **Secrets:** Secrets Manager, injected as ECS task secrets.
-- **Jobs:** an EventBridge Scheduler rule every minute calling
-  `POST https://app.reservo.pt/internal/cron` (API destination with the bearer
-  token), or run a second ECS service with `node src/worker.ts`.
-- **Migrations:** a one-off ECS task with command `node scripts/migrate.ts`
-  before updating the service.
-- **Logs:** stdout JSON goes to CloudWatch Logs; create a metric filter on
-  `"level":"error"` and an alarm.
+- **Images:** private S3 bucket served through CloudFront (Origin Access
+  Control); the task role may only put/delete under `t/`.
+- **Jobs:** an EventBridge rule every minute calling
+  `POST https://app.<domain>/internal/cron` (API destination with the bearer
+  token).
+- **Migrations:** a one-off ECS task with `node scripts/migrate.ts`, run
+  before the service gets the new image. Migrations are additive, so the old
+  version keeps working while the new one rolls out.
+- **Logs and alarms:** JSON on stdout to CloudWatch Logs; alarms on 5xx, no
+  healthy task, `"level":"error"` lines and RDS CPU/storage, emailed via SNS.
 
 ## Operating it
 
-- **Backups:** test a restore once before your first paying customer.
-- **Alerts worth having:** 5xx rate, `/readyz` failures, `payment start failed`
-  and `callback with bad anti-phishing key` log lines, Cloud SQL CPU > 70%.
+- **Backups:** test an RDS restore once before the first paying customer.
+- **Alerts worth adding:** `/readyz` failures, `payment start failed` and
+  `callback with bad anti-phishing key` log lines.
 - **Rotating `DATA_ENCRYPTION_KEY`:** decrypt all `tenants.payment_secrets`
   with the old key and re-encrypt with the new one in a one-off script, then
   swap the secret.
 - **Uptime:** studios lose bookings if the site is down. Keep at least one
-  warm instance (`min_instance_count = 1`).
+  task running (`desired_count`); a second task and Multi-AZ RDS remove the
+  single points of failure.

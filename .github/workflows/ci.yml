@@ -41,5 +41,5 @@ jobs:
           tags: ${{ env.IMAGE }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      # Deploy step: see docs/DEPLOY.md (Cloud Run or ECS). Run
+      # Deploy step: see deploy/aws/README.md (make release). Run
       # `node scripts/migrate.ts` as a one-off job before shifting traffic.

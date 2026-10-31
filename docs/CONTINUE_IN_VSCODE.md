@@ -1,5 +1,9 @@
 # Continuing in VS Code with Claude Code
 
+> Historical: the original hand-off note from before the AWS deploy (it still
+> mentions eu-south-2; the deploy uses eu-west-1). Current state:
+> [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
 ## One-time setup on your computer
 
 1. Install: [VS Code](https://code.visualstudio.com/), the **Claude Code** extension
