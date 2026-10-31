@@ -21,8 +21,14 @@ EventBridge, all in Terraform (`deploy/aws/`).
 - **Multi-tenant, one database.** Every table carries `tenant_id`. Composite
   foreign keys `(tenant_id, id)` mean a booking can only point at a therapist,
   service or customer of the same studio, enforced by the database. The studio
-  is resolved from the request's Host header (custom domain, or
+  is resolved from the request's Host header (its own domain, or
   `<slug>.<PLATFORM_DOMAIN>`), cached for 30 s per instance.
+- **Own domains.** Each one has its own Route 53 zone and ACM certificate on
+  the ALB listener (`deploy/aws/domains.tf`). A domain is `pending` until a
+  check over HTTPS on the domain itself confirms DNS, certificate and
+  business; only then can it become primary. Public pages on a business's
+  other hosts redirect to the primary; the dashboard stays reachable on the
+  platform address.
 - **One template system, many businesses.** A business is rows plus a client
   file (`clients/<slug>.json`): business type (wording), template, curated
   palette and fonts, sections, services, team, hours. Site content is
@@ -87,8 +93,9 @@ EventBridge, all in Terraform (`deploy/aws/`).
 | Credential attacks | scrypt (N=2^15) password hashes; login rate-limited per IP and per account; equal timing for unknown emails; changing password signs out other devices. |
 | Enumeration | Booking links carry an HMAC token derived from the booking id; refs alone reveal nothing. |
 | Abuse | Rate limits on slots, booking, status polling, retries and webhooks; honeypot field on the booking form; request body capped at 64 KB; request and header timeouts. |
-| Clickjacking, sniffing | `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS over HTTPS. |
-| Open redirects | Redirects are only to relative paths. |
+| Clickjacking, sniffing | `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS over HTTPS (`includeSubDomains` only on the platform domain, never on a business's own domain, where it would force HTTPS on subdomains we don't serve). |
+| Host spoofing | The business comes from the `Host` header, which the ALB passes through. `X-Forwarded-Host` is ignored: the ALB never sets it, so it could only come from the client. |
+| Open redirects | Redirects are to relative paths, or to the business's primary domain from the database (never from the request). |
 | CSV injection | Exported cells starting with `= + - @` are neutralised. |
 | Image uploads | Owner only, CSRF token in a header plus same-origin check, 5 MB cap while reading, 200 per business. Format decided from the bytes (JPEG, PNG, WebP; never SVG or the file name), dimensions read without decoding, metadata stripped. Stored under server-generated names; served from a separate origin (CloudFront) with `nosniff`. CSP `img-src` allows only our own origin and the media origin. |
 | Secrets in logs | Logger redacts key/token/password fields; recipients are masked in the notifications table. |
@@ -115,7 +122,7 @@ EventBridge, all in Terraform (`deploy/aws/`).
 
 ## Scaling notes
 
-- Up to a few hundred studios fit on the smallest Cloud SQL / RDS instance.
+- Up to a few hundred studios fit on the smallest RDS instance.
   Booking traffic is tiny; the heaviest query is the slot search, three
   indexed queries per day viewed.
 - Watch connection count: instances × `DB_POOL_MAX` must stay below Postgres
@@ -123,7 +130,7 @@ EventBridge, all in Terraform (`deploy/aws/`).
 - Tenant cache is per instance (30 s). Settings changes show up on other
   instances within 30 s.
 - Static assets are served with ETags and immutable caching when versioned;
-  put a CDN (Cloud CDN / CloudFront) in front when traffic grows. Uploaded
+  put CloudFront in front when traffic grows. Uploaded
   images already go through CloudFront.
 - Images are served at upload size (at most 2000px). Thumbnails would need
   server-side resizing (`sharp`) or an image CDN.

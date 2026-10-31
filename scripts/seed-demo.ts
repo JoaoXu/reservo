@@ -9,6 +9,7 @@ import { sql, closeDb } from '../src/db.ts';
 import { isMain } from '../src/lib/main.ts';
 import { config } from '../src/config.ts';
 import { applyClient, parseClientSpec } from '../src/domain/provision.ts';
+import { ownDomains, restoreDomains } from '../src/domain/domains.ts';
 
 export const DEMO = {
   slug: 'mare',
@@ -19,12 +20,20 @@ export const DEMO = {
 const CLIENTS_DIR = join(import.meta.dirname, '..', 'clients');
 export const DEMO_FILE = join(CLIENTS_DIR, 'mare.json');
 
-/** Wipes a demo business (bookings included) and sets it up again from its file. */
+/**
+ * Wipes a demo business (bookings included) and sets it up again from its
+ * file. Its own domains (attached with tenant:domain) survive, with their status.
+ */
 export async function seedDemoFile(file: string, extraDomains: string[] = [], ownerPassword?: string): Promise<{ id: string; slug: string; name: string; email: string; password: string | null }> {
   const spec = parseClientSpec(JSON.parse(await readFile(file, 'utf8')));
   if (spec.status !== 'demo') throw new Error(`${file} is not a demo business`);
+  const [old] = await sql<{ id: string }[]>`select id from tenants where slug = ${spec.slug}`;
+  const keep = old ? await ownDomains(old.id) : [];
   await sql`delete from tenants where slug = ${spec.slug}`;
   const r = await applyClient(spec, { extraDomains, ownerPassword, baseDir: dirname(file) });
+  // Seed hosts (localhost, the ALB name) are re-added above; keep only domains
+  // that went through tenant:domain (pending, or checked at least once).
+  await restoreDomains(r.tenantId, keep.filter((d) => d.status === 'pending' || d.checked_at));
   return { id: r.tenantId, slug: spec.slug, name: spec.name, email: spec.owner.email, password: ownerPassword ?? spec.owner.password };
 }
 

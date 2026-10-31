@@ -14,6 +14,8 @@ import { signRequest } from '../src/lib/sigv4.ts';
 import { makeJpeg, makePng, makeWebp } from './helpers/images.ts';
 import { SpecError, parseClientSpec } from '../src/domain/provision.ts';
 import { t, tb } from '../src/lib/i18n.ts';
+import { DomainError, normalizeDomain } from '../src/domain/domains.ts';
+import { securityHeaders, type Ctx } from '../src/http/core.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -270,4 +272,19 @@ test('S3 request signing matches the example in the AWS documentation', () => {
     credentials: { accessKeyId: 'A', secretAccessKey: 'S', sessionToken: 'TOKEN' } });
   assert.equal(withToken['x-amz-security-token'], 'TOKEN');
   assert.match(withToken.authorization, /SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token,/);
+});
+
+test('own domains: names are normalised and platform addresses refused', () => {
+  assert.equal(normalizeDomain(' CasaLotus.PT. '), 'casalotus.pt');
+  assert.equal(normalizeDomain('maré.pt'), 'xn--mar-dma.pt', 'accented names become punycode');
+  for (const bad of ['casalotus', 'casa lotus.pt', '-x.pt', 'x-.pt', 'http://x.pt', '10.0.0.1', 'a..pt', 'mare.localhost', 'localhost']) {
+    assert.throws(() => normalizeDomain(bad), DomainError, bad);
+  }
+});
+
+test('HSTS covers subdomains only on the platform domain, never on a business\'s own domain', () => {
+  const hsts = (host: string) => securityHeaders({ host, nonce: 'n' } as Ctx, true)['strict-transport-security'];
+  assert.equal(hsts('mare.localhost'), 'max-age=31536000; includeSubDomains');
+  assert.equal(hsts('casalotus.pt'), 'max-age=31536000');
+  assert.equal(securityHeaders({ host: 'casalotus.pt', nonce: 'n' } as Ctx, false)['strict-transport-security'], undefined);
 });

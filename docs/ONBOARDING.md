@@ -85,17 +85,39 @@ section order, gallery, testimonials and FAQ. Changes go into a draft; **Preview
 4. Test with a €1 treatment: book it, pay with MB WAY, check it shows as paid,
    then refund from the ifthenpay back office.
 
-## Domain (optional)
+## Own domain (optional)
 
-If they own `casalotus.pt`:
-1. They (or you) add a CNAME `www` → your load balancer host, and an A/ALIAS
-   for the root if supported.
-2. Add the domain to the certificate (see DEPLOY.md) and to the studio:
-   ```sql
-   insert into tenant_domains (domain, tenant_id, is_primary)
-   select 'casalotus.pt', id, true from tenants where slug = 'casa-lotus';
-   update tenant_domains set is_primary = false where domain = 'casa-lotus.reservo.pt';
+Every business works at `<slug>.<platform domain>` from day one. If they have
+(or want) `casalotus.pt`, we host its DNS in Route 53, so their registrar
+only needs our name servers. Only the platform admin attaches domains.
+
+1. **Terraform:** add the domain to `deploy/aws/domains.tf` with
+   `attach = false`, plan, get the OK, apply. This creates the zone, the
+   certificate request and the records (apex and `www.` → load balancer).
+   Cost: $0.50/month per domain.
+2. **Registrar:** set the domain's name servers to the
+   `client_domain_name_servers` output (they, or you with their access).
+   Before switching, copy any records they still need (email MX, SPF,
+   verification TXT) into the new zone, or their email stops.
+3. **Attach:** once `dig NS casalotus.pt` shows the Route 53 servers, set
+   `attach = true` and apply. Terraform waits for the certificate, then puts
+   it on the HTTPS listener.
+4. **App:**
+   ```bash
+   make domain ARGS="add casa-lotus casalotus.pt"   # casalotus.pt + www., pending
+   make domain ARGS="check casa-lotus"              # over HTTPS: DNS, certificate, right business
+   make domain ARGS="primary casalotus.pt"
    ```
+   (`npm run tenant:domain -- ...` locally.) After `primary`, messages and
+   links use the domain, and public pages on `www.` and the platform address
+   redirect to it. The dashboard keeps working on the platform address.
+
+To stop using a domain: `make domain ARGS="remove casalotus.pt"` (and
+`www.`), then delete it from `domains.tf` and apply.
+
+A test domain that is a subdomain of our own zone (like
+`navalha.joaoxu.dev`) uses `delegate = true` instead of step 2, and can be
+attached in the same apply.
 
 ## Messages
 

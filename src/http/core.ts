@@ -103,9 +103,16 @@ export function clientIp(req: IncomingMessage): string {
   return req.socket.remoteAddress ?? '0.0.0.0';
 }
 
+// The ALB keeps the browser's Host header and never sets X-Forwarded-Host, so
+// that header could only come from the client: it is ignored, or a request
+// could pick its business by header.
 export function requestHost(req: IncomingMessage): string {
-  const fwd = config.trustProxyHops > 0 ? req.headers['x-forwarded-host'] : undefined;
-  return String(fwd ?? req.headers.host ?? '').split(',')[0].trim().toLowerCase().replace(/:\d+$/, '');
+  return String(req.headers.host ?? '').trim().toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
+}
+
+/** The platform's own hosts: the platform domain and <anything>.<platform domain>. */
+export function isPlatformHost(host: string): boolean {
+  return host === config.platformDomain || host.endsWith('.' + config.platformDomain);
 }
 
 export function isSecureRequest(req: IncomingMessage): boolean {
@@ -223,7 +230,9 @@ export function securityHeaders(ctx: Ctx, secure: boolean): Record<string, strin
     'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
     'cross-origin-opener-policy': 'same-origin',
   };
-  if (secure) h['strict-transport-security'] = 'max-age=31536000; includeSubDomains';
+  // includeSubDomains only on our own domain: on a business's own domain it
+  // would force HTTPS on all their other subdomains, which we don't serve.
+  if (secure) h['strict-transport-security'] = `max-age=31536000${isPlatformHost(ctx.host) ? '; includeSubDomains' : ''}`;
   return h;
 }
 

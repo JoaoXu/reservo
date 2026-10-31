@@ -1,6 +1,6 @@
 # Project status
 
-Snapshot: **28 Oct 2026**. Update this file when a phase ships or a known
+Snapshot: **31 Oct 2026**. Update this file when a phase ships or a known
 issue is fixed. Prioritised work is in [NEXT_STEPS.md](NEXT_STEPS.md); design
 detail in [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -8,10 +8,10 @@ detail in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | | |
 |---|---|
-| Last commit | `64c7b16` (docs), last code commit `ed76c0d` (phase 3); pushed to `origin/main` |
+| Last commit | `99131b0` (docs), pushed. Working tree: phase 4 and a docs/GCP cleanup, not committed yet |
 | Production | AWS eu-west-1, ECS task definition `reservo:5`, image `ed76c0d` |
-| Schema | migrations `001`–`004` applied in production |
-| Tests | 40 (21 unit, 19 integration), all passing; typecheck clean |
+| Schema | migrations `001`–`004` in production; `005` (domain status) written, local only |
+| Tests | 43 (23 unit, 20 integration), all passing; typecheck clean |
 | Platform host | https://app.reservo.joaoxu.dev |
 | Demos | https://mare.reservo.joaoxu.dev (massage, Classic), https://navalha.reservo.joaoxu.dev (barber, Studio) |
 | Images | https://media.reservo.joaoxu.dev (CloudFront → private S3) |
@@ -88,6 +88,28 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
   on the second request), GPS stripping, and deleting. Direct S3 access
   returns 403.
 
+### Platform phase 4: own domains (built 31 Oct, not released)
+- `deploy/aws/domains.tf`, one entry per domain:
+  - each domain gets its own Route 53 zone, an ACM certificate for the apex
+    and `www.`, A aliases to the ALB, and a listener certificate;
+  - `delegate` adds the NS records for test subdomains of our zone;
+  - real domains get a `client_domain_name_servers` output to set at the
+    registrar;
+  - `attach` waits for the certificate.
+- Migration `005`: domain status `pending`/`active`, `checked_at`, at most one
+  primary domain per business.
+- `npm run tenant:domain -- list|add|check|primary|remove`; `make domain
+  ARGS=...` runs it in production.
+- `check` fetches `https://<domain>/.well-known/reservo-domain`. Getting the
+  right slug back proves DNS, the certificate and the mapping in one step.
+- Only an active primary domain is used for links. Public GETs on other hosts
+  get a 301 to it (cached for a day). The dashboard, previews and the API
+  stay on the platform address.
+- Reseeding a demo keeps its own domains.
+- Security fixes in the same change: `X-Forwarded-Host` is ignored, and HSTS
+  `includeSubDomains` is sent only on platform hosts.
+- Test domain: `navalha.joaoxu.dev` + `www` for the Navalha demo.
+
 ### Infrastructure (`deploy/aws/`)
 - ECS Fargate ARM64 (1 task, 0.25 vCPU / 512 MB) with a circuit breaker.
 - ALB with HTTPS and an HTTP→HTTPS redirect.
@@ -104,8 +126,8 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 
 | Item | State |
 |---|---|
-| Phase 4: custom domains per business | Designed (option A: one ACM cert per domain on the ALB, DNS in Route 53), not started. Waiting on the founder's choice: build now with a second test domain, or wait for the first client's domain. |
-| Phase 5: hardening | Not started: Postgres RLS, ignore client `X-Forwarded-Host`, wider cross-tenant/caching tests. |
+| Phase 4: own domains | Built and tested locally; needs commit, release (migration `005`), `domains.tf` apply, then `make domain` add/check/primary for `navalha.joaoxu.dev`. Not built: a dashboard view of the domains (admin CLI only). |
+| Phase 5: hardening | Not started: Postgres RLS, wider cross-tenant/caching tests, `sslmode=verify-full`. |
 | Real payments | ifthenpay never called for real; Multibanco sandbox path is a guess. |
 | Real messages | Brevo, SMS and WhatsApp code untested against the real APIs; templates not approved in Meta. |
 | Automated deploy | `make release` is manual; `ci.yml` builds and pushes to GHCR, which AWS doesn't use. GitHub Actions → AWS via OIDC not done. |
@@ -115,11 +137,9 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 
 ## Known issues and technical debt
 
-- **`X-Forwarded-Host` is trusted** whenever `TRUST_PROXY_HOPS > 0`
-  (`src/http/core.ts:107`). The ALB passes a client-sent value through, so a
-  request can choose its tenant by header. This is harmless today because
-  nothing caches by host, but it must be fixed before a cache sits in front
-  (phase 5).
+- **Production still trusts `X-Forwarded-Host`** until phase 4 is released.
+  The ALB passes a client-sent value through, so a request can choose its
+  business by header. The fix is in the working tree.
 - **No row-level security yet.** Isolation relies on every query filtering by
   `tenant_id` and on the composite FKs.
 - **Tenant cache is per process (30 s).** With more than one task, settings
@@ -131,46 +151,36 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
   cancelled-booking wording doesn't say so yet.
 - **Images are not resized server-side.** The browser does it, but client
   files and non-browser uploads are only capped at 5 MB.
-- **GCP Terraform has drifted** (`deploy/gcp/`): it has no media storage
-  settings, so production there would default to `MEDIA_STORAGE=s3` with no
-  bucket. It is either maintained or deleted (open decision).
+- **Own domains are attached in two places**: `domains.tf` (certificate,
+  DNS) and the database (`tenant:domain`). The `check` step catches a
+  mismatch, but nothing syncs them automatically.
+- **Redirects are cached by browsers for a day.** If a client's domain lapses,
+  remove it (`tenant:domain remove`) and visitors of the platform address
+  recover within 24 h.
 
-## Documentation drift (docs only, not fixed yet)
+## Documentation drift
 
-- `.env.example` points to `docs/OPERATIONS.md`, which doesn't exist (the
-  key-rotation notes are in `docs/DEPLOY.md` › Operating it), and it doesn't
-  list the `MEDIA_*` variables.
-- `docs/DEPLOY.md` still calls Google Cloud "recommended to start". AWS was
-  chosen.
-- `docs/CONTINUE_IN_VSCODE.md` is the original hand-off note (region
-  `eu-south-2`, "next task: deploy to AWS"). It is historical.
-- `docs/ONBOARDING.md` › Domain describes the manual SQL and CNAME approach.
-  Phase 4 replaces it.
-- `deploy/aws/README.md` cost table doesn't list Route 53 ($0.50) or
-  CloudFront/S3 (free tier).
+Fixed on 31 Oct 2026 (in the working tree):
+- `.env.example`: dead `OPERATIONS.md` link removed, `MEDIA_*` variables
+  added.
+- `DEPLOY.md`: now AWS-only.
+- `CONTINUE_IN_VSCODE.md`: marked historical.
+- `deploy/aws/README.md`: diagram, file table and cost table updated.
+- `ONBOARDING.md` › Own domain: rewritten for phase 4.
 
-## Not recoverable from the code or the conversation summary
+`deploy/gcp/` was removed.
 
-Each of these needs the founder to confirm.
+## Answers from the founder (31 Oct 2026)
 
-1. **SNS alarm subscription**: was the confirmation email clicked? The alarms
-   show OK, but that doesn't prove anyone gets the emails.
-2. **`DATA_ENCRYPTION_KEY` backup**: is it in a password manager outside AWS?
-3. **CI on GitHub**: did the pushes of `ed76c0d` / `64c7b16` pass? `gh` isn't
-   installed here, so this wasn't checked.
-4. **Backup of local-only files**: `deploy/aws/terraform.tfvars`,
-   `deploy/aws/bootstrap/terraform.tfstate`, `.env`.
-5. **Phase 4 approach**: build now with a second test domain, or wait for a
-   real client domain. This was asked and not answered.
-6. **External accounts**: the status of the ifthenpay contract, Brevo, the
-   Meta Business / WhatsApp templates, and SMS sender registration.
-7. **Business plan and pitch deck** (Claude Docs "Reservo Business Plan" /
-   "Reservo Pitch"): their contents aren't in the repo. Pricing and the
-   founding-partner terms in CLAUDE.md may be out of date.
-8. **`deploy/gcp/`**: keep or delete?
-9. **Data processing agreement for studios**: does a template exist yet? It
-   should list CloudFront edges (EU + North America) as a sub-processor
-   location.
-10. **Terraform credentials**: last session used a `credential_process`
-    config in a temporary scratchpad folder, which is gone. Recreate it as in
-    `deploy/aws/README.md` › Credentials.
+| # | Question | Answer |
+|---|---|---|
+| 1 | SNS alarm subscription confirmed | Yes |
+| 2 | `DATA_ENCRYPTION_KEY` backed up outside AWS | Yes |
+| 3 | CI green on GitHub | Yes |
+| 4 | Local-only files backed up | Checked: **no**. Time Machine isn't configured and `~/projects` isn't synced. The risk is low: `terraform.tfvars` holds 4 non-secret values (see `.example` and CLAUDE.md), the bootstrap state only describes the state bucket (re-importable), and `.env` is dev-only. A laptop backup is still worth having. |
+| 5 | Phase 4 test domain | Build now, on a subzone of `joaoxu.dev` (`navalha.joaoxu.dev`), with support for a real registrar domain |
+| 6 | ifthenpay / messaging accounts | Later, along with testing |
+| 7 | Business plan / pitch deck | Look at later |
+| 8 | `deploy/gcp/` | Removed |
+| 9 | Data processing agreement template | None yet. One is needed (see NEXT_STEPS) |
+| 10 | Terraform credentials | The `credential_process` config still exists in the session scratchpad under `/private/tmp`, but macOS clears that folder eventually. Recreate it as in `deploy/aws/README.md` › Credentials when it's gone. |

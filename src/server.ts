@@ -8,15 +8,15 @@ import { log } from './lib/log.ts';
 import { html } from './lib/html.ts';
 import { pickLocale } from './lib/i18n.ts';
 import {
-  HttpError, Router, clientIp, cookie, htmlReply, isSecureRequest, jsonReply, newNonce, parseCookies, requestHost, securityHeaders,
+  HttpError, Router, clientIp, cookie, htmlReply, isPlatformHost, isSecureRequest, jsonReply, newNonce, parseCookies, requestHost, securityHeaders,
   type Ctx, type Handler, type Reply,
 } from './http/core.ts';
 import { loadSession } from './http/guards.ts';
-import { tenantForHost } from './domain/tenants.ts';
+import { tenantBaseUrl, tenantForHost, type Tenant } from './domain/tenants.ts';
 import { startJobLoop } from './domain/jobs.ts';
 import { homePage, policyPage, privacyPage } from './web/site.ts';
 import { apiBookingStatus, apiCreateBooking, apiDays, apiRetryPayment, apiSlots, bookingIcs, bookingPage, cancelByCustomer, manageBookingPage, paymentPage } from './web/booking.ts';
-import { cron, healthz, ifthenpayCallback, mbwayNotification, mockCardPage, mockCardSubmit, mockMultibancoPay, readyz } from './web/hooks.ts';
+import { cron, domainProbe, healthz, ifthenpayCallback, mbwayNotification, mockCardPage, mockCardSubmit, mockMultibancoPay, readyz } from './web/hooks.ts';
 import { accountPage, changeLanguage, changePassword, loginPage, loginSubmit, logout, requireAdmin, requireOwner } from './web/admin/auth.ts';
 import { adminSlots, agenda, bookingAction, bookingDetail, bookingList, bookingPay, newBookingForm, newBookingSubmit } from './web/admin/bookings.ts';
 import { serviceForm, serviceSave, servicesPage, staffForm, staffSave, teamPage, timeOffAdd, timeOffDelete, timeOffPage } from './web/admin/catalog.ts';
@@ -30,10 +30,25 @@ import { sitePage } from './web/layout.ts';
 const platform = new Router()
   .get('/healthz', healthz)
   .get('/readyz', readyz)
+  .get('/.well-known/reservo-domain', domainProbe)
   .post('/internal/cron', cron)
   .get('/media/t/:tenant/:file', localMedia)
   .get('/hooks/ifthenpay/:tenantId', ifthenpayCallback)
   .post('/hooks/ifthenpay/:tenantId/mbway-notification', mbwayNotification);
+
+/**
+ * Public pages on a business's other hosts (www., the platform subdomain) move
+ * to its primary own domain once that is active. The dashboard, previews and
+ * API calls stay where they are, so the platform address keeps working as a
+ * fallback. A day's cache, not forever: a lapsed domain must be undoable.
+ */
+function primaryDomainRedirect(ctx: Ctx, t: Tenant): Reply | null {
+  const primary = t.primary_domain;
+  if (!primary || isPlatformHost(primary) || ctx.host === primary) return null;
+  if (ctx.method !== 'GET' && ctx.method !== 'HEAD') return null;
+  if (/^\/(admin|api)(\/|$)/.test(ctx.path) || ctx.query.has('preview')) return null;
+  return { status: 301, headers: { location: tenantBaseUrl(t) + ctx.url.pathname + ctx.url.search, 'cache-control': 'public, max-age=86400' } };
+}
 
 // Routes on a studio's own site.
 const a = requireAdmin, o = requireOwner;
@@ -176,8 +191,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         reply = await p.handler(ctx);
       } else {
         ctx.tenant = await tenantForHost(ctx.host);
+        const moved = ctx.tenant && primaryDomainRedirect(ctx, ctx.tenant);
         if (!ctx.tenant) {
           reply = htmlReply(html`<!doctype html><meta charset="utf-8"><title>Reservo</title><p>Reservo: no studio is configured for ${ctx.host}.</p>`, 404);
+        } else if (moved) {
+          reply = moved;
         } else {
           const lc = chooseLocale(ctx);
           ctx.locale = lc.locale;

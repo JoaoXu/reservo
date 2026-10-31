@@ -82,12 +82,20 @@ TypeScript directly: there is no build step.
   content and stripped of metadata (`src/lib/images.ts`); S3 calls are signed
   by hand (`src/lib/sigv4.ts`, tested against the AWS example). CSP `img-src`
   is `'self' data:` plus the media origin: no external image links.
+- **Own domains** (`src/domain/domains.ts`, `npm run tenant:domain`,
+  `deploy/aws/domains.tf`): only the platform admin attaches them. A domain is
+  `pending` until `check` fetches `https://<domain>/.well-known/reservo-domain`
+  and gets the right slug; only active domains become primary, and only the
+  active primary is used for links (`tenantBaseUrl`) and redirects. The
+  platform address `<slug>.<PLATFORM_DOMAIN>` always stays as a fallback and
+  can't be removed. Never trust `X-Forwarded-Host`; HSTS `includeSubDomains`
+  only on platform hosts.
 - **Design is curated** (`src/domain/design.ts`): templates, font pairings and
   preset palettes. Every palette, preset or custom, must pass the contrast
   rules (4.5:1); Studio CSS never puts accent-coloured text on ink.
 
 Map: `src/domain/` (bookings, availability, payments/ifthenpay, notify, jobs,
-sites, design, media, provision), `src/lib/` (i18n, images, sigv4, time,
+sites, design, media, domains, provision), `src/lib/` (i18n, images, sigv4, time,
 crypto), `src/web/` (site, booking flow, hooks, admin), `src/http/` (router,
 sessions, rate limits, CSP), `clients/` (one JSON file per business + photos),
 `docs/` (ARCHITECTURE, DEPLOY, ONBOARDING, **PROJECT_STATUS**, **NEXT_STEPS**).
@@ -101,9 +109,9 @@ current when a phase ships.
 Done and tested locally: template, booking engine (DB exclusion constraint
 prevents double bookings), ifthenpay MB WAY/Multibanco/card client and
 webhooks, mock gateway for demos, owner dashboard, reminders job, RGPD
-export/erasure, Dockerfile, docker-compose, CI workflow, GCP Terraform
-(`deploy/gcp/`, not kept in step since the AWS move: no media storage),
-static demo export (`npm run demo:export`). 40 tests, typecheck clean.
+export/erasure, Dockerfile, docker-compose, CI workflow, static demo export
+(`npm run demo:export`). 43 tests, typecheck clean. (The GCP Terraform was
+removed on 31 Oct 2026: AWS is the only deployment target.)
 
 **Deployed on AWS** since 20 Oct 2026 (`deploy/aws/`). Platform phases 1–3
 are live: image `ed76c0d`, ECS task definition `reservo:5`, migrations up to
@@ -191,12 +199,18 @@ platform subdomain kept as preview/fallback; S3 access signed by hand with
    put/delete under `t/*`, S3 gateway endpoint, CSP without `https:` images.
    Demo photos are Unsplash (see `clients/CREDITS.md`). No server-side
    resizing/thumbnails yet (would need `sharp` or an image CDN).
-4. Custom domains: domains map in Terraform (zone, cert, alias apex + www,
-   listener certificate), domain status pending -> active, `tenant:domain`
-   command, primary-domain redirect. Only the platform admin attaches domains.
-5. Hardening: Postgres row-level security; ignore client `X-Forwarded-Host`
-   behind the ALB (it passes the header through; matters once a cache sits in
-   front); wider cross-tenant and caching tests.
+4. **Built 31 Oct, not yet released:** own domains. `domains.tf` (zone,
+   certificate for apex + www, aliases, listener certificate; `delegate` for
+   test subdomains of our zone, name servers output for real domains,
+   `attach` once delegated), migration `005` (status pending/active, one
+   primary per business), `tenant:domain` command (`make domain`), the
+   `/.well-known/reservo-domain` probe, primary-domain redirects, demos keep
+   their own domains across reseeds. Also: `X-Forwarded-Host` ignored, HSTS
+   `includeSubDomains` only on platform hosts. Test domain:
+   `navalha.joaoxu.dev` (+ www) for the Navalha demo, delegated from the
+   `joaoxu.dev` zone.
+5. Hardening: Postgres row-level security; wider cross-tenant and caching
+   tests; `sslmode=verify-full`.
 
 Other open items: GitHub Actions deploy to AWS with OIDC; ifthenpay sandbox
 test and an RDS restore test before the first paying business; Multi-AZ

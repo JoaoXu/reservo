@@ -21,7 +21,7 @@ businesses (`clients/mare.json`) and is seeded with `npm run seed:demo`.
 | Messages | Confirmation, Multibanco reference, 24 h reminder, cancellation, owner alerts. WhatsApp (Meta Cloud API templates) or SMS, plus email (Brevo). |
 | Customer self-service | Private link to view, add to calendar (.ics) or cancel within the studio's window. |
 | Owner dashboard | Day agenda per therapist, booking list and search, phone/WhatsApp bookings, record cash/terminal payments, no-shows, treatments, team and weekly hours, time off, site texts and colours, booking rules, payment keys, customers with CSV export and erasure. |
-| Ops | Health checks, JSON logs, background jobs safe to run on many replicas, migrations with locking, Dockerfile, docker-compose, CI, Terraform for Google Cloud. |
+| Ops | Health checks, JSON logs, background jobs safe to run on many replicas, migrations with locking, Dockerfile, docker-compose, CI, Terraform for AWS. |
 
 ## Run it locally
 
@@ -66,7 +66,11 @@ npm run tenant:apply -- clients/casa-lotus.json --dry-run
 npm run tenant:apply -- clients/casa-lotus.json
 ```
 
-Then follow [docs/ONBOARDING.md](docs/ONBOARDING.md): file format, ifthenpay keys and callback, domain.
+It is live at `casa-lotus.<platform domain>` straight away. Their own domain
+(`casalotus.pt`) is attached with `npm run tenant:domain` plus an entry in
+`deploy/aws/domains.tf`.
+
+Then follow [docs/ONBOARDING.md](docs/ONBOARDING.md): file format, ifthenpay keys and callback, own domain.
 
 ## Project layout
 
@@ -83,8 +87,7 @@ public/                CSS, browser JS, self-hosted fonts
 migrations/            SQL schema
 clients/               one JSON file per business (mare.json is the fictional demo)
 scripts/               migrate, seed demo, apply client file, export static demo
-deploy/aws/            Terraform: ECS Fargate + ALB + RDS + Route 53 (live)
-deploy/gcp/            Terraform: Cloud Run + Cloud SQL + Secret Manager + Scheduler
+deploy/aws/            Terraform: ECS Fargate + ALB + RDS + S3/CloudFront + Route 53 (live)
 docs/                  architecture, deployment, onboarding
 ```
 

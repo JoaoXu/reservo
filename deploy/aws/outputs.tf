@@ -30,3 +30,7 @@ output "acm_validation_records" {
     for o in aws_acm_certificate.main[0].domain_validation_options : { name = o.resource_record_name, type = o.resource_record_type, value = o.resource_record_value }
   ]
 }
+output "client_domain_name_servers" {
+  description = "Set these at the registrar of each own domain that isn't delegated from our zone"
+  value       = { for d, z in aws_route53_zone.client : d => z.name_servers }
+}

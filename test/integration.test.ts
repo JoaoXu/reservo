@@ -611,3 +611,69 @@ test('photos: team photos come from the library; the gallery shows chosen photos
 
   await applyClient(parseClientSpec(JSON.parse(await readFile(DEMO_FILE, 'utf8'))), { overwriteSite: true, baseDir: CLIENTS_DIR });
 });
+
+test('own domains: pending until checked, then primary; other hosts redirect, the dashboard stays', async () => {
+  const { DomainError, addDomain, checkDomains, listDomains, removeDomain, setPrimary } = await import('../src/domain/domains.ts');
+  const { config } = await import('../src/config.ts');
+  const navalhaFile = DEMO_FILE.replace('mare.json', 'navalha.json');
+  const navalha = await seedDemoFile(navalhaFile);
+  // The real probe, reached with the domain as Host (the HTTPS part is what production adds).
+  const viaServer = async (domain: string) => {
+    const r = await call('GET', '/.well-known/reservo-domain', { host: domain });
+    if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+    return JSON.parse(r.text) as { slug: string };
+  };
+  const own = async (id: string) => (await listDomains(id)).filter((d) => d.domain.endsWith('navalha.test'));
+
+  assert.deepEqual(await addDomain(navalha.id, 'Navalha.Test'), ['navalha.test', 'www.navalha.test']);
+  await assert.rejects(addDomain(tenantId, 'www.navalha.test'), DomainError, 'one domain, one business');
+  await assert.rejects(addDomain(navalha.id, 'mare.localhost'), DomainError, 'platform addresses are not own domains');
+
+  // Pending: served (that is how the check reaches it), but nothing points or redirects to it.
+  assert.equal((await call('GET', '/', { host: 'navalha.test' })).status, 200);
+  assert.equal((await call('GET', '/', { host: 'navalha.localhost' })).status, 200);
+  await assert.rejects(setPrimary('navalha.test'), DomainError, 'a pending domain cannot be primary');
+  assert.equal((await call('GET', '/.well-known/reservo-domain', { host: 'unknown.test' })).status, 404);
+
+  // Answering for another business fails the check and changes nothing.
+  assert.ok((await checkDomains(navalha.id, async () => ({ slug: 'mare' }))).every((c) => !c.ok));
+  assert.ok((await own(navalha.id)).every((d) => d.status === 'pending'));
+
+  const checks = await checkDomains(navalha.id, viaServer);
+  assert.deepEqual(checks.map((c) => [c.domain, c.ok]), [['navalha.test', true], ['www.navalha.test', true]]);
+  await setPrimary('navalha.test');
+  assert.equal((await tenantById(navalha.id))!.primary_domain, 'navalha.test', 'links now use the own domain');
+
+  const moved = await call('GET', '/marcar?x=1', { host: 'navalha.localhost' });
+  assert.equal(moved.status, 301);
+  assert.equal(moved.headers.location, 'https://navalha.test/marcar?x=1');
+  assert.equal((await call('GET', '/', { host: 'www.navalha.test' })).headers.location, 'https://navalha.test/');
+  assert.equal((await call('GET', '/', { host: 'navalha.test' })).status, 200);
+  assert.equal((await call('GET', '/admin/login', { host: 'navalha.localhost' })).status, 200, 'the dashboard stays on the platform address');
+  assert.notEqual((await call('GET', '/?preview=1', { host: 'navalha.localhost' })).status, 301, 'previews stay too');
+  assert.notEqual((await call('POST', '/admin/login', { host: 'navalha.localhost', form: { email: 'x@x.pt', password: 'x' } })).status, 301, 'only GETs move');
+  assert.equal((await call('GET', '/')).status, 200, 'other businesses are unaffected');
+
+  // A client-sent X-Forwarded-Host can't pick the business, even behind a proxy.
+  const proxy = config as { trustProxyHops: number };
+  const hops = proxy.trustProxyHops;
+  proxy.trustProxyHops = 1;
+  try {
+    const r = await call('GET', '/', { headers: { 'x-forwarded-host': 'navalha.test' } });
+    assert.equal(r.status, 200);
+    assert.match(r.text, /Maré/);
+  } finally {
+    proxy.trustProxyHops = hops;
+  }
+
+  // Re-seeding a demo keeps its own domains and their status.
+  const again = await seedDemoFile(navalhaFile);
+  assert.deepEqual((await own(again.id)).map((d) => [d.domain, d.status, d.is_primary]), [['navalha.test', 'active', true], ['www.navalha.test', 'active', false]]);
+
+  // Removing the primary hands it back to the platform address.
+  await assert.rejects(removeDomain('navalha.localhost'), DomainError);
+  await removeDomain('navalha.test');
+  await removeDomain('www.navalha.test');
+  assert.equal((await tenantById(again.id))!.primary_domain, 'navalha.localhost');
+  assert.equal((await call('GET', '/', { host: 'navalha.localhost' })).status, 200);
+});

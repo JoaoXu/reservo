@@ -5,8 +5,10 @@ Manager, CloudWatch alarms to email. Region `eu-west-1`. Terraform state in S3
 with native locking.
 
 ```
-internet ─▶ ALB :80 (:443 later) ─▶ ECS task :8080 (public subnet, public IP,
-                                     SG: only from ALB) ─▶ RDS :5432 (private subnet)
+internet ─▶ ALB :443 (:80 redirects) ─▶ ECS task :8080 (public subnet, public IP,
+                                         SG: only from ALB) ─▶ RDS :5432 (private subnet)
+                                                            └─▶ S3 media (gateway endpoint)
+internet ─▶ CloudFront media.<domain> ─▶ S3 media (private, Origin Access Control)
 ```
 
 No NAT gateway (saves ~€35/month): tasks sit in public subnets with a public
@@ -24,7 +26,9 @@ security group accepts connections only from the ALB.
 | `secrets.tf` | `DATABASE_URL`, `DATA_ENCRYPTION_KEY`, `CRON_SECRET` in Secrets Manager |
 | `ecs.tf` | ECR, log group, IAM, task definitions (app + one-off migrate), service |
 | `alb.tf` | Load balancer, target group (`/healthz`), HTTP listener |
-| `https.tf` | **Off for now.** ACM certificate, HTTPS listener, EventBridge cron |
+| `https.tf` | ACM wildcard certificate, HTTPS listener + redirect, Route 53 records, EventBridge cron |
+| `domains.tf` | Businesses' own domains: zone, certificate (apex + www), alias records, listener certificate |
+| `media.tf` | S3 media bucket, CloudFront + us-east-1 certificate, ECS task role, S3 gateway endpoint |
 | `monitoring.tf` | SNS email + alarms: 5xx, no healthy task, error logs, RDS CPU/storage |
 | `run-task.sh` | Runs a one-off task (migrations, seed) and waits for the exit code |
 
@@ -91,6 +95,14 @@ ACM validation CNAMEs, point `app.` and `*.` at the ALB, then set
 task (`INLINE_WORKER=true`) to an EventBridge rule calling `/internal/cron`
 every minute (API destinations require HTTPS). Re-run `make seed` afterwards.
 
+## Businesses' own domains
+
+Listed in `domains.tf` (committed; one entry per domain). The whole procedure,
+registrar step included, is in `docs/ONBOARDING.md` › Own domain. In short:
+apply with `attach = false`, point the registrar at the
+`client_domain_name_servers` output, set `attach = true` and apply, then
+`make domain ARGS="add|check|primary ..."`. $0.50/month per domain.
+
 ## Known limits
 
 - Without HTTPS (no `domain_name`), the demo's simulated card payment and the
@@ -108,7 +120,9 @@ every minute (API destinations require HTTPS). Re-run `make seed` afterwards.
 | Public IPv4: 2 ALB + 1 task | ~11 |
 | Fargate ARM 0.25 vCPU / 0.5 GB, 1 task | ~7 |
 | Secrets Manager (3), alarms (6), logs, ECR, S3 | ~3 |
-| **Total** | **~56 (≈ €52)** |
+| Route 53 hosted zone | 0.50 |
+| CloudFront (always-free tier: 1 TB, 10M requests) | 0 |
+| **Total** | **~57 (≈ €53)** |
 
 Multi-AZ RDS adds ~€14; a second always-on task ~€10 (6.5 compute + 3.4 IP).
 

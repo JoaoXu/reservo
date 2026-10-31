@@ -89,13 +89,13 @@ export async function tenantForHost(host: string): Promise<Tenant | null> {
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.tenant;
 
   let rows = await sql<Tenant[]>`
-    select t.*, (select domain from tenant_domains p where p.tenant_id = t.id and p.is_primary limit 1) as primary_domain
+    select t.*, (select domain from tenant_domains p where p.tenant_id = t.id and p.is_primary and p.status = 'active') as primary_domain
     from tenant_domains d join tenants t on t.id = d.tenant_id
     where d.domain = ${host} and t.status <> 'suspended'`;
   if (!rows.length && host.endsWith('.' + config.platformDomain)) {
     const slug = host.slice(0, -(config.platformDomain.length + 1));
     rows = await sql<Tenant[]>`
-      select t.*, (select domain from tenant_domains p where p.tenant_id = t.id and p.is_primary limit 1) as primary_domain
+      select t.*, (select domain from tenant_domains p where p.tenant_id = t.id and p.is_primary and p.status = 'active') as primary_domain
       from tenants t where slug = ${slug} and status <> 'suspended'`;
   }
   const tenant = rows[0] ?? null;
@@ -106,7 +106,7 @@ export async function tenantForHost(host: string): Promise<Tenant | null> {
 
 export async function tenantById(id: string, tx: Tx = sql): Promise<Tenant | null> {
   const rows = await tx<Tenant[]>`
-    select t.*, (select domain from tenant_domains p where p.tenant_id = t.id and p.is_primary limit 1) as primary_domain
+    select t.*, (select domain from tenant_domains p where p.tenant_id = t.id and p.is_primary and p.status = 'active') as primary_domain
     from tenants t where id = ${id}`;
   return rows[0] ?? null;
 }

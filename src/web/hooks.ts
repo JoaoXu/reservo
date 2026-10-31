@@ -130,7 +130,19 @@ export async function readyz(): Promise<Reply> {
   }
 }
 
-/** For Cloud Scheduler / EventBridge: POST with "Authorization: Bearer <CRON_SECRET>". */
+/**
+ * Which business this host serves, for `tenant:domain check`. Reached over
+ * HTTPS on the domain itself, it proves DNS, certificate and mapping at once.
+ * Reads the table directly: the tenant cache could still hold "no business".
+ */
+export async function domainProbe(ctx: Ctx): Promise<Reply> {
+  const [row] = await sql<{ slug: string }[]>`
+    select t.slug from tenant_domains d join tenants t on t.id = d.tenant_id
+    where d.domain = ${ctx.host} and t.status <> 'suspended'`;
+  return row ? jsonReply({ slug: row.slug }, 200, { 'cache-control': 'no-store' }) : jsonReply({ error: 'unknown host' }, 404, { 'cache-control': 'no-store' });
+}
+
+/** For EventBridge: POST with "Authorization: Bearer <CRON_SECRET>". */
 export async function cron(ctx: Ctx): Promise<Reply> {
   const auth = String(ctx.req.headers.authorization ?? '');
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';

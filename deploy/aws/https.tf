@@ -15,7 +15,7 @@
 #      calling POST /internal/cron every minute.
 #
 # Then re-run the demo seed so mare.example.pt becomes the studio's domain.
-# Studio custom domains: add each certificate with aws_lb_listener_certificate.
+# Businesses' own domains (casalotus.pt): domains.tf.
 
 variable "domain_name" {
   type        = string

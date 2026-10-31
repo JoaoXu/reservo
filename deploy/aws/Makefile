@@ -55,6 +55,12 @@ release: push migrate-def migrate
 seed:
 	./run-task.sh node scripts/seed-demo.ts $(call out,seed_extra_domains) $(SEED_ARGS)
 
+# A business's own domains (scripts/tenant-domain.ts), against production:
+#   make domain ARGS="add navalha navalha.joaoxu.dev"   then apply domains.tf
+#   make domain ARGS="check navalha"                    then ARGS="primary navalha.joaoxu.dev"
+domain:
+	./run-task.sh node scripts/tenant-domain.ts $(ARGS)
+
 smoke:
 	@fail=0; \
 	for u in $(call out,url)/healthz $(call out,demo_url)/ $(call out,demo_url)/marcar $(call out,demo_url)/admin/login; do \
