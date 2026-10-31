@@ -6,37 +6,12 @@ founder (an account, a decision or a click). The rest is code or Terraform
 work Claude can do once asked. Every `terraform apply` still waits for the
 founder's OK.
 
-## Now: release phase 4 (own domains)
-
-Built and tested locally (see PROJECT_STATUS).
-
-1. **Founder:** `aws login` (the session expired).
-2. Commit; build and push the image. Plan, then get the OK. Expected new
-   resources:
-   - Route 53 zone `navalha.joaoxu.dev` (+$0.50/month) and its NS delegation
-     in `joaoxu.dev`;
-   - an ACM certificate with 2 validation records;
-   - 2 A aliases;
-   - the listener certificate;
-   - the new task definition.
-3. `make migrate-def` → migration `005` → full apply → services stable.
-4. `make domain ARGS="add navalha navalha.joaoxu.dev"` →
-   `ARGS="check navalha"` → `ARGS="primary navalha.joaoxu.dev"`.
-5. Verify in production:
-   - https://navalha.joaoxu.dev and `www.` serve Navalha with a valid
-     certificate;
-   - `navalha.reservo.joaoxu.dev/` returns 301 to the own domain, while its
-     `/admin` still works;
-   - HSTS on the own domain has no `includeSubDomains`;
-   - a forged `X-Forwarded-Host` has no effect;
-   - `make smoke` passes.
-
 ## P1: before the first paying business
 
 Without these, a real studio can't safely go live.
 
-1. **Payments and messages, end to end** (**founder**: accounts; deferred by
-   the founder until after phase 4):
+1. **Payments and messages, end to end** (**founder**: accounts; the
+   founder deferred these until after phase 4, which is now released):
    - ifthenpay: sandbox, then a €1 live test. Confirm the Multibanco sandbox
      path with their support.
    - Brevo: a sending domain and the SMS sender name.
@@ -82,6 +57,9 @@ Without these, a real studio can't safely go live.
   before apply. Drop the GHCR push or keep it as a mirror.
 - Add the own domains to `make smoke` (expect 200 on the primary domain and
   301 on the others).
+- The first real client domain will exercise the registrar path
+  (`delegate = false`, apply with `attach = false`, name servers at the
+  registrar, then `attach = true`). That path isn't tested yet.
 - A read-only "your website address" panel in the dashboard showing the
   business's domains and their status.
 

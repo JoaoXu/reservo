@@ -113,11 +113,12 @@ export/erasure, Dockerfile, docker-compose, CI workflow, static demo export
 (`npm run demo:export`). 43 tests, typecheck clean. (The GCP Terraform was
 removed on 31 Oct 2026: AWS is the only deployment target.)
 
-**Deployed on AWS** since 20 Oct 2026 (`deploy/aws/`). Platform phases 1–3
-are live: image `ed76c0d`, ECS task definition `reservo:5`, migrations up to
-`004`. Test domain: platform host https://app.reservo.joaoxu.dev, demos
-https://mare.reservo.joaoxu.dev and https://navalha.reservo.joaoxu.dev, images
-from https://media.reservo.joaoxu.dev. `joaoxu.dev` is the founder's personal
+**Deployed on AWS** since 20 Oct 2026 (`deploy/aws/`). Platform phases 1–4
+are live: image `762bd19`, ECS task definition `reservo:6`, migrations up to
+`005`. Test domain: platform host https://app.reservo.joaoxu.dev, demos
+https://mare.reservo.joaoxu.dev and https://navalha.joaoxu.dev (Navalha's
+own-domain test; its platform address redirects there), images from
+https://media.reservo.joaoxu.dev. `joaoxu.dev` is the founder's personal
 domain (registrar Namecheap, DNS delegated to Route 53), used only for testing
 until the product name and domain are decided.
 
@@ -199,7 +200,7 @@ platform subdomain kept as preview/fallback; S3 access signed by hand with
    put/delete under `t/*`, S3 gateway endpoint, CSP without `https:` images.
    Demo photos are Unsplash (see `clients/CREDITS.md`). No server-side
    resizing/thumbnails yet (would need `sharp` or an image CDN).
-4. **Built 31 Oct, not yet released:** own domains. `domains.tf` (zone,
+4. **Done (31 Oct):** own domains. `domains.tf` (zone,
    certificate for apex + www, aliases, listener certificate; `delegate` for
    test subdomains of our zone, name servers output for real domains,
    `attach` once delegated), migration `005` (status pending/active, one

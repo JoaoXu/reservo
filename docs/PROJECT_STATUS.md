@@ -8,12 +8,12 @@ detail in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | | |
 |---|---|
-| Last commit | `99131b0` (docs), pushed. Working tree: phase 4 and a docs/GCP cleanup, not committed yet |
-| Production | AWS eu-west-1, ECS task definition `reservo:5`, image `ed76c0d` |
-| Schema | migrations `001`–`004` in production; `005` (domain status) written, local only |
+| Last code commit | `762bd19` (phase 4) |
+| Production | AWS eu-west-1, ECS task definition `reservo:6`, image `762bd19` (released 31 Oct 2026) |
+| Schema | migrations `001`–`005` applied in production |
 | Tests | 43 (23 unit, 20 integration), all passing; typecheck clean |
 | Platform host | https://app.reservo.joaoxu.dev |
-| Demos | https://mare.reservo.joaoxu.dev (massage, Classic), https://navalha.reservo.joaoxu.dev (barber, Studio) |
+| Demos | https://mare.reservo.joaoxu.dev (massage, Classic); https://navalha.joaoxu.dev (barber, Studio, on its own test domain; `navalha.reservo.joaoxu.dev` redirects there) |
 | Images | https://media.reservo.joaoxu.dev (CloudFront → private S3) |
 | Paying businesses | none yet |
 
@@ -88,7 +88,7 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
   on the second request), GPS stripping, and deleting. Direct S3 access
   returns 403.
 
-### Platform phase 4: own domains (built 31 Oct, not released)
+### Platform phase 4: own domains (released 31 Oct)
 - `deploy/aws/domains.tf`, one entry per domain:
   - each domain gets its own Route 53 zone, an ACM certificate for the apex
     and `www.`, A aliases to the ALB, and a listener certificate;
@@ -109,6 +109,15 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 - Security fixes in the same change: `X-Forwarded-Host` is ignored, and HSTS
   `includeSubDomains` is sent only on platform hosts.
 - Test domain: `navalha.joaoxu.dev` + `www` for the Navalha demo.
+- Verified in production:
+  - the check passed for both names;
+  - the own domain returns 200 with its own certificate;
+  - `www.` and the platform address return 301 to it, with the query kept;
+  - the platform `/admin` returns 200, and POSTs aren't redirected;
+  - HSTS has no `includeSubDomains` on the own domain but keeps it on
+    platform hosts;
+  - a forged `X-Forwarded-Host` is ignored;
+  - the smoke test, cron, error logs and all 6 alarms are OK.
 
 ### Infrastructure (`deploy/aws/`)
 - ECS Fargate ARM64 (1 task, 0.25 vCPU / 512 MB) with a circuit breaker.
@@ -126,7 +135,7 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 
 | Item | State |
 |---|---|
-| Phase 4: own domains | Built and tested locally; needs commit, release (migration `005`), `domains.tf` apply, then `make domain` add/check/primary for `navalha.joaoxu.dev`. Not built: a dashboard view of the domains (admin CLI only). |
+| Phase 4 leftovers | No dashboard view of the domains (admin CLI only); own domains not in `make smoke`; the registrar path (`delegate = false`, `attach` in two steps) not yet exercised with a real domain. |
 | Phase 5: hardening | Not started: Postgres RLS, wider cross-tenant/caching tests, `sslmode=verify-full`. |
 | Real payments | ifthenpay never called for real; Multibanco sandbox path is a guess. |
 | Real messages | Brevo, SMS and WhatsApp code untested against the real APIs; templates not approved in Meta. |
@@ -137,9 +146,6 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 
 ## Known issues and technical debt
 
-- **Production still trusts `X-Forwarded-Host`** until phase 4 is released.
-  The ALB passes a client-sent value through, so a request can choose its
-  business by header. The fix is in the working tree.
 - **No row-level security yet.** Isolation relies on every query filtering by
   `tenant_id` and on the composite FKs.
 - **Tenant cache is per process (30 s).** With more than one task, settings
@@ -160,7 +166,7 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 
 ## Documentation drift
 
-Fixed on 31 Oct 2026 (in the working tree):
+Fixed on 31 Oct 2026:
 - `.env.example`: dead `OPERATIONS.md` link removed, `MEDIA_*` variables
   added.
 - `DEPLOY.md`: now AWS-only.
