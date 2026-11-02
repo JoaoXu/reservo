@@ -139,14 +139,15 @@ domain (registrar Namecheap, DNS delegated to Route 53), used only for testing
 until the product name and domain are decided.
 
 Not yet done / not verified:
-- **Stripe is released but switched off in production.** The two secrets
-  hold the placeholder `unset`, so online payments are off (demos use the
-  mock checkout). It passed a full sandbox run locally on 2 Nov 2026
+- **Stripe runs in production on sandbox (test) keys**, set 2 Nov 2026,
+  with the Connect webhook endpoint `we_1UXTsOEVq2MAJk7Z4k1EbVRR`. The
+  production Maré demo is connected to a sandbox account
+  (`acct_1UXUCnEVq2EQBrSx`) but its provider is back on the mock checkout; a
+  live-site MB WAY test (booking VJYHLM) passed. Live keys need the platform
+  account activated. It passed a full sandbox run locally on 2 Nov 2026
   (platform "Marca-me sandbox", Maré connected as a v2 account; card, MB WAY
   test numbers, back/cancel, hold expiry via `stripe listen`; Multibanco was
-  then removed and the MB WAY flow re-checked). To switch on: the founder
-  sets the secrets (`deploy/aws/README.md` › Stripe) and creates the Connect
-  webhook endpoint.
+  then removed and the MB WAY flow re-checked).
 - **Deploys are manual** (`make release`); `ci.yml` still pushes to GHCR only.
 - WhatsApp (Meta Cloud API) and Brevo are written but untested; they default
   to `log` (print only).

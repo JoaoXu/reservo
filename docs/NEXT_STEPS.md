@@ -10,14 +10,13 @@ founder's OK.
 
 Without these, a real studio can't safely go live.
 
-1. **Switch Stripe on in production.** The code, migration `006` and the
-   two secrets (placeholder `unset`, +$0.80/month) were released on 2 Nov
-   2026 (`reservo:7`). Left (**founder**): put the real values in the
-   secrets from your own terminal and create the Connect webhook endpoint
-   (`deploy/aws/README.md` › Stripe), then a €1 test. For live payments the
-   platform account must be activated, with Link, iDEAL, Revolut Pay and EPS
-   switched off in live mode's Settings › Connect › Payment methods (already
-   done in the sandbox).
+1. **Stripe live mode.** Production runs on sandbox keys since 2 Nov 2026
+   (webhook endpoint in place, MB WAY test on the live site passed). Left
+   (**founder**): activate the platform account for live payments; in live
+   mode switch off Link, iDEAL, Revolut Pay and EPS under Settings › Connect
+   › Payment methods (done in the sandbox); create the live Connect webhook
+   endpoint; replace both secrets with the live values from your own
+   terminal. Then a €1 live payment and refund.
 2. **Messages, end to end** (**founder**: accounts):
    - Brevo: a sending domain and the SMS sender name.
    - Meta: approve the WhatsApp templates `booking_confirmed` and

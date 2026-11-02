@@ -9,7 +9,7 @@ detail in [ARCHITECTURE.md](ARCHITECTURE.md).
 | | |
 |---|---|
 | Last code commit | `374bb73` (Stripe payments, Multibanco removed) |
-| Production | AWS eu-west-1, ECS task definition `reservo:7`, image `374bb73` (released 2 Nov 2026; Stripe keys not set yet, so online payments are off) |
+| Production | AWS eu-west-1, ECS task definition `reservo:7`, image `374bb73` (released 2 Nov 2026; Stripe on sandbox keys) |
 | Schema | migrations `001`–`006` applied in production |
 | Tests | 44 (23 unit, 21 integration), all passing; typecheck clean |
 | Platform host | https://app.reservo.joaoxu.dev |
@@ -118,7 +118,7 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
   - a forged `X-Forwarded-Host` is ignored;
   - the smoke test, cron, error logs and all 6 alarms are OK.
 
-### Stripe payments (released 2 Nov, keys not set yet)
+### Stripe payments (released 2 Nov, sandbox keys)
 - Stripe Connect: each business connects its own Stripe account (full
   Dashboard, Stripe's sign-up, fees on the business, no platform cut) from
   Settings › Payments; `account.updated` keeps its status current.
@@ -161,7 +161,7 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 |---|---|
 | Phase 4 leftovers | No dashboard view of the domains (admin CLI only); own domains not in `make smoke`; the registrar path (`delegate = false`, `attach` in two steps) not yet exercised with a real domain. |
 | Phase 5: hardening | Not started: Postgres RLS, wider cross-tenant/caching tests, `sslmode=verify-full`. |
-| Real payments | Code released 2 Nov 2026 (`reservo:7`, migration `006`). Off until the founder sets the two Stripe secrets and the Connect webhook endpoint; then a €1 live test. |
+| Real payments | Released 2 Nov 2026 on sandbox keys; MB WAY test on the live site passed (Maré demo, booking VJYHLM). Live keys need the platform account activated, then a €1 live test. |
 | Real messages | Brevo, SMS and WhatsApp code untested against the real APIs; templates not approved in Meta. |
 | Automated deploy | `make release` is manual; `ci.yml` builds and pushes to GHCR, which AWS doesn't use. GitHub Actions → AWS via OIDC not done. |
 | Restore test | RDS restore never tested. |
