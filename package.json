@@ -2,7 +2,7 @@
   "name": "reservo",
   "version": "0.1.0",
   "private": true,
-  "description": "Multi-tenant website + booking + MB WAY/Multibanco payments for massage studios and spas in Portugal",
+  "description": "Multi-tenant website + booking + MB WAY and card payments for massage studios and spas in Portugal",
   "type": "module",
   "engines": {
     "node": ">=22.18"

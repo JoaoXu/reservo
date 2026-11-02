@@ -110,7 +110,7 @@ ${relink(homeHeader)}
   <ul>
     <li>Agenda do dia por terapeuta, com o que está pago e o que falta pagar.</li>
     <li>Nova marcação em segundos para quem liga ou escreve no WhatsApp.</li>
-    <li>Sinal por MB WAY ou Multibanco, direto para a conta do estúdio.</li>
+    <li>Sinal por MB WAY ou cartão, direto para a conta do estúdio.</li>
     <li>Lembrete automático no dia anterior, menos faltas.</li>
     <li>Tratamentos, preços, horários, folgas e textos do site editáveis pelo dono.</li>
   </ul>
@@ -187,7 +187,7 @@ __BOOKING_JS__
     }
     if (last.payment === 'studio' || last.payment === 'none') { ticket(); return; }
     var st = el('p', 'pay-status'); var sp = el('span', 'spinner'); st.append(sp, ' A confirmar o pagamento…');
-    panel.replaceChildren(el('h1', null, 'Pagamento online'), el('p', null, 'Na versão real, o cliente paga ' + svc.dueLabel + ' com MB WAY, cartão ou referência Multibanco numa página segura da Stripe, e volta aqui com a marcação confirmada.'), st);
+    panel.replaceChildren(el('h1', null, 'Pagamento online'), el('p', null, 'Na versão real, o cliente paga ' + svc.dueLabel + ' com MB WAY ou cartão numa página segura da Stripe, e volta aqui com a marcação confirmada.'), st);
     setTimeout(ticket, 3500);
   }
 

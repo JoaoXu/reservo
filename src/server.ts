@@ -16,7 +16,7 @@ import { tenantBaseUrl, tenantForHost, type Tenant } from './domain/tenants.ts';
 import { startJobLoop } from './domain/jobs.ts';
 import { homePage, policyPage, privacyPage } from './web/site.ts';
 import { apiBookingStatus, apiCreateBooking, apiDays, apiSlots, bookingIcs, bookingPage, cancelByCustomer, manageBookingPage, paymentPage } from './web/booking.ts';
-import { cron, domainProbe, healthz, mockCheckoutPage, mockCheckoutSubmit, mockMultibancoPay, readyz, stripeWebhook } from './web/hooks.ts';
+import { cron, domainProbe, healthz, mockCheckoutPage, mockCheckoutSubmit, readyz, stripeWebhook } from './web/hooks.ts';
 import { accountPage, changeLanguage, changePassword, loginPage, loginSubmit, logout, requireAdmin, requireOwner } from './web/admin/auth.ts';
 import { adminSlots, agenda, bookingAction, bookingDetail, bookingList, bookingPay, newBookingForm, newBookingSubmit } from './web/admin/bookings.ts';
 import { serviceForm, serviceSave, servicesPage, staffForm, staffSave, teamPage, timeOffAdd, timeOffDelete, timeOffPage } from './web/admin/catalog.ts';
@@ -66,7 +66,6 @@ const site = new Router()
   .post('/reserva/:ref/cancelar', cancelByCustomer)
   .get('/pay/mock-checkout/:paymentId', mockCheckoutPage)
   .post('/pay/mock-checkout/:paymentId', mockCheckoutSubmit)
-  .post('/pay/mock-multibanco/:paymentId', mockMultibancoPay)
   // Owner dashboard
   .get('/admin/login', loginPage)
   .post('/admin/login', loginSubmit)

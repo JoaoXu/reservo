@@ -123,15 +123,12 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
   Dashboard, Stripe's sign-up, fees on the business, no platform cut) from
   Settings › Payments; `account.updated` keeps its status current.
 - Booking: "Pay now" sends the customer to Stripe Checkout on the business's
-  account (MB WAY, card, Multibanco; Multibanco left out when the appointment
-  is too close). The slot is held 35 min; the session closes 3 min earlier.
+  account (MB WAY, card; methods that confirm days later, such as
+  Multibanco, are never offered). The slot is held 35 min; the session
+  closes 3 min earlier.
 - Leaving the checkout ("back" on Stripe's page) expires the session and
   frees the slot at once; the page offers "Choose again" with the same
   treatment, therapist and time prefilled.
-- Multibanco: the booking waits ("awaiting payment") for the studio's
-  Multibanco window, shows the reference, and confirms by itself when Stripe
-  reports the payment; an unpaid reference is cancelled at Stripe when the
-  hold ends.
 - Signed webhooks (`/hooks/stripe`), status polling, the customer's return
   and a reconcile job all re-read the session from Stripe; full refunds in
   the Stripe Dashboard show on the booking.
@@ -140,9 +137,11 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 - Demos: a simulated checkout with the same flows. Migration `006`; two new
   secrets in Terraform (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
   placeholder `unset`).
-- Tested: 45 tests including a fake Stripe API; both flows (back/cancel and
-  Multibanco) shown in the browser with the demo checkout. Not yet run
-  against Stripe test mode.
+- Tested: 44 tests including a fake Stripe API, and a full run against the
+  Stripe sandbox on 2 Nov 2026 (card, MB WAY approve/decline, back, hold
+  expiry). Multibanco was removed the same day after that run: Stripe's
+  voucher lasts 7 days and bank confirmations can arrive days late, longer
+  than a slot can be held.
 
 ### Infrastructure (`deploy/aws/`)
 - ECS Fargate ARM64 (1 task, 0.25 vCPU / 512 MB) with a circuit breaker.
@@ -180,8 +179,16 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
   means a short outage. Multi-AZ costs about €14/month more.
 - **Refunds are manual** in the studio's Stripe Dashboard (shown on the
   booking afterwards), and the cancelled-booking wording doesn't say so yet.
-- **Stripe needs the studio to switch on MB WAY and Multibanco** in its own
-  Stripe Dashboard; until then Checkout shows cards only.
+- **Stripe Checkout's Portuguese reads Brazilian in places** ("contato",
+  "Salve minhas informações", mostly the Link box). We already send
+  `locale=pt`; it's Stripe's translation. Link is off in the sandbox, which
+  removes most of it; do the same in live mode.
+- **No Multibanco.** Removed on 2 Nov 2026 (see above). Customers without
+  MB WAY or a card can still book with "pay on the day" if the studio
+  allows it. The `multibanco_hold_hours`, `mb_entity` and `mb_reference`
+  columns are unused; drop them in a later migration.
+- **Stripe needs the studio to switch on MB WAY** in its own Stripe
+  Dashboard; until then Checkout shows cards and wallets only.
 - **`DATA_ENCRYPTION_KEY` is now unused** (it encrypted ifthenpay keys). The
   `payment_secrets` and `mbway_hold_min` columns are left in place, unused;
   drop them in a later migration.

@@ -6,7 +6,7 @@ continue here without re-explaining.
 ## What this is
 
 A multi-tenant SaaS for small massage studios in Portugal (Lisbon first): each
-studio gets its own website + online booking + MB WAY / Multibanco / card
+studio gets its own website + online booking + MB WAY / card
 deposits (into the studio's own Stripe account, via Stripe Connect) + WhatsApp/SMS/email
 reminders + an owner dashboard. Sold for €29–39/month, no commission, set up
 for the studio by the founder. "Reservo" is a working name; the demo studio is
@@ -60,7 +60,10 @@ TypeScript directly: there is no build step.
   2026; ifthenpay was removed): each business is a Stripe account with its
   own full Dashboard; Checkout Sessions are direct charges (`Stripe-Account`
   header) on that account; we take no application fee. Customers pick MB
-  WAY / card / Multibanco on Stripe's hosted page (no Stripe JS on our pages).
+  WAY / card on Stripe's hosted page (no Stripe JS on our pages). Methods
+  that confirm days later (Multibanco, SEPA debit, bank transfer, Pay by
+  Bank) are always excluded (`DELAYED_METHODS`, decided 2 Nov 2026): a slot
+  can't wait for them.
   The Stripe client is hand-written `fetch` (no SDK); accounts are created
   with Accounts v2 (Stripe refuses v1 for new platforms), the rest is v1.
   Webhooks and returns
@@ -68,7 +71,7 @@ TypeScript directly: there is no build step.
   `applyCheckoutState`). The demos use the mock checkout
   (`/pay/mock-checkout/:id`), which feeds the same states. Leaving the
   checkout releases the slot (`abandonCheckout`); released bookings get their
-  checkout expired / Multibanco reference cancelled (`abandonCheckouts`).
+  checkout expired (`abandonCheckouts`).
 - Schema changes: add a new `migrations/00N_*.sql`; never edit an applied one.
   Keep migrations additive so old and new app versions can run together.
 - Run `npm test` and `npm run typecheck` before calling anything done.
@@ -121,9 +124,9 @@ current when a phase ships.
 
 Done and tested locally: template, booking engine (DB exclusion constraint
 prevents double bookings), Stripe Connect payments (Checkout with MB WAY /
-card / Multibanco, webhooks, onboarding), mock checkout for demos, owner dashboard, reminders job, RGPD
+card, webhooks, onboarding), mock checkout for demos, owner dashboard, reminders job, RGPD
 export/erasure, Dockerfile, docker-compose, CI workflow, static demo export
-(`npm run demo:export`). 45 tests, typecheck clean. (The GCP Terraform was
+(`npm run demo:export`). 44 tests, typecheck clean. (The GCP Terraform was
 removed on 31 Oct 2026: AWS is the only deployment target.)
 
 **Deployed on AWS** since 20 Oct 2026 (`deploy/aws/`). Platform phases 1–4
@@ -138,8 +141,8 @@ until the product name and domain are decided.
 Not yet done / not verified:
 - **Stripe not yet released.** Passed a full sandbox run locally on 2 Nov
   2026 (platform "Marca-me sandbox", Maré connected as a v2 account; card,
-  MB WAY test numbers, back/cancel, hold expiry, Multibanco paid/expired via
-  `stripe listen`). Production still needs migration 006, the two secrets
+  MB WAY test numbers, back/cancel, hold expiry via `stripe listen`;
+  Multibanco was then removed and the MB WAY flow re-checked). Production still needs migration 006, the two secrets
   (`deploy/aws/README.md` › Stripe) and the Connect webhook endpoint.
 - **Deploys are manual** (`make release`); `ci.yml` still pushes to GHCR only.
 - WhatsApp (Meta Cloud API) and Brevo are written but untested; they default

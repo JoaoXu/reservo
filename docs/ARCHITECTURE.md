@@ -9,7 +9,7 @@
                                │                                                    │
             ┌──────────────────┴──────────────────┐                                 │
             │  app (N stateless containers)        │── put/delete (task role) ──► S3 (private)
-            │  site · booking · dashboard · hooks  │──── Stripe API (Connect, Checkout: MB WAY, Multibanco, card)
+            │  site · booking · dashboard · hooks  │──── Stripe API (Connect, Checkout: MB WAY, card)
             └──────────────────┬──────────────────┘──── Brevo (email, SMS) · Meta (WhatsApp)
                                │
                          PostgreSQL 16  ◄── EventBridge: POST /internal/cron every minute
@@ -62,11 +62,13 @@ EventBridge, all in Terraform (`deploy/aws/`).
 - **Holds.** A booking waiting for payment holds its slot until
   `hold_expires_at`: 35 min while the customer is on the checkout page (the
   Stripe session closes 3 min earlier, so nobody pays for a released slot),
-  then the studio's Multibanco window (24 h by default) once a reference is
-  issued. Leaving the checkout ("back" on Stripe's page) expires the session
-  and frees the slot at once; a reference still unpaid when the hold ends is
-  cancelled at Stripe.
-  Expired holds are released by the job runner, and also inside any booking
+  23 h for a phone booking whose payment link the owner sends. Leaving the
+  checkout ("back" on Stripe's page) expires the session and frees the slot
+  at once. Only methods that confirm within seconds are offered (MB WAY,
+  cards, wallets); Multibanco, SEPA debit, bank transfer and Pay by Bank are
+  always excluded, because a confirmation days later could arrive after the
+  slot was released (Stripe's Multibanco voucher also says 7 days, which
+  can't be changed). Expired holds are released by the job runner, and also inside any booking
   transaction that would overlap them.
 - **Payment outcomes are idempotent.** Webhooks, the customer's return from
   the checkout, status polling and the reconcile job all read the checkout's
@@ -89,10 +91,9 @@ EventBridge, all in Terraform (`deploy/aws/`).
   account ids. MB WAY isn't a v2 capability: it comes from the platform's
   default payment methods and the business's own Dashboard.
 - **Hosted checkout.** Customers pay on Stripe Checkout (MB WAY, card,
-  Multibanco, wallets: whatever the business switched on). No Stripe script
+  wallets: whatever the business switched on, minus the delayed methods). No Stripe script
   runs on the studio sites, so the CSP stays `script-src 'self'`; card data
-  never touches Reservo (PCI scope: SAQ A). Multibanco is left out when the
-  appointment is too close for a reference to be paid in time.
+  never touches Reservo (PCI scope: SAQ A).
 - **Webhooks** (`POST /hooks/stripe`, one Connect endpoint for all
   businesses): the `Stripe-Signature` HMAC-SHA256 is checked over the raw
   body with a 5-minute replay window. Events only trigger a re-read of the

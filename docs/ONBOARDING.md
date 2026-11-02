@@ -34,7 +34,7 @@ password appears in the task output printed by `run-task.sh`.
 | `status` | `trial` (default for new), `active`, or `demo` (simulated payments; only for the fictional demos). |
 | `owner` | `{ "email", "name" }`. Created once; an existing password is never touched. Demos only: `password`, so the demo login can be shared. |
 | `booking` | `slot_interval_min` (10/15/20/30/60), `min_lead_hours`, `max_advance_days`, `cancel_window_hours`. |
-| `payments` | `mode` (`none`/`deposit`/`full`), `deposit_percent`, `pay_at_studio_allowed`, `multibanco_hold_hours`, `provider` (`none`/`stripe`; `mock` for demos). `stripe` takes effect once the owner connects their Stripe account in the dashboard. |
+| `payments` | `mode` (`none`/`deposit`/`full`), `deposit_percent`, `pay_at_studio_allowed`, `provider` (`none`/`stripe`; `mock` for demos). `stripe` takes effect once the owner connects their Stripe account in the dashboard. |
 | `site.content` | Texts in `_pt`/`_en`, address, `map_url` (https), `phone`, `whatsapp` (`+351…`), `email`, `instagram`, `legal_name`, `nif`. |
 | `site.template` | `classic` (calm, serif; massage, spa, beauty) or `studio` (bold, dark; barbers, salons). |
 | `site.theme` | `palette`: `salvia`, `terracota`, `carvao`, `rosa`, `oceano`, `oliva`; any of `ink`, `paper`, `accent`, `soft` (`#rrggbb`) override it and must keep 4.5:1 contrast. `font`: `serif` or `sans` (defaults to the template's). `logo` and `cover`: image paths (see below). |
@@ -73,19 +73,19 @@ section order, gallery, testimonials and FAQ. Changes go into a draft; **Preview
 ## Payments (Stripe)
 
 Customers pay a deposit (or the full price) on Stripe's secure page with MB
-WAY, card or a Multibanco reference. The money goes to the business's own
+WAY or card. Methods that take days to confirm (Multibanco, direct debit,
+bank transfer) are never offered: a slot can't be held that long. The money goes to the business's own
 Stripe account; Stripe charges its fees to the business (MB WAY and EEA
-cards 1.5% + €0.25, Multibanco 2.95% + €0.25 at the time of writing) and
+cards 1.5% + €0.25 at the time of writing) and
 Reservo takes nothing.
 
 1. In **Settings → Payments**, the owner clicks **Connect a Stripe account**
    and completes Stripe's sign-up (ID, IBAN, business details; a few
    minutes). Stripe may ask for more later; the dashboard shows when.
 2. In their **Stripe Dashboard → Settings → Payment methods**, turn on
-   **MB WAY** and **Multibanco** (cards are on by default).
+   **MB WAY** (cards are on by default).
 3. Back in **Settings → Payments**, choose a deposit (30% is a good default
-   for massage; it cuts no-shows without scaring people off) and the
-   Multibanco window (how long a slot waits for a reference to be paid).
+   for massage; it cuts no-shows without scaring people off).
 4. Test with a €1 treatment: book it, pay with MB WAY, check it shows as
    paid, then refund it in the Stripe Dashboard (it shows as refunded here).
 

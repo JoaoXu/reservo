@@ -21,7 +21,6 @@
     "mode": "deposit",
     "deposit_percent": 30,
     "pay_at_studio_allowed": true,
-    "multibanco_hold_hours": 24,
     "provider": "mock"
   },
   "site": {
@@ -137,9 +136,9 @@
       },
       {
         "q_pt": "Como funciona o sinal?",
-        "a_pt": "Paga 30% ao marcar (MB WAY, Multibanco ou cartão) e o resto no dia. Se cancelar até 24 horas antes, devolvemos o sinal.",
+        "a_pt": "Paga 30% ao marcar (MB WAY ou cartão) e o resto no dia. Se cancelar até 24 horas antes, devolvemos o sinal.",
         "q_en": "How does the deposit work?",
-        "a_en": "You pay 30% when you book (MB WAY, Multibanco or card) and the rest on the day. Cancel up to 24 hours before and we refund it."
+        "a_en": "You pay 30% when you book (MB WAY or card) and the rest on the day. Cancel up to 24 hours before and we refund it."
       },
       {
         "q_pt": "Há estacionamento perto?",

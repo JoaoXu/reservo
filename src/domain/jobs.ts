@@ -46,8 +46,8 @@ export async function jobReminders(): Promise<number> {
 }
 
 /**
- * Catches Stripe payments whose webhook never arrived: open checkouts every
- * few minutes, Multibanco references (which can take days) every half hour.
+ * Catches Stripe payments whose webhook never arrived, checking each open
+ * checkout every few minutes.
  */
 export async function jobReconcilePayments(): Promise<number> {
   const pending = await sql<PaymentRow[]>`
@@ -55,7 +55,7 @@ export async function jobReconcilePayments(): Promise<number> {
     where provider = 'stripe' and status = 'pending' and provider_request_id is not null
       and created_at < now() - interval '2 minutes'
       and (last_checked_at is null
-        or last_checked_at < now() - case when mb_reference is null then interval '3 minutes' else interval '30 minutes' end)
+        or last_checked_at < now() - interval '3 minutes')
     order by last_checked_at nulls first limit 50`;
   let changed = 0;
   for (const p of pending) {
@@ -63,7 +63,7 @@ export async function jobReconcilePayments(): Promise<number> {
       const t = await tenantById(p.tenant_id);
       if (!t) continue;
       const s = await refreshPayment(t, p);
-      if (s !== 'open' && s !== 'waiting' && !(s === 'voucher' && p.mb_reference)) changed++;
+      if (s !== 'open' && s !== 'waiting') changed++;
     } catch (err) {
       log.warn('payment reconcile failed', { payment: p.id, err });
     }

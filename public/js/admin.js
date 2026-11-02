@@ -17,10 +17,4 @@
       if (navigator.clipboard) navigator.clipboard.writeText(p.textContent.trim()).then(function () { p.classList.add('copied'); setTimeout(function () { p.classList.remove('copied'); }, 1200); });
     });
   });
-  document.querySelectorAll('.js-mock-pay').forEach(function (b) {
-    b.addEventListener('click', function () {
-      b.disabled = true;
-      fetch(b.getAttribute('data-url'), { method: 'POST', credentials: 'same-origin' }).then(function () { window.location.reload(); });
-    });
-  });
 })();

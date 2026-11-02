@@ -14,7 +14,6 @@ import {
 import { amountDue, onlinePaymentsOn, type PaymentRow } from '../domain/payments/index.ts';
 import { abandonCheckout, afterBookingCancelled, afterBookingCreated, refreshPayment } from '../domain/events.ts';
 import { log } from '../lib/log.ts';
-import { formatReference } from '../domain/notify.ts';
 import { sitePage, whatsappLink } from './layout.ts';
 
 const lget = (o: unknown, f: string, l: Locale) => loc(o as Record<string, unknown>, f, l);
@@ -206,7 +205,7 @@ export async function paymentPage(ctx: Ctx): Promise<Reply> {
 
   const again = `/marcar?servico=${b.service_id}&terapeuta=${b.staff_id}&data=${localDateStr(b.starts_at, tz)}&hora=${encodeURIComponent(b.starts_at.toISOString())}`;
   const until = (d: Date | null) => (d ? `${formatDateLong(d, tz, l)}, ${formatTime(d, tz, l)}` : '');
-  let state: 'closed' | 'voucher' | 'confirming' | 'open';
+  let state: 'closed' | 'confirming' | 'open';
   let panel;
   if (b.status !== 'pending_payment') {
     state = 'closed';
@@ -215,19 +214,6 @@ export async function paymentPage(ctx: Ctx): Promise<Reply> {
       <h1>${t(l, left ? 'pay.cancelled_title' : 'pay.expired')}</h1>
       ${left ? html`<p>${t(l, 'pay.cancelled_body')}</p>` : ''}
       <p><a class="btn" href="${again}">${t(l, 'pay.choose_again')}</a></p>
-    </div>`;
-  } else if (p?.mb_reference) {
-    state = 'voucher';
-    panel = html`<div class="pay-panel" data-state="voucher">
-      <h1>${t(l, 'pay.mb_title')}</h1>
-      <dl class="mb-ref">
-        <div><dt>${t(l, 'pay.entity')}</dt><dd>${p.mb_entity}</dd></div>
-        <div><dt>${t(l, 'pay.reference')}</dt><dd>${formatReference(p.mb_reference)}</dd></div>
-        <div><dt>${t(l, 'pay.amount')}</dt><dd>${formatMoney(p.amount_cents, l)}</dd></div>
-      </dl>
-      <p>${t(l, 'pay.mb_body', { until: until(b.hold_expires_at) })}</p>
-      ${p.voucher_url ? html`<p><a href="${p.voucher_url}" rel="noopener" target="_blank">${t(l, 'pay.mb_voucher')}</a></p>` : ''}
-      ${p.provider === 'mock' ? html`<form method="post" action="/pay/mock-multibanco/${p.id}"><button class="btn btn-quiet" type="submit">${t(l, 'pay.mb_demo')}</button></form>` : ''}
     </div>`;
   } else if (result === 'success') {
     state = 'confirming';
@@ -272,7 +258,7 @@ export async function apiBookingStatus(ctx: Ctx): Promise<Reply> {
   const pending = payments.find((p) => p.status === 'pending' && p.provider === 'stripe');
   if (pending && b.status === 'pending_payment') {
     const last = pending.last_checked_at ? new Date(pending.last_checked_at).getTime() : 0;
-    if (Date.now() - last > (pending.mb_reference ? 60_000 : 5_000)) {
+    if (Date.now() - last > 5_000) {
       try { await refreshPayment(tenant, pending); } catch { /* the webhook or the reconcile job will catch up */ }
       payments = await paymentsForBooking(b.id);
     }
@@ -281,7 +267,7 @@ export async function apiBookingStatus(ctx: Ctx): Promise<Reply> {
   const latest = payments[0];
   return jsonReply({
     booking: fresh?.status ?? b.status,
-    payment: latest ? { id: latest.id, method: latest.method, status: latest.status, voucher: !!latest.mb_reference } : null,
+    payment: latest ? { id: latest.id, method: latest.method, status: latest.status } : null,
     holdExpiresAt: fresh?.hold_expires_at ?? null,
   });
 }

@@ -5,7 +5,7 @@ import { hmacSha256Hex, safeEqual, sha256, shortCode } from '../lib/crypto.ts';
 import { config } from '../config.ts';
 import { addDays, formatDateLong, formatTime, localDateStr, weekdayOf } from '../lib/time.ts';
 import { computeSlots, dayBounds, type Slot, type StaffSchedule } from './availability.ts';
-import { CHECKOUT_HOLD_MIN, abandonCheckouts, amountDue, onlinePaymentsOn, startPayment, PaymentStartError, type PaymentRow } from './payments/index.ts';
+import { CHECKOUT_HOLD_MIN, LINK_HOLD_MIN, abandonCheckouts, amountDue, onlinePaymentsOn, startPayment, PaymentStartError, type PaymentRow } from './payments/index.ts';
 import { tenantBaseUrl, type Tenant } from './tenants.ts';
 
 export interface Service {
@@ -125,7 +125,7 @@ export interface CreateBookingInput {
   start: Date;
   customer: { name: string; phone: string; email: string | null; locale: 'pt' | 'en'; note: string; marketingConsent: boolean };
   source: 'online' | 'admin';
-  // 'online' = pay now on the checkout page (MB WAY, card or Multibanco); 'studio' = pay on the day
+  // 'online' = pay now on the checkout page (MB WAY or card); 'studio' = pay on the day
   payment: 'online' | 'studio' | 'none';
   ignoreRules?: boolean; // owner booking outside the online rules (still no overlaps)
   now?: Date;
@@ -176,9 +176,9 @@ export async function createBooking(tenant: Tenant, input: CreateBookingInput): 
   }
   const payOnline = due > 0;
 
-  // Online, the customer is on the checkout page right now. A phone booking
-  // sends them a link, so it waits longer (Stripe sessions last 24 h at most).
-  const holdMin = input.source === 'admin' ? Math.min(tenant.multibanco_hold_hours, 23) * 60 : CHECKOUT_HOLD_MIN;
+  // Online, the customer is on the checkout page right now; a phone booking
+  // sends them a link.
+  const holdMin = input.source === 'admin' ? LINK_HOLD_MIN : CHECKOUT_HOLD_MIN;
   const holdUntil = payOnline ? new Date(now.getTime() + holdMin * 60_000) : null;
   const ends = new Date(input.start.getTime() + service.duration_min * 60_000);
   const blocked = new Date(ends.getTime() + service.buffer_min * 60_000);
@@ -257,7 +257,7 @@ export async function createBooking(tenant: Tenant, input: CreateBookingInput): 
     const when = `${formatDateLong(input.start, tenant.timezone, l)}, ${formatTime(input.start, tenant.timezone, l)}`;
     try {
       payment = await startPayment({
-        tenant, bookingId: booking.id, amountCents: due, email: input.customer.email, locale: l, holdUntil, startsAt: input.start,
+        tenant, bookingId: booking.id, amountCents: due, email: input.customer.email, locale: l, holdUntil,
         title: `${due < service.price_cents ? (l === 'en' ? 'Deposit: ' : 'Sinal: ') : ''}${l === 'en' ? service.name_en || service.name_pt : service.name_pt}`,
         description: `${tenant.name} · ${when} · ${l === 'en' ? 'Booking' : 'Marcação'} ${booking.ref}`,
         returnUrl: `${tenantBaseUrl(tenant)}/reserva/${encodeURIComponent(booking.ref)}/pagamento?t=${encodeURIComponent(manageToken)}`,

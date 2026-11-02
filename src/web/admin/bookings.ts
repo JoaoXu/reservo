@@ -11,7 +11,7 @@ import {
 import { onlinePaymentsOn } from '../../domain/payments/index.ts';
 import { tenantBaseUrl } from '../../domain/tenants.ts';
 import { afterBookingCancelled, afterBookingCreated } from '../../domain/events.ts';
-import { notifyConfirmed, formatReference } from '../../domain/notify.ts';
+import { notifyConfirmed } from '../../domain/notify.ts';
 import { whatsappLink } from '../layout.ts';
 import { adminPage, csrfField, fieldError, flashFrom, staffWord, tr } from './layout.ts';
 import { studioHours } from '../site.ts';
@@ -233,9 +233,7 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
     ${payments.length ? html`<ul class="plain">${payments.map((p) => html`<li>
       <strong>${tr(l, (METHOD[p.method] ?? [p.method, p.method])[0], (METHOD[p.method] ?? [p.method, p.method])[1])}</strong>,
       ${formatMoney(p.amount_cents, l)}, ${tr(l, (PSTATUS[p.status] ?? [p.status, p.status])[0], (PSTATUS[p.status] ?? [p.status, p.status])[1])}
-      ${p.mb_reference ? html`<br><span class="muted">${tr(l, 'Entidade', 'Entity')} ${p.mb_entity}, ${tr(l, 'ref.', 'ref.')} ${formatReference(p.mb_reference)}</span>` : ''}
-      ${p.status === 'pending' && !p.mb_reference && b.status === 'pending_payment' ? html`<br><span class="muted">${tr(l, 'Link de pagamento para enviar ao cliente:', 'Payment link to send the customer:')}</span> <code class="copy">${payLink}</code>` : ''}
-      ${p.provider === 'mock' && p.status === 'pending' && p.method === 'multibanco' ? html`<button class="btn btn-small btn-quiet js-mock-pay" data-url="/pay/mock-multibanco/${p.id}" type="button">${tr(l, 'Simular pagamento', 'Simulate payment')}</button>` : ''}
+      ${p.status === 'pending' && b.status === 'pending_payment' ? html`<br><span class="muted">${tr(l, 'Link de pagamento para enviar ao cliente:', 'Payment link to send the customer:')}</span> <code class="copy">${payLink}</code>` : ''}
     </li>`)}</ul>` : html`<p class="muted">${tr(l, 'Ainda sem pagamentos.', 'No payments yet.')}</p>`}
   </section>
 </div>`;

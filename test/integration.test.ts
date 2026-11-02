@@ -158,33 +158,9 @@ test('leaving the checkout ("back") releases the slot straight away', async () =
   assert.equal(again.booking.status, 'confirmed');
 });
 
-test('demo Multibanco: the booking waits for the reference to be paid, then confirms', async () => {
-  const tenant = (await tenantById(tenantId))!;
-  const { serviceId, ines } = await ids();
-  const start = zonedToUtc(addDays(nextThursday(), 7), 16 * 60, 'Europe/Lisbon');
-  const created = await createBooking(tenant, { serviceId, staffId: ines, start, customer: customer('+351913333666'), source: 'online', payment: 'online' });
-  const checkout = await call('POST', created.payment!.payment_url, { form: { method: 'multibanco' } });
-  assert.equal(checkout.status, 303);
-  let [b] = await sql<{ status: string; hold_expires_at: Date }[]>`select status, hold_expires_at from bookings where id = ${created.booking.id}`;
-  assert.equal(b.status, 'pending_payment');
-  const hours = (b.hold_expires_at.getTime() - Date.now()) / 3_600_000;
-  assert.ok(hours > 23 && hours <= 24, `held for the Multibanco window (${hours.toFixed(1)} h)`);
-  const page = await call('GET', `/reserva/${created.booking.ref}/pagamento?t=${created.manageToken}`);
-  assert.match(page.text, /Entidade/);
-  assert.match(page.text, /12345/);
-  const st = JSON.parse((await call('GET', `/api/reserva/${created.booking.ref}/estado?t=${created.manageToken}`)).text) as { booking: string; payment: { voucher: boolean; method: string } };
-  assert.equal(st.booking, 'pending_payment');
-  assert.deepEqual([st.payment.voucher, st.payment.method], [true, 'multibanco']);
-
-  await call('POST', `/pay/mock-multibanco/${created.payment!.id}`, { form: {} });
-  [b] = await sql`select status, hold_expires_at from bookings where id = ${created.booking.id}`;
-  assert.equal(b.status, 'confirmed');
-});
-
-test('Stripe: connecting the business, checkout on its own account, webhooks, cancel, Multibanco, refunds', async () => {
+test('Stripe: connecting the business, checkout on its own account, webhooks, cancel, refunds', async () => {
   const { config } = await import('../src/config.ts');
   const { signWebhook } = await import('../src/domain/payments/stripe.ts');
-  const { multibancoAllowed } = await import('../src/domain/payments/index.ts');
   const stripeCfg = config.stripe as { secretKey: string; webhookSecret: string };
   const saved = { ...stripeCfg };
   stripeCfg.secretKey = 'sk_test_fake';
@@ -223,16 +199,9 @@ test('Stripe: connecting the business, checkout on its own account, webhooks, ca
       }
       return json(s);
     }
-    const c = url.pathname.match(/^\/v1\/payment_intents\/([^/]+)\/cancel$/);
-    if (c) {
-      for (const s of sessions.values()) if (s.payment_intent?.id === c[1]) s.payment_intent.status = 'canceled';
-      return json({ id: c[1], status: 'canceled' });
-    }
     return json({ error: { message: 'not faked' } }, 404);
   }) as typeof fetch;
-  const pay = (id: string, type: string) => Object.assign(sessions.get(id)!, { status: 'complete', payment_status: 'paid', payment_intent: { id: `pi_${id}`, status: 'succeeded', payment_method: { type }, next_action: null } });
-  const voucher = (id: string) => Object.assign(sessions.get(id)!, { status: 'complete', payment_status: 'unpaid', payment_intent: { id: `pi_${id}`, status: 'requires_action', payment_method: { type: 'multibanco' },
-    next_action: { type: 'multibanco_display_details', multibanco_display_details: { entity: '11249', reference: '123456789', expires_at: Math.floor(Date.now() / 1000) + 7 * 86400, hosted_voucher_url: 'https://payments.stripe.com/multibanco/voucher/x' } } } });
+  const pay = (id: string, type: string) => Object.assign(sessions.get(id)!, { status: 'complete', payment_status: 'paid', payment_intent: { id: `pi_${id}`, status: 'succeeded', payment_method: { type } } });
   const event = (type: string, object: Record<string, unknown>, account: string | undefined = 'acct_fake1', secret = 'whsec_fake') => {
     const body = JSON.stringify({ id: `evt_${++n}`, type, account, data: { object } });
     return realFetch(`${base}/hooks/stripe`, { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': signWebhook(body, secret) }, body });
@@ -283,9 +252,9 @@ test('Stripe: connecting the business, checkout on its own account, webhooks, ca
     assert.match(create.params.get('cancel_url')!, /&result=cancel$/);
     const minutes = (Number(create.params.get('expires_at')) * 1000 - Date.now()) / 60_000;
     assert.ok(minutes > 30 && minutes < 33, `session closes before the hold ends (${minutes.toFixed(1)} min)`);
-    assert.equal(create.params.get('excluded_payment_method_types[0]'), null, 'Multibanco offered two weeks ahead');
+    assert.deepEqual([0, 1, 2, 3].map((i) => create.params.get(`excluded_payment_method_types[${i}]`)), ['multibanco', 'sepa_debit', 'customer_balance', 'pay_by_bank'],
+      'methods that confirm days later are never offered, whatever the business switched on');
     const tenant = (await tenantById(tenantId))!;
-    assert.equal(multibancoAllowed(tenant, new Date(Date.now() + 26 * 3_600_000)), false, 'but not for an appointment tomorrow');
 
     const cardId = (await sql<{ id: string }[]>`select id from bookings where ref = ${card.ref}`)[0].id;
     const cardSession = [...sessions.keys()][0];
@@ -315,31 +284,12 @@ test('Stripe: connecting the business, checkout on its own account, webhooks, ca
     assert.equal((await bookingOf(raced.booking.id)).status, 'confirmed');
     assert.equal((await sql<{ method: string }[]>`select method from payments where booking_id = ${raced.booking.id}`)[0].method, 'mbway');
 
-    // Multibanco: the checkout completes unpaid with a reference; the booking waits, then confirms when Stripe reports the payment.
-    const mb = await createBooking(tenant, { serviceId, staffId: ines, start: zonedToUtc(day, 14 * 60, 'Europe/Lisbon'), customer: customer('+351913777003'), source: 'online', payment: 'online' });
-    const mbSession = mb.payment!.provider_request_id!;
-    voucher(mbSession);
-    await event('checkout.session.completed', { id: mbSession });
-    let mbBooking = await bookingOf(mb.booking.id);
-    assert.equal(mbBooking.status, 'pending_payment');
-    assert.ok((mbBooking.hold_expires_at!.getTime() - Date.now()) / 3_600_000 > 23, 'held for the Multibanco window');
-    const mbPage = await call('GET', `/reserva/${mb.booking.ref}/pagamento?t=${mb.manageToken}`);
-    assert.match(mbPage.text, /11249/);
-    assert.match(mbPage.text, /123 456 789/);
-    assert.match(mbPage.text, /payments\.stripe\.com\/multibanco\/voucher/);
-    pay(mbSession, 'multibanco');
-    await event('checkout.session.async_payment_succeeded', { id: mbSession });
-    mbBooking = await bookingOf(mb.booking.id);
-    assert.equal(mbBooking.status, 'confirmed');
-
-    // A reference nobody pays: when the hold ends the slot is freed and the reference cancelled at Stripe.
+    // A checkout left open until the hold ends: the slot is freed and the session closed at Stripe.
     const unpaid = await createBooking(tenant, { serviceId, staffId: ines, start: zonedToUtc(day, 12 * 60, 'Europe/Lisbon'), customer: customer('+351913777004'), source: 'online', payment: 'online' });
-    voucher(unpaid.payment!.provider_request_id!);
-    await event('checkout.session.completed', { id: unpaid.payment!.provider_request_id! });
     await sql`update bookings set hold_expires_at = now() - interval '1 minute' where id = ${unpaid.booking.id}`;
     await runJobs();
     assert.equal((await bookingOf(unpaid.booking.id)).cancel_reason, 'hold_expired');
-    assert.equal(sessions.get(unpaid.payment!.provider_request_id!)!.payment_intent!.status, 'canceled');
+    assert.equal(sessions.get(unpaid.payment!.provider_request_id!)!.status, 'expired');
 
     // A webhook that never arrives: the reconcile job asks Stripe.
     const missed = await createBooking(tenant, { serviceId, staffId: ines, start: zonedToUtc(addDays(day, 7), 12 * 60, 'Europe/Lisbon'), customer: customer('+351913777005'), source: 'online', payment: 'online' });

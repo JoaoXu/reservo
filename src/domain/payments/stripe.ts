@@ -79,7 +79,7 @@ export function createAccount(p: { email: string | null; name: string; tenantId:
     contact_email: p.email ?? undefined,
     identity: { country: 'pt' },
     dashboard: 'full',
-    configuration: { merchant: { capabilities: { card_payments: { requested: true }, multibanco_payments: { requested: true } } } },
+    configuration: { merchant: { capabilities: { card_payments: { requested: true } } } },
     defaults: { currency: 'eur', locales: ['pt-PT'], responsibilities: { fees_collector: 'stripe', losses_collector: 'stripe' } },
     metadata: { tenant_id: p.tenantId },
   }, { idempotencyKey: `account-${p.tenantId}` });
@@ -114,10 +114,6 @@ export interface PaymentIntent {
   amount: number;
   payment_method: string | { type: string } | null;
   payment_method_types?: string[];
-  next_action: null | {
-    type: string;
-    multibanco_display_details?: { entity: string; reference: string; expires_at: number; hosted_voucher_url: string };
-  };
 }
 
 export interface CheckoutInput {
@@ -131,13 +127,19 @@ export interface CheckoutInput {
   successUrl: string;
   cancelUrl: string;
   expiresAt: Date;
-  allowMultibanco: boolean;
 }
 
 /**
- * Payment methods are the business's own Dashboard choices (MB WAY,
- * Multibanco, cards, wallets); Multibanco is left out when the appointment is
- * too close for a reference to be paid in time.
+ * Methods whose payment is only confirmed hours or days later. A slot can't
+ * wait that long (Stripe's Multibanco voucher says 7 days, and bank
+ * confirmations can arrive after our hold has released the slot), so they are
+ * never offered, whatever the business switched on.
+ */
+export const DELAYED_METHODS = ['multibanco', 'sepa_debit', 'customer_balance', 'pay_by_bank'];
+
+/**
+ * Payment methods are the business's own Dashboard choices (MB WAY, cards,
+ * wallets), minus the delayed ones.
  */
 export function createCheckoutSession(p: CheckoutInput): Promise<CheckoutSession> {
   return stripeApi('POST', '/v1/checkout/sessions', {
@@ -149,7 +151,7 @@ export function createCheckoutSession(p: CheckoutInput): Promise<CheckoutSession
     client_reference_id: p.paymentId,
     customer_email: p.email ?? undefined,
     locale: p.locale,
-    excluded_payment_method_types: p.allowMultibanco ? undefined : ['multibanco'],
+    excluded_payment_method_types: DELAYED_METHODS,
     metadata: { payment_id: p.paymentId },
     payment_intent_data: { description: p.description, metadata: { payment_id: p.paymentId } },
   }, { account: p.account, idempotencyKey: `checkout-${p.paymentId}` });
@@ -163,17 +165,11 @@ export function expireCheckoutSession(account: string, id: string): Promise<Chec
   return stripeApi('POST', `/v1/checkout/sessions/${encodeURIComponent(id)}/expire`, {}, { account });
 }
 
-/** Invalidates an unpaid Multibanco voucher (Stripe refunds the customer if they pay it anyway). */
-export function cancelPaymentIntent(account: string, id: string): Promise<PaymentIntent> {
-  return stripeApi('POST', `/v1/payment_intents/${encodeURIComponent(id)}/cancel`, {}, { account });
-}
-
 export type CheckoutState =
   | { state: 'open' }
   | { state: 'expired' }
   | { state: 'paid'; method: string; intent: string | null }
-  | { state: 'voucher'; intent: string; entity: string; reference: string; expiresAt: Date; url: string }
-  | { state: 'waiting'; intent: string } // voucher past its date, Stripe still waiting for the bank
+  | { state: 'waiting'; intent: string } // submitted, Stripe still waiting for the bank
   | { state: 'failed'; intent: string | null; reason: string };
 
 /** What a Checkout Session (with payment_intent.payment_method expanded) means for the booking. */
@@ -185,18 +181,13 @@ export function readCheckout(s: CheckoutSession): CheckoutState {
   const method = pi?.payment_method && typeof pi.payment_method === 'object' ? pi.payment_method.type : (pi?.payment_method_types?.[0] ?? 'card');
   if (s.payment_status === 'paid' || pi?.status === 'succeeded') return { state: 'paid', method, intent };
   if (!pi) return { state: 'failed', intent, reason: 'no payment intent' };
-  const mb = pi.next_action?.multibanco_display_details;
-  if (pi.status === 'requires_action' && mb) {
-    return { state: 'voucher', intent: pi.id, entity: mb.entity, reference: mb.reference, expiresAt: new Date(mb.expires_at * 1000), url: mb.hosted_voucher_url };
-  }
   if (pi.status === 'processing') return { state: 'waiting', intent: pi.id };
   return { state: 'failed', intent: pi.id, reason: pi.status };
 }
 
 /** Our method names for Stripe's payment method types. */
-export function methodFromStripe(type: string): 'mbway' | 'multibanco' | 'card' | 'online' {
+export function methodFromStripe(type: string): 'mbway' | 'card' | 'online' {
   if (type === 'mb_way') return 'mbway';
-  if (type === 'multibanco') return 'multibanco';
   if (type === 'card' || type === 'link') return 'card';
   return 'online';
 }

@@ -3,8 +3,8 @@
 // logic so a slow email API never holds a database transaction open.
 import { sql } from '../db.ts';
 import { log } from '../lib/log.ts';
-import { notifyCancelled, notifyConfirmed, notifyLatePayment, notifyMultibanco } from './notify.ts';
-import { applyPaymentOutcome, closeCheckout, holdForVoucher, markRefunded, stripeState, type OutcomeResult, type PaymentRow } from './payments/index.ts';
+import { notifyCancelled, notifyConfirmed, notifyLatePayment } from './notify.ts';
+import { applyPaymentOutcome, closeCheckout, markRefunded, stripeState, type OutcomeResult, type PaymentRow } from './payments/index.ts';
 import { methodFromStripe, type CheckoutState, type StripeEvent } from './payments/stripe.ts';
 import { releaseUnpaid } from './bookings.ts';
 import { invalidateTenantCache, tenantById, type Tenant } from './tenants.ts';
@@ -48,11 +48,6 @@ export async function applyCheckoutState(t: Tenant, p: PaymentRow, s: CheckoutSt
                   stripe_payment_intent = coalesce(${s.intent}, stripe_payment_intent) where id = ${p.id}`;
       const r = await settlePayment(p, 'paid', `${p.provider} ${s.method}`);
       if (r.changed) log.info('payment confirmed', { tenant: t.slug, payment: p.id, method, confirmed: r.bookingConfirmed, late: r.lateConflict });
-      return;
-    }
-    case 'voucher': {
-      const row = await holdForVoucher(t, p, s);
-      if (row) background('notify multibanco', notifyMultibanco(t.id, p.booking_id, row));
       return;
     }
     case 'failed':

@@ -116,20 +116,14 @@ test('Stripe webhooks: signature, tampering, replay window and secret rotation',
 
 test('a Checkout Session maps to what the booking should do', () => {
   const session = (over: Partial<CheckoutSession>): CheckoutSession => ({ id: 'cs_1', url: null, status: 'complete', payment_status: 'unpaid', amount_total: 1650, payment_intent: null, ...over });
-  const pi = (status: string, extra: Record<string, unknown> = {}) => ({ id: 'pi_1', status, amount: 1650, payment_method: null, next_action: null, ...extra }) as never;
+  const pi = (status: string, extra: Record<string, unknown> = {}) => ({ id: 'pi_1', status, amount: 1650, payment_method: null, ...extra }) as never;
   assert.equal(readCheckout(session({ status: 'open' })).state, 'open');
   assert.equal(readCheckout(session({ status: 'expired' })).state, 'expired');
   assert.deepEqual(readCheckout(session({ payment_status: 'paid', payment_intent: pi('succeeded', { payment_method: { type: 'mb_way' } }) })), { state: 'paid', method: 'mb_way', intent: 'pi_1' });
-  const voucher = readCheckout(session({ payment_intent: pi('requires_action', {
-    next_action: { type: 'multibanco_display_details', multibanco_display_details: { entity: '12345', reference: '123456789', expires_at: 1_800_000_000, hosted_voucher_url: 'https://payments.stripe.com/x' } },
-  }) }));
-  assert.equal(voucher.state, 'voucher');
-  assert.equal(voucher.state === 'voucher' && voucher.reference, '123456789');
   assert.equal(readCheckout(session({ payment_intent: pi('processing') })).state, 'waiting');
   assert.equal(readCheckout(session({ payment_intent: pi('requires_payment_method') })).state, 'failed');
   assert.equal(readCheckout(session({ payment_intent: pi('canceled') })).state, 'failed');
   assert.equal(methodFromStripe('mb_way'), 'mbway');
-  assert.equal(methodFromStripe('multibanco'), 'multibanco');
   assert.equal(methodFromStripe('card'), 'card');
   assert.equal(methodFromStripe('klarna'), 'online');
 });

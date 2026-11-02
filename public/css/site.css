@@ -320,10 +320,6 @@ p { margin: 0 0 1em; }
 .pay-summary p { margin: 0 0 4px; }
 .pay-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
 .pay-status { display: flex; align-items: center; gap: 10px; font-weight: 600; }
-.mb-ref { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 8px 36px; margin: 24px 0; }
-.mb-ref dt { color: var(--ink-2); font-size: 0.9rem; }
-.mb-ref dd { margin: 0; font: 400 clamp(1.6rem, 4vw, 2.2rem)/1.1 var(--serif); font-variant-numeric: tabular-nums; }
-@media (max-width: 520px) { .mb-ref { grid-template-columns: 1fr; } }
 
 .spinner {
   display: inline-block; width: 18px; height: 18px; border-radius: 50%;

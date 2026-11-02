@@ -21,7 +21,6 @@
     "mode": "deposit",
     "deposit_percent": 20,
     "pay_at_studio_allowed": true,
-    "multibanco_hold_hours": 24,
     "provider": "mock"
   },
   "site": {

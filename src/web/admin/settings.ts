@@ -56,11 +56,7 @@ export async function settingsPage(ctx: Ctx, errors: Record<string, string> = {}
         <option value="deposit" ${t.payment_mode === 'deposit' ? 'selected' : ''}>${tr(l, 'Pedir um sinal', 'Ask for a deposit')}</option>
         <option value="full" ${t.payment_mode === 'full' ? 'selected' : ''}>${tr(l, 'Pagamento total ao marcar', 'Full payment when booking')}</option>
       </select></label>
-    <div class="row">
-      <label>${tr(l, 'Sinal (%)', 'Deposit (%)')}<input type="number" name="deposit_percent" min="1" max="100" value="${t.deposit_percent}"></label>
-      <label>${tr(l, 'Prazo Multibanco (horas)', 'Multibanco window (hours)')}<input type="number" name="multibanco_hold_hours" min="1" max="168" value="${t.multibanco_hold_hours}">
-        <small>${tr(l, 'Quanto tempo o horário fica reservado à espera de um pagamento por referência.', 'How long the time is held while waiting for a reference to be paid.')}</small></label>
-    </div>
+    <label>${tr(l, 'Sinal (%)', 'Deposit (%)')}<input type="number" name="deposit_percent" min="1" max="100" value="${t.deposit_percent}"></label>
     <label class="check"><input type="checkbox" name="pay_at_studio_allowed" ${t.pay_at_studio_allowed ? 'checked' : ''}> ${tr(l, 'Deixar os clientes escolher pagar no dia', 'Let customers choose to pay on the day')}</label>
     ${t.status === 'demo' || config.allowMockPayments ? html`<label>${tr(l, 'Fornecedor', 'Provider')}<select name="payment_provider">
         <option value="none" ${t.payment_provider === 'none' ? 'selected' : ''}>${tr(l, 'Nenhum', 'None')}</option>
@@ -108,7 +104,6 @@ export async function settingsSave(ctx: Ctx): Promise<Reply> {
     const v = {
       payment_mode: oneOf(body, 'payment_mode', ['none', 'deposit', 'full'] as const, errs),
       deposit_percent: int(body, 'deposit_percent', errs, { min: 1, max: 100 }),
-      multibanco_hold_hours: int(body, 'multibanco_hold_hours', errs, { min: 1, max: 168 }),
       pay_at_studio_allowed: bool(body, 'pay_at_studio_allowed'),
       payment_provider: canMock ? oneOf(body, 'payment_provider', ['none', 'stripe', 'mock'] as const, errs, t.payment_provider) : t.payment_provider,
     };
@@ -129,7 +124,7 @@ function stripePanel(ctx: Ctx): SafeHtml {
   const t = ctx.tenant!;
   const l = ctx.locale;
   if (!stripeConfigured()) return html`<p class="muted">${tr(l, 'Os pagamentos online ainda não estão configurados nesta plataforma.', 'Online payments aren’t set up on this platform yet.')}</p>`;
-  const intro = html`<p class="muted">${tr(l, 'Os clientes pagam com MB WAY, cartão ou referência Multibanco numa página segura da Stripe. O dinheiro vai diretamente para a conta Stripe do negócio; a Stripe cobra as suas comissões ao negócio e nós não ficamos com nada.', 'Customers pay with MB WAY, card or Multibanco reference on a secure Stripe page. The money goes straight to the business’s own Stripe account; Stripe charges its fees to the business and we take nothing.')}</p>`;
+  const intro = html`<p class="muted">${tr(l, 'Os clientes pagam com MB WAY ou cartão numa página segura da Stripe. O dinheiro vai diretamente para a conta Stripe do negócio; a Stripe cobra as suas comissões ao negócio e nós não ficamos com nada.', 'Customers pay with MB WAY or card on a secure Stripe page. The money goes straight to the business’s own Stripe account; Stripe charges its fees to the business and we take nothing.')}</p>`;
   if (!t.stripe_account_id) {
     return html`${intro}<p><a class="btn" href="/admin/settings/stripe">${tr(l, 'Ligar conta Stripe', 'Connect a Stripe account')}</a></p>`;
   }
@@ -138,7 +133,7 @@ function stripePanel(ctx: Ctx): SafeHtml {
       <p><a class="btn" href="/admin/settings/stripe">${tr(l, 'Continuar registo na Stripe', 'Continue the Stripe sign-up')}</a></p>`;
   }
   return html`${intro}<p>✓ ${tr(l, 'Conta Stripe ligada e ativa', 'Stripe account connected and active')} <small class="muted">(${t.stripe_account_id})</small></p>
-    <p class="muted">${tr(l, 'MB WAY e Multibanco ligam-se no painel da Stripe, em Definições › Métodos de pagamento. Devoluções também se fazem lá.', 'Turn on MB WAY and Multibanco in the Stripe Dashboard under Settings › Payment methods. Refunds are made there too.')}
+    <p class="muted">${tr(l, 'O MB WAY liga-se no painel da Stripe, em Definições › Métodos de pagamento. Métodos que demoram dias a confirmar (Multibanco, débito direto, transferência) nunca são oferecidos: o horário não pode esperar tanto. Devoluções fazem-se no painel.', 'Turn on MB WAY in the Stripe Dashboard under Settings › Payment methods. Methods that take days to confirm (Multibanco, direct debit, bank transfer) are never offered: the time can’t be held that long. Refunds are made in the Dashboard.')}
       <a href="https://dashboard.stripe.com/" rel="noopener" target="_blank">${tr(l, 'Abrir painel da Stripe', 'Open the Stripe Dashboard')}</a></p>`;
 }
 

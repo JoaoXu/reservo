@@ -9,7 +9,6 @@ import { formatDateLong, formatMoney, formatTime } from '../lib/time.ts';
 import { escapeHtml } from '../lib/html.ts';
 import { bookingView, manageTokenFor, manageUrl, type BookingView } from './bookings.ts';
 import { tenantBaseUrl, tenantById, type Tenant } from './tenants.ts';
-import type { PaymentRow } from './payments/index.ts';
 
 type Channel = 'email' | 'sms' | 'whatsapp';
 
@@ -158,21 +157,6 @@ export async function notifyConfirmed(tenantId: string, bookingId: string): Prom
   });
 }
 
-export async function notifyMultibanco(tenantId: string, bookingId: string, p: PaymentRow): Promise<void> {
-  const ctx = await load(tenantId, bookingId);
-  if (!ctx || !p.mb_reference) return;
-  const { tenant, b } = ctx;
-  const link = linkFor(tenant, b);
-  const v = varsFor(tenant, b, link);
-  await toCustomer(tenant, b, 'multibanco', 'msg.multibanco_subject', 'msg.multibanco_body', {
-    ...v,
-    entity: p.mb_entity ?? '',
-    reference: formatReference(p.mb_reference),
-    amount: formatMoney(p.amount_cents, b.locale),
-    until: p.expires_at ? `${formatDateLong(p.expires_at, tenant.timezone, b.locale)} ${formatTime(p.expires_at, tenant.timezone, b.locale)}` : '',
-  });
-}
-
 export async function notifyReminder(tenantId: string, bookingId: string): Promise<void> {
   const ctx = await load(tenantId, bookingId);
   if (!ctx) return;
@@ -203,9 +187,5 @@ export async function notifyLatePayment(tenantId: string, bookingId: string, amo
     ...v, name: b.customer_name, amount: formatMoney(amountCents, tenant.default_locale),
     admin: `${tenantBaseUrl(tenant)}/admin/bookings/${b.id}`,
   });
-}
-
-export function formatReference(r: string): string {
-  return r.replace(/\D/g, '').replace(/(\d{3})(?=\d)/g, '$1 ');
 }
 

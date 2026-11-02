@@ -65,7 +65,6 @@ export interface Tenant {
   payment_mode: 'none' | 'deposit' | 'full';
   deposit_percent: number;
   pay_at_studio_allowed: boolean;
-  multibanco_hold_hours: number;
   payment_provider: 'none' | 'mock' | 'stripe';
   stripe_account_id: string | null;
   stripe_charges_enabled: boolean;

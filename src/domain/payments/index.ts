@@ -1,6 +1,6 @@
 // Online payments: Stripe Checkout on the business's own Stripe account, or
-// the mock checkout in demos. The customer chooses MB WAY, card or Multibanco
-// on the checkout page itself. Every path that learns a payment's outcome
+// the mock checkout in demos. The customer chooses MB WAY or card on the
+// checkout page itself. Every path that learns a payment's outcome
 // (webhook, the customer coming back, status polling, the reconcile job, the
 // owner marking it paid) goes through applyPaymentOutcome, which is
 // idempotent.
@@ -9,7 +9,7 @@ import { log } from '../../lib/log.ts';
 import { shortCode } from '../../lib/crypto.ts';
 import { mockPaymentsAllowed, type Tenant } from '../tenants.ts';
 import {
-  StripeError, cancelPaymentIntent, createCheckoutSession, expireCheckoutSession, readCheckout, retrieveCheckoutSession, stripeConfigured,
+  StripeError, createCheckoutSession, expireCheckoutSession, readCheckout, retrieveCheckoutSession, stripeConfigured,
 } from './stripe.ts';
 
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'expired' | 'refunded';
@@ -19,16 +19,13 @@ export interface PaymentRow {
   tenant_id: string;
   booking_id: string;
   provider: 'mock' | 'stripe' | 'manual';
-  method: 'online' | 'mbway' | 'multibanco' | 'card' | 'cash' | 'card_terminal' | 'transfer';
+  method: 'online' | 'mbway' | 'multibanco' | 'card' | 'cash' | 'card_terminal' | 'transfer'; // multibanco: older payments only
   order_id: string;
   amount_cents: number;
   status: PaymentStatus;
   provider_request_id: string | null; // Stripe Checkout Session id
   checkout_url: string | null;
   stripe_payment_intent: string | null;
-  mb_entity: string | null;
-  mb_reference: string | null;
-  voucher_url: string | null;
   phone: string | null;
   expires_at: Date | null;
   paid_at: Date | null;
@@ -42,19 +39,15 @@ export interface PaymentRow {
 // the hold ends, so nobody can pay for a slot that was already released.
 export const CHECKOUT_HOLD_MIN = 35;
 const SESSION_BEFORE_HOLD_END_MIN = 3;
-// A Multibanco reference is only offered when the customer has time to pay
-// it and the studio still has time to react before the appointment.
-const MULTIBANCO_MIN_SAFETY_HOURS = 3;
+// A booking made by the owner sends the customer a payment link, so it waits
+// longer (Stripe sessions last 24 h at most).
+export const LINK_HOLD_MIN = 23 * 60;
 
 /** Whether this business can take payments online right now. */
 export function onlinePaymentsOn(t: Tenant): boolean {
   if (t.payment_mode === 'none') return false;
   if (t.payment_provider === 'mock') return mockPaymentsAllowed(t);
   return t.payment_provider === 'stripe' && !!t.stripe_account_id && t.stripe_charges_enabled && stripeConfigured();
-}
-
-export function multibancoAllowed(t: Tenant, startsAt: Date, now = new Date()): boolean {
-  return (startsAt.getTime() - now.getTime()) / 3_600_000 >= t.multibanco_hold_hours + MULTIBANCO_MIN_SAFETY_HOURS;
 }
 
 export function amountDue(t: Tenant, priceCents: number): number {
@@ -80,7 +73,6 @@ export interface StartPaymentInput {
   email: string | null;
   locale: 'pt' | 'en';
   holdUntil: Date;
-  startsAt: Date;
   title: string; // shown on the checkout page
   description: string;
   returnUrl: string; // the booking's payment page; result and payment id are appended
@@ -105,7 +97,7 @@ export async function startPayment(p: StartPaymentInput): Promise<PaymentRow & {
       const s = await createCheckoutSession({
         account: t.stripe_account_id!, paymentId: row.id, amountCents: p.amountCents, name: p.title, description: p.description,
         email: p.email, locale: p.locale, successUrl: `${back}&result=success`, cancelUrl: `${back}&result=cancel`,
-        expiresAt: new Date(p.holdUntil.getTime() - SESSION_BEFORE_HOLD_END_MIN * 60_000), allowMultibanco: multibancoAllowed(t, p.startsAt),
+        expiresAt: new Date(p.holdUntil.getTime() - SESSION_BEFORE_HOLD_END_MIN * 60_000),
       });
       if (!s.url) throw new Error('Checkout session without a URL');
       sessionId = s.id;
@@ -130,8 +122,8 @@ export async function stripeState(t: Tenant, p: PaymentRow) {
 
 /**
  * Closes a checkout the customer walked away from, so it can't be paid any
- * more. Returns false if it was already completed on Stripe's side (paid, or
- * a Multibanco reference issued): then the slot must not be released.
+ * more. Returns false if it was already completed on Stripe's side (paid):
+ * then the slot must not be released.
  */
 export async function closeCheckout(t: Tenant, p: PaymentRow): Promise<boolean> {
   if (p.provider === 'mock') return true;
@@ -150,9 +142,9 @@ export async function closeCheckout(t: Tenant, p: PaymentRow): Promise<boolean> 
 
 /**
  * After bookings were released (hold ran out, owner cancelled): close their
- * open checkouts and cancel unpaid Multibanco references, so nobody pays for
- * a slot that is gone. Best effort: a payment that still arrives goes through
- * the late-payment path in applyPaymentOutcome.
+ * open checkouts, so nobody pays for a slot that is gone. Best effort: a
+ * payment that still arrives goes through the late-payment path in
+ * applyPaymentOutcome.
  */
 export async function abandonCheckouts(bookingIds: string[]): Promise<void> {
   if (!bookingIds.length) return;
@@ -163,41 +155,12 @@ export async function abandonCheckouts(bookingIds: string[]): Promise<void> {
   for (const p of rows) {
     if (!p.account) continue;
     try {
-      if (p.stripe_payment_intent) {
-        await cancelPaymentIntent(p.account, p.stripe_payment_intent);
-        continue;
-      }
-      try {
-        await expireCheckoutSession(p.account, p.provider_request_id!);
-      } catch (err) {
-        if (!(err instanceof StripeError && err.status === 400)) throw err;
-        const s = readCheckout(await retrieveCheckoutSession(p.account, p.provider_request_id!));
-        if (s.state === 'voucher') await cancelPaymentIntent(p.account, s.intent);
-      }
+      await expireCheckoutSession(p.account, p.provider_request_id!);
     } catch (err) {
+      if (err instanceof StripeError && err.status === 400) continue; // already completed or expired
       log.warn('could not close stripe checkout', { payment: p.id, err });
     }
   }
-}
-
-/**
- * A Multibanco reference was issued: keep the slot for the studio's
- * Multibanco window (never past the reference's own expiry). Returns the
- * updated row the first time, null if this reference was already recorded.
- */
-export async function holdForVoucher(t: Tenant, p: PaymentRow, v: { intent: string; entity: string; reference: string; expiresAt: Date; url: string }): Promise<PaymentRow | null> {
-  const until = new Date(Math.min(Date.now() + t.multibanco_hold_hours * 3_600_000, v.expiresAt.getTime()));
-  return sql.begin(async (tx) => {
-    const [row] = await tx<PaymentRow[]>`
-      update payments set method = 'multibanco', mb_entity = ${v.entity}, mb_reference = ${v.reference}, voucher_url = ${v.url || null},
-        stripe_payment_intent = ${v.intent}, expires_at = ${until}
-      where id = ${p.id} and status = 'pending' and mb_reference is distinct from ${v.reference}
-      returning *`;
-    if (!row) return null;
-    await tx`update bookings set hold_expires_at = greatest(hold_expires_at, ${until}), updated_at = now()
-             where id = ${p.booking_id} and status = 'pending_payment'`;
-    return row;
-  });
 }
 
 export interface OutcomeResult {
@@ -233,8 +196,8 @@ export async function applyPaymentOutcome(paymentId: string, outcome: 'paid' | '
                  hold_expires_at = null, updated_at = now() where id = ${b.id}`;
       result.bookingConfirmed = true;
     } else if (b.status === 'cancelled' && b.cancel_reason === 'hold_expired') {
-      // Paid late (e.g. Multibanco after the hold ran out). Re-instate the
-      // booking if the slot is still free; otherwise flag it for the owner.
+      // Paid at the last moment, confirmed after the hold ran out. Re-instate
+      // the booking if the slot is still free; otherwise flag it for the owner.
       try {
         await tx.savepoint(async (sp) => {
           await sp`update bookings set status = 'confirmed', paid_cents = paid_cents + ${p.amount_cents},
