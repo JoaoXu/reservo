@@ -130,8 +130,8 @@ export/erasure, Dockerfile, docker-compose, CI workflow, static demo export
 removed on 31 Oct 2026: AWS is the only deployment target.)
 
 **Deployed on AWS** since 20 Oct 2026 (`deploy/aws/`). Platform phases 1–4
-are live: image `762bd19`, ECS task definition `reservo:6`, migrations up to
-`005`. Test domain: platform host https://app.reservo.joaoxu.dev, demos
+and the Stripe code are live: image `374bb73`, ECS task definition
+`reservo:7`, migrations up to `006` (released 2 Nov 2026). Test domain: platform host https://app.reservo.joaoxu.dev, demos
 https://mare.reservo.joaoxu.dev and https://navalha.joaoxu.dev (Navalha's
 own-domain test; its platform address redirects there), images from
 https://media.reservo.joaoxu.dev. `joaoxu.dev` is the founder's personal
@@ -139,11 +139,14 @@ domain (registrar Namecheap, DNS delegated to Route 53), used only for testing
 until the product name and domain are decided.
 
 Not yet done / not verified:
-- **Stripe not yet released.** Passed a full sandbox run locally on 2 Nov
-  2026 (platform "Marca-me sandbox", Maré connected as a v2 account; card,
-  MB WAY test numbers, back/cancel, hold expiry via `stripe listen`;
-  Multibanco was then removed and the MB WAY flow re-checked). Production still needs migration 006, the two secrets
-  (`deploy/aws/README.md` › Stripe) and the Connect webhook endpoint.
+- **Stripe is released but switched off in production.** The two secrets
+  hold the placeholder `unset`, so online payments are off (demos use the
+  mock checkout). It passed a full sandbox run locally on 2 Nov 2026
+  (platform "Marca-me sandbox", Maré connected as a v2 account; card, MB WAY
+  test numbers, back/cancel, hold expiry via `stripe listen`; Multibanco was
+  then removed and the MB WAY flow re-checked). To switch on: the founder
+  sets the secrets (`deploy/aws/README.md` › Stripe) and creates the Connect
+  webhook endpoint.
 - **Deploys are manual** (`make release`); `ci.yml` still pushes to GHCR only.
 - WhatsApp (Meta Cloud API) and Brevo are written but untested; they default
   to `log` (print only).
