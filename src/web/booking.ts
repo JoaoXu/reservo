@@ -9,10 +9,11 @@ import { HttpError, checkSameOrigin, htmlReply, jsonReply, readBody, redirect, t
 import { enforceRateLimit } from '../http/guards.ts';
 import {
   BookingError, bookingView, canCustomerCancel, cancelBooking, checkManageToken, createBooking, getSlots,
-  listServices, listStaff, manageTokenFor, paymentsForBooking, serviceStaffMap, type BookingView,
+  listServices, listStaff, paymentsForBooking, serviceStaffMap, type BookingView,
 } from '../domain/bookings.ts';
-import { amountDue, availableMethods, holdMinutesFor, startPayment, PaymentStartError, type OnlineMethod, type PaymentRow } from '../domain/payments/index.ts';
-import { afterBookingCancelled, afterBookingCreated, refreshMbway } from '../domain/events.ts';
+import { amountDue, onlinePaymentsOn, type PaymentRow } from '../domain/payments/index.ts';
+import { abandonCheckout, afterBookingCancelled, afterBookingCreated, refreshPayment } from '../domain/events.ts';
+import { log } from '../lib/log.ts';
 import { formatReference } from '../domain/notify.ts';
 import { sitePage, whatsappLink } from './layout.ts';
 
@@ -30,6 +31,7 @@ export async function bookingPage(ctx: Ctx): Promise<Reply> {
     today,
     lastDay: addDays(today, tenant.max_advance_days),
     paymentMode: tenant.payment_mode,
+    online: onlinePaymentsOn(tenant),
     depositPercent: tenant.deposit_percent,
     payAtStudio: tenant.pay_at_studio_allowed,
     cancelHours: tenant.cancel_window_hours,
@@ -65,10 +67,9 @@ const BOOKING_STRINGS: Partial<Record<MsgKey, true>> = Object.fromEntries(([
   'book.step_service', 'book.step_staff', 'book.step_time', 'book.step_details', 'book.step_pay', 'book.any_staff', 'book.any_staff_hint',
   'book.no_slots', 'book.loading', 'book.change', 'book.name', 'book.phone', 'book.phone_hint', 'book.email', 'book.note', 'book.note_hint',
   'book.privacy', 'book.marketing', 'book.continue', 'book.confirm', 'book.summary', 'book.total', 'book.deposit_now', 'book.full_now',
-  'book.rest_at_studio', 'book.deposit_why', 'book.pay_mbway', 'book.pay_mbway_hint', 'book.pay_multibanco', 'book.pay_multibanco_hint',
-  'book.pay_card', 'book.pay_card_hint', 'book.pay_studio', 'book.pay_studio_hint', 'book.mbway_phone', 'book.policy_short',
-  'book.err.slot_unavailable', 'book.err.payment_required', 'book.err.payment_method_unavailable', 'book.err.payment_invalid_phone',
-  'book.err.payment_mbway_refused', 'book.err.generic', 'book.err.too_many', 'field.required', 'field.invalid', 'field.too_long', 'field.too_short',
+  'book.rest_at_studio', 'book.deposit_why', 'book.pay_online', 'book.pay_online_hint', 'book.pay_studio', 'book.pay_studio_hint', 'book.policy_short',
+  'book.err.slot_unavailable', 'book.err.payment_required', 'book.err.payment_method_unavailable', 'book.err.payment_unavailable',
+  'book.err.generic', 'book.err.too_many', 'field.required', 'field.invalid', 'field.too_long', 'field.too_short',
   'services.min', 'hero.today', 'hero.tomorrow',
 ] as MsgKey[]).map((k) => [k, true]));
 
@@ -82,10 +83,9 @@ export async function apiSlots(ctx: Ctx): Promise<Reply> {
   await enforceRateLimit(`slots:${ctx.ip}`, 120, 60);
   const r = await getSlots(tenant, serviceId, date, staffId || null);
   if (!r) throw new HttpError(404, 'Service not found');
-  const methods = (start: Date) => availableMethods(tenant, start);
   return jsonReply({
     date,
-    slots: r.slots.map((s) => ({ start: s.start.toISOString(), label: formatTime(s.start, tenant.timezone, ctx.locale), staff: s.staffIds, methods: methods(s.start) })),
+    slots: r.slots.map((s) => ({ start: s.start.toISOString(), label: formatTime(s.start, tenant.timezone, ctx.locale), staff: s.staffIds })),
   }, 200, { 'cache-control': 'no-store' });
 }
 
@@ -112,8 +112,8 @@ const ERROR_KEYS: Record<string, MsgKey> = {
   slot_unavailable: 'book.err.slot_unavailable',
   payment_required: 'book.err.payment_required',
   payment_method_unavailable: 'book.err.payment_method_unavailable',
-  payment_invalid_phone: 'book.err.payment_invalid_phone',
-  payment_mbway_refused: 'book.err.payment_mbway_refused',
+  payment_gateway_error: 'book.err.payment_unavailable',
+  payment_not_configured: 'book.err.payment_unavailable',
 };
 
 export async function apiCreateBooking(ctx: Ctx): Promise<Reply> {
@@ -135,11 +135,7 @@ export async function apiCreateBooking(ctx: Ctx): Promise<Reply> {
   const email = emailField(body, 'email', errs, false);
   const note = str(body, 'note', errs, { max: 600, required: false });
   if (!bool(body, 'privacy')) errs.add('privacy', 'required');
-  const payment = oneOf(body, 'payment', ['mbway', 'multibanco', 'card', 'studio', 'none'] as const, errs, 'none');
-  let payPhone = phone;
-  if (payment === 'mbway' && typeof body.mbway_phone === 'string' && body.mbway_phone.trim()) {
-    payPhone = phoneField(body, 'mbway_phone', errs);
-  }
+  const payment = oneOf(body, 'payment', ['online', 'studio', 'none'] as const, errs, 'none');
   if (!serviceId || Number.isNaN(start.getTime())) return jsonReply({ error: 'slot_unavailable', message: t(l, 'book.err.slot_unavailable') }, 400);
   if (!errs.ok) {
     return jsonReply({ error: 'fields', fields: Object.fromEntries(Object.entries(errs.errors).map(([k, v]) => [k, t(l, `field.${v}` as MsgKey)])) }, 422);
@@ -151,7 +147,6 @@ export async function apiCreateBooking(ctx: Ctx): Promise<Reply> {
       customer: { name, phone, email, locale: l, note, marketingConsent: bool(body, 'marketing') },
       source: 'online',
       payment,
-      mbwayPhone: payPhone,
     });
     afterBookingCreated(tenant.id, created);
     const token = created.manageToken;
@@ -187,60 +182,76 @@ function whenLabel(ctx: Ctx, b: BookingView): string {
 export async function paymentPage(ctx: Ctx): Promise<Reply> {
   const tenant = ctx.tenant!;
   const l = ctx.locale;
-  const b = await bookingFromToken(ctx);
-  if (b.status === 'confirmed' || b.status === 'completed') return redirect(`/reserva/${b.ref}?t=${encodeURIComponent(ctx.query.get('t') ?? '')}`);
-  const payments = await paymentsForBooking(b.id);
-  const requested = ctx.query.get('payment');
-  const p = payments.find((x) => x.id === requested) ?? payments.find((x) => x.status === 'pending') ?? payments[0];
+  const tz = tenant.timezone;
+  let b = await bookingFromToken(ctx);
   const token = ctx.query.get('t') ?? '';
-  const expired = b.status === 'cancelled';
-  const methods = expired ? [] : availableMethods(tenant, b.starts_at);
+  const result = ctx.query.get('result');
+  const requested = ctx.query.get('payment');
+  const pick = (list: PaymentRow[]) => list.find((x) => x.id === requested) ?? list.find((x) => x.status === 'pending') ?? list[0];
+  let p = pick(await paymentsForBooking(b.id));
 
-  const data = {
-    ref: b.ref, token, paymentId: p?.id ?? null, method: p?.method ?? null, locale: l,
-    statusUrl: `/api/reserva/${b.ref}/estado?t=${encodeURIComponent(token)}`,
-    payUrl: `/api/reserva/${b.ref}/pagar?t=${encodeURIComponent(token)}`,
-    doneUrl: `/reserva/${b.ref}?t=${encodeURIComponent(token)}`,
-    methods,
-    phone: b.customer_phone,
-    text: {
-      failed: t(l, 'pay.mbway_failed'), waiting: t(l, 'pay.mbway_waiting'), expired: t(l, 'pay.expired'),
-      retry: t(l, 'pay.retry_mbway'), other: t(l, 'pay.try_other'), mbway: t(l, 'book.pay_mbway'),
-      multibanco: t(l, 'book.pay_multibanco'), card: t(l, 'book.pay_card'), generic: t(l, 'book.err.generic'),
-    },
-  };
+  // Back from the checkout page: act on it now instead of waiting for the webhook.
+  // "Back"/cancel closes the checkout and frees the slot straight away.
+  if (b.status === 'pending_payment' && p?.status === 'pending' && (result === 'cancel' || result === 'success')) {
+    try {
+      if (result === 'cancel') await abandonCheckout(tenant, p);
+      else await refreshPayment(tenant, p);
+    } catch (err) {
+      log.warn('checkout return failed', { tenant: tenant.slug, payment: p.id, err });
+    }
+    b = (await bookingView(tenant.id, { id: b.id }))!;
+    p = pick(await paymentsForBooking(b.id));
+  }
+  if (b.status === 'confirmed' || b.status === 'completed') return redirect(`/reserva/${b.ref}?t=${encodeURIComponent(token)}`);
 
+  const again = `/marcar?servico=${b.service_id}&terapeuta=${b.staff_id}&data=${localDateStr(b.starts_at, tz)}&hora=${encodeURIComponent(b.starts_at.toISOString())}`;
+  const until = (d: Date | null) => (d ? `${formatDateLong(d, tz, l)}, ${formatTime(d, tz, l)}` : '');
+  let state: 'closed' | 'voucher' | 'confirming' | 'open';
   let panel;
-  if (expired) {
-    panel = html`<div class="pay-panel"><h1>${t(l, 'pay.expired')}</h1><p><a class="btn" href="/marcar">${t(l, 'pay.book_again')}</a></p></div>`;
-  } else if (p?.method === 'multibanco' && p.mb_reference) {
-    const until = p.expires_at ? `${formatDateLong(p.expires_at, tenant.timezone, l)}, ${formatTime(p.expires_at, tenant.timezone, l)}` : '';
-    panel = html`<div class="pay-panel" data-state="multibanco">
+  if (b.status !== 'pending_payment') {
+    state = 'closed';
+    const left = b.cancel_reason === 'payment_cancelled';
+    panel = html`<div class="pay-panel" data-state="closed">
+      <h1>${t(l, left ? 'pay.cancelled_title' : 'pay.expired')}</h1>
+      ${left ? html`<p>${t(l, 'pay.cancelled_body')}</p>` : ''}
+      <p><a class="btn" href="${again}">${t(l, 'pay.choose_again')}</a></p>
+    </div>`;
+  } else if (p?.mb_reference) {
+    state = 'voucher';
+    panel = html`<div class="pay-panel" data-state="voucher">
       <h1>${t(l, 'pay.mb_title')}</h1>
       <dl class="mb-ref">
         <div><dt>${t(l, 'pay.entity')}</dt><dd>${p.mb_entity}</dd></div>
         <div><dt>${t(l, 'pay.reference')}</dt><dd>${formatReference(p.mb_reference)}</dd></div>
         <div><dt>${t(l, 'pay.amount')}</dt><dd>${formatMoney(p.amount_cents, l)}</dd></div>
       </dl>
-      <p>${t(l, 'pay.mb_body', { until })}</p>
+      <p>${t(l, 'pay.mb_body', { until: until(b.hold_expires_at) })}</p>
+      ${p.voucher_url ? html`<p><a href="${p.voucher_url}" rel="noopener" target="_blank">${t(l, 'pay.mb_voucher')}</a></p>` : ''}
+      ${p.provider === 'mock' ? html`<form method="post" action="/pay/mock-multibanco/${p.id}"><button class="btn btn-quiet" type="submit">${t(l, 'pay.mb_demo')}</button></form>` : ''}
     </div>`;
-  } else if (p?.method === 'card') {
-    panel = html`<div class="pay-panel" data-state="card">
-      <h1>${t(l, 'pay.card_title')}</h1>
-      <p>${t(l, 'pay.card_body')}</p>
+  } else if (result === 'success') {
+    state = 'confirming';
+    panel = html`<div class="pay-panel" data-state="confirming">
+      <h1>${t(l, 'pay.confirming_title')}</h1>
+      <p>${t(l, 'pay.confirming_body')}</p>
       <div class="spinner" aria-hidden="true"></div>
     </div>`;
   } else {
-    panel = html`<div class="pay-panel" data-state="mbway">
-      <h1>${t(l, 'pay.mbway_title')}</h1>
-      <p>${p ? t(l, 'pay.mbway_body', { amount: formatMoney(p.amount_cents, l), phone: p.phone ?? b.customer_phone }) : ''}</p>
-      <p class="pay-status" id="pay-status"><span class="spinner" aria-hidden="true"></span> ${t(l, 'pay.mbway_waiting')}</p>
+    state = 'open';
+    panel = html`<div class="pay-panel" data-state="open">
+      <h1>${t(l, 'pay.waiting_title')}</h1>
+      <p>${t(l, 'pay.waiting_body', { until: until(b.hold_expires_at) })}</p>
+      ${p?.checkout_url && p.status === 'pending' ? html`<p><a class="btn" href="${p.checkout_url}">${t(l, 'pay.continue')}</a></p>` : ''}
     </div>`;
   }
 
+  const data = {
+    state,
+    statusUrl: `/api/reserva/${b.ref}/estado?t=${encodeURIComponent(token)}`,
+    doneUrl: `/reserva/${b.ref}?t=${encodeURIComponent(token)}`,
+  };
   const body = html`<section class="section pay" aria-live="polite">
     ${panel}
-    <div id="pay-actions" class="pay-actions"></div>
     <aside class="pay-summary">
       <p><strong>${lget({ name_pt: b.service_name_pt, name_en: b.service_name_en }, 'name', l)}</strong></p>
       <p>${whenLabel(ctx, b)}</p>
@@ -252,17 +263,17 @@ export async function paymentPage(ctx: Ctx): Promise<Reply> {
   return htmlReply(sitePage(ctx, { title: `${t(l, 'book.step_pay')} | ${tenant.name}`, body, scripts: ['/static/js/payment.js'], noindex: true }));
 }
 
-/** Polled by the payment page. Also nudges the gateway for MB WAY status. */
+/** Polled by the payment page. Also asks Stripe now and then, in case a webhook is late. */
 export async function apiBookingStatus(ctx: Ctx): Promise<Reply> {
   const tenant = ctx.tenant!;
   const b = await bookingFromToken(ctx);
   await enforceRateLimit(`status:${ctx.ip}`, 120, 60);
   let payments = await paymentsForBooking(b.id);
-  const pending = payments.find((p) => p.status === 'pending' && p.method === 'mbway');
+  const pending = payments.find((p) => p.status === 'pending' && p.provider === 'stripe');
   if (pending && b.status === 'pending_payment') {
     const last = pending.last_checked_at ? new Date(pending.last_checked_at).getTime() : 0;
-    if (Date.now() - last > 4000) {
-      try { await refreshMbway(tenant, pending); } catch { /* the callback or worker will catch up */ }
+    if (Date.now() - last > (pending.mb_reference ? 60_000 : 5_000)) {
+      try { await refreshPayment(tenant, pending); } catch { /* the webhook or the reconcile job will catch up */ }
       payments = await paymentsForBooking(b.id);
     }
   }
@@ -270,49 +281,9 @@ export async function apiBookingStatus(ctx: Ctx): Promise<Reply> {
   const latest = payments[0];
   return jsonReply({
     booking: fresh?.status ?? b.status,
-    payment: latest ? { id: latest.id, method: latest.method, status: latest.status } : null,
+    payment: latest ? { id: latest.id, method: latest.method, status: latest.status, voucher: !!latest.mb_reference } : null,
     holdExpiresAt: fresh?.hold_expires_at ?? null,
   });
-}
-
-/** Start another payment attempt for a booking still waiting to be paid. */
-export async function apiRetryPayment(ctx: Ctx): Promise<Reply> {
-  const tenant = ctx.tenant!;
-  checkSameOrigin(ctx);
-  const b = await bookingFromToken(ctx);
-  await enforceRateLimit(`retry:${b.id}`, 5, 600).catch(() => { throw new HttpError(429, t(ctx.locale, 'book.err.too_many')); });
-  if (b.status !== 'pending_payment') return jsonReply({ error: 'not_pending', message: t(ctx.locale, 'pay.expired') }, 409);
-  const body = await readBody(ctx);
-  const errs = new FieldErrors();
-  const method = oneOf(body, 'method', ['mbway', 'multibanco', 'card'] as const, errs) as OnlineMethod;
-  let phone = b.customer_phone;
-  if (method === 'mbway' && typeof body.phone === 'string' && body.phone.trim()) phone = phoneField(body, 'phone', errs);
-  if (!errs.ok) return jsonReply({ error: 'fields', message: t(ctx.locale, 'field.invalid') }, 422);
-  if (!availableMethods(tenant, b.starts_at).includes(method)) {
-    return jsonReply({ error: 'payment_method_unavailable', message: t(ctx.locale, 'book.err.payment_method_unavailable') }, 409);
-  }
-
-  // Extend the hold so the new attempt has its full time window.
-  const holdUntil = new Date(Date.now() + holdMinutesFor(tenant, method) * 60_000);
-  const extended = await sql`update bookings set hold_expires_at = greatest(hold_expires_at, ${holdUntil}), updated_at = now()
-                             where id = ${b.id} and status = 'pending_payment' returning id`;
-  if (!extended.length) return jsonReply({ error: 'not_pending', message: t(ctx.locale, 'pay.expired') }, 409);
-  await sql`update payments set status = 'failed', status_detail = 'superseded' where booking_id = ${b.id} and status = 'pending'`;
-
-  const token = manageTokenFor(b.id);
-  try {
-    const p = await startPayment({
-      tenant, bookingId: b.id, bookingRef: b.ref, method, amountCents: b.amount_due_cents - b.paid_cents > 0 ? b.amount_due_cents - b.paid_cents : b.amount_due_cents,
-      phone, email: b.customer_email, locale: b.locale, holdUntil, manageUrl: '',
-    });
-    return jsonReply({ next: `/reserva/${b.ref}/pagamento?t=${token}&payment=${p.id}`, paymentUrl: p.payment_url ?? null }, 201);
-  } catch (err) {
-    if (err instanceof PaymentStartError) {
-      const key = ERROR_KEYS[`payment_${err.code}`] ?? 'book.err.generic';
-      return jsonReply({ error: err.code, message: t(ctx.locale, key) }, 409);
-    }
-    throw err;
-  }
 }
 
 // --- Manage booking page --------------------------------------------------

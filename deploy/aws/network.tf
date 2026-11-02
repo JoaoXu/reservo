@@ -110,7 +110,7 @@ resource "aws_vpc_security_group_ingress_rule" "app_from_alb" {
 }
 
 # HTTPS out: ECR + S3 (image layers), Secrets Manager, CloudWatch Logs,
-# ifthenpay, Brevo, Meta. DNS uses the VPC resolver, which SGs don't filter.
+# Stripe, Brevo, Meta. DNS uses the VPC resolver, which SGs don't filter.
 resource "aws_vpc_security_group_egress_rule" "app_https" {
   security_group_id = aws_security_group.app.id
   description       = "HTTPS to AWS APIs and payment/message providers"

@@ -1,119 +1,111 @@
-// Gateway webhooks, the mock gateway used in demos, health checks and the
-// cron endpoint. These live on the platform host, not on studio domains.
+// The Stripe webhook, the mock checkout used in demos, health checks and the
+// cron endpoint.
+import { randomInt } from 'node:crypto';
 import { sql } from '../db.ts';
 import { config } from '../config.ts';
 import { log } from '../lib/log.ts';
 import { safeEqual } from '../lib/crypto.ts';
 import { html } from '../lib/html.ts';
 import { isUuid } from '../lib/validate.ts';
-import { HttpError, checkSameOrigin, htmlReply, jsonReply, readBody, redirect, textReply, type Ctx, type Reply } from '../http/core.ts';
-import { enforceRateLimit } from '../http/guards.ts';
-import { amountToCents, verifyCallbackKey, verifyMbwayNotificationSignature, mapMbwayStatus } from '../domain/payments/ifthenpay.ts';
-import { paymentByOrderId, settlePayment } from '../domain/events.ts';
-import { mockPaymentsAllowed, paymentKeys, tenantById } from '../domain/tenants.ts';
+import { formatMoney } from '../lib/time.ts';
+import { HttpError, checkSameOrigin, htmlReply, jsonReply, readBody, readRaw, redirect, textReply, type Ctx, type Reply } from '../http/core.ts';
+import { applyCheckoutState, handleStripeEvent } from '../domain/events.ts';
+import { mockPaymentsAllowed } from '../domain/tenants.ts';
 import { manageTokenFor } from '../domain/bookings.ts';
 import { runJobs } from '../domain/jobs.ts';
-import type { PaymentRow } from '../domain/payments/index.ts';
+import { multibancoAllowed, type PaymentRow } from '../domain/payments/index.ts';
+import { verifyWebhook, type StripeEvent } from '../domain/payments/stripe.ts';
 
 /**
- * ifthenpay "callback": a GET sent once a payment succeeds, with the
- * studio's anti-phishing key. Configure per studio in ifthenpay as:
- *   {PUBLIC_BASE_URL}/hooks/ifthenpay/{tenantId}?key=[ANTI_PHISHING_KEY]&orderId=[ORDER_ID]&amount=[AMOUNT]&requestId=[REQUEST_ID]&payment_datetime=[PAYMENT_DATETIME]
- * (card payments send `id` instead of `orderId`; both are accepted).
- * Any non-200 answer makes ifthenpay retry, so we only return errors for
- * things a retry could fix.
+ * Stripe Connect webhook: events from every connected business, one endpoint
+ * on the platform host (Dashboard › Developers › Webhooks, "events on
+ * connected accounts"). Answers non-2xx only when a retry could help.
  */
-export async function ifthenpayCallback(ctx: Ctx): Promise<Reply> {
-  const tenantId = ctx.params.tenantId;
-  if (!isUuid(tenantId)) return textReply('unknown', 404);
-  await enforceRateLimit(`hook:${ctx.ip}`, 300, 60);
-  const tenant = await tenantById(tenantId);
-  if (!tenant || tenant.payment_provider !== 'ifthenpay') return textReply('unknown', 404);
-
-  const q = ctx.query;
-  const keys = paymentKeys(tenant);
-  if (!verifyCallbackKey(keys.antiPhishingKey, q.get('key') ?? q.get('anti_phishing_key'))) {
-    log.warn('callback with bad anti-phishing key', { tenant: tenant.slug, ip: ctx.ip });
-    return textReply('forbidden', 403);
+export async function stripeWebhook(ctx: Ctx): Promise<Reply> {
+  if (!config.stripe.webhookSecret) return textReply('not configured', 404);
+  const raw = (await readRaw(ctx, 512 * 1024)).toString('utf8');
+  let event: StripeEvent;
+  try {
+    event = verifyWebhook(raw, String(ctx.req.headers['stripe-signature'] ?? ''), config.stripe.webhookSecret);
+  } catch (err) {
+    log.warn('stripe webhook with bad signature', { ip: ctx.ip, reason: (err as Error).message });
+    return textReply('bad signature', 400);
   }
-  const orderId = q.get('orderId') ?? q.get('id') ?? q.get('order_id') ?? '';
-  const payment = orderId ? await paymentByOrderId(tenant.id, orderId) : null;
-  if (!payment) {
-    log.warn('callback for unknown order', { tenant: tenant.slug, orderId });
-    return textReply('ok'); // nothing to retry
-  }
-  const cents = amountToCents(q.get('amount'));
-  if (cents !== payment.amount_cents) {
-    log.error('callback amount mismatch', { tenant: tenant.slug, orderId, expected: payment.amount_cents, got: q.get('amount') });
-    return textReply('ok');
-  }
-  const r = await settlePayment(payment, 'paid', `callback ${q.get('payment_datetime') ?? ''} ${q.get('payment_method') ?? ''}`.trim());
-  log.info('payment confirmed by callback', { tenant: tenant.slug, orderId, method: payment.method, confirmed: r.bookingConfirmed, late: r.lateConflict });
+  const result = await handleStripeEvent(event);
+  log.info('stripe event', { type: event.type, event: event.id, account: event.account, result });
   return textReply('ok');
 }
 
-/** MB WAY final-status notification (POST JSON, HMAC-signed with the MB WAY key). */
-export async function mbwayNotification(ctx: Ctx): Promise<Reply> {
-  const tenantId = ctx.params.tenantId;
-  if (!isUuid(tenantId)) return textReply('unknown', 404);
-  await enforceRateLimit(`hook:${ctx.ip}`, 300, 60);
-  const tenant = await tenantById(tenantId);
-  if (!tenant) return textReply('unknown', 404);
-  const body = await readBody(ctx);
-  const requestId = String(body.RequestId ?? '');
-  const [payment] = await sql<PaymentRow[]>`select * from payments where tenant_id = ${tenant.id} and provider_request_id = ${requestId} and method = 'mbway'`;
-  if (!payment) return textReply('ok');
-  const keys = paymentKeys(tenant);
-  const signature = String(ctx.req.headers['x-ifthenpay-signature'] ?? '');
-  const amount = (payment.amount_cents / 100).toFixed(2);
-  if (!keys.mbwayKey || !verifyMbwayNotificationSignature(keys.mbwayKey, payment.order_id, amount, requestId, signature)) {
-    log.warn('mbway notification with bad signature', { tenant: tenant.slug, requestId });
-    return textReply('forbidden', 403);
-  }
-  const s = mapMbwayStatus(String(body.Status ?? ''), String(body.Message ?? ''));
-  if (s.status !== 'pending') await settlePayment(payment, s.status, `notification ${s.code} ${s.message}`);
-  return textReply('ok');
-}
-
-// --- Mock gateway (demo and development only) -----------------------------
-async function mockPayment(ctx: Ctx): Promise<{ payment: PaymentRow; tenantOk: boolean }> {
+// --- Mock checkout (demo and development only) -------------------------------
+// Stands in for Stripe's checkout page so the demos work without a Stripe
+// account. It feeds the same states into applyCheckoutState as Stripe does.
+async function mockContext(ctx: Ctx): Promise<{ payment: PaymentRow; back: string; allowMultibanco: boolean }> {
   const id = ctx.params.paymentId;
-  if (!isUuid(id) || !ctx.tenant) throw new HttpError(404, 'Not found');
-  const [payment] = await sql<PaymentRow[]>`select * from payments where id = ${id} and tenant_id = ${ctx.tenant.id} and provider = 'mock'`;
-  if (!payment || !mockPaymentsAllowed(ctx.tenant)) throw new HttpError(404, 'Not found');
-  return { payment, tenantOk: true };
+  const t = ctx.tenant;
+  if (!isUuid(id) || !t || !mockPaymentsAllowed(t)) throw new HttpError(404, 'Not found');
+  const [payment] = await sql<PaymentRow[]>`select * from payments where id = ${id} and tenant_id = ${t.id} and provider = 'mock'`;
+  if (!payment) throw new HttpError(404, 'Not found');
+  const [b] = await sql<{ id: string; ref: string; starts_at: Date }[]>`select id, ref, starts_at from bookings where id = ${payment.booking_id}`;
+  const back = `/reserva/${b.ref}/pagamento?t=${manageTokenFor(b.id)}&payment=${payment.id}`;
+  return { payment, back, allowMultibanco: multibancoAllowed(t, b.starts_at) };
 }
 
-export async function mockCardPage(ctx: Ctx): Promise<Reply> {
-  const { payment } = await mockPayment(ctx);
-  const page = html`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Test card payment</title><link rel="stylesheet" href="/static/css/site.css"></head>
+function mockPage(ctx: Ctx, payment: PaymentRow, back: string, allowMultibanco: boolean, error = ''): Reply {
+  const en = ctx.locale === 'en';
+  const amount = formatMoney(payment.amount_cents, ctx.locale);
+  const page = html`<!doctype html><html lang="${ctx.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${en ? 'Test checkout' : 'Pagamento de teste'}</title><link rel="stylesheet" href="/static/css/site.css"></head>
 <body class="mock-gateway"><main class="section prose">
-<h1>Test card payment</h1>
-<p>This page stands in for the bank's card page in demo mode. No money moves.</p>
-<p>Amount: €${(payment.amount_cents / 100).toFixed(2)}</p>
-<form method="post" action="/pay/mock-card/${payment.id}"><input type="hidden" name="result" value="paid"><button class="btn" type="submit">Pay</button></form>
-<form method="post" action="/pay/mock-card/${payment.id}"><input type="hidden" name="result" value="cancel"><button class="btn btn-quiet" type="submit">Cancel</button></form>
+<p><a href="${back}&result=cancel">← ${en ? 'Back' : 'Voltar'}</a></p>
+<h1>${en ? 'Test checkout' : 'Pagamento de teste'}: ${amount}</h1>
+<p class="muted">${en ? 'This page stands in for Stripe’s checkout in demo mode. No money moves. An MB WAY number ending in 0000 is declined.' : 'Esta página substitui a página de pagamento da Stripe no modo de demonstração. Não há dinheiro envolvido. Um número MB WAY terminado em 0000 é recusado.'}</p>
+${error ? html`<p class="form-error" role="alert">${error}</p>` : ''}
+<form method="post" action="/pay/mock-checkout/${payment.id}">
+  <p><label><input type="radio" name="method" value="mbway" checked> MB WAY</label><br>
+     <label>${en ? 'MB WAY number' : 'Número MB WAY'}: <input name="phone" inputmode="tel" value="912 345 678"></label></p>
+  <p><label><input type="radio" name="method" value="card"> ${en ? 'Card' : 'Cartão'} (4242 4242 4242 4242)</label></p>
+  ${allowMultibanco ? html`<p><label><input type="radio" name="method" value="multibanco"> ${en ? 'Multibanco reference' : 'Referência Multibanco'}</label></p>` : ''}
+  <p><button class="btn" type="submit">${en ? 'Pay' : 'Pagar'} ${amount}</button></p>
+</form>
 </main></body></html>`;
   return htmlReply(page);
 }
 
-export async function mockCardSubmit(ctx: Ctx): Promise<Reply> {
-  checkSameOrigin(ctx);
-  const { payment } = await mockPayment(ctx);
-  const body = await readBody(ctx);
-  if (body.result === 'paid') await settlePayment(payment, 'paid', 'mock card');
-  else await settlePayment(payment, 'failed', 'mock card cancelled');
-  const [b] = await sql<{ ref: string; id: string }[]>`select ref, id from bookings where id = ${payment.booking_id}`;
-  return redirect(`/reserva/${b.ref}/pagamento?t=${manageTokenFor(b.id)}&payment=${payment.id}`);
+export async function mockCheckoutPage(ctx: Ctx): Promise<Reply> {
+  const { payment, back, allowMultibanco } = await mockContext(ctx);
+  if (payment.status !== 'pending' || payment.mb_reference) return redirect(back);
+  return mockPage(ctx, payment, back, allowMultibanco);
 }
 
-/** Lets the demo show a Multibanco payment arriving. */
+export async function mockCheckoutSubmit(ctx: Ctx): Promise<Reply> {
+  checkSameOrigin(ctx);
+  const { payment, back, allowMultibanco } = await mockContext(ctx);
+  if (payment.status !== 'pending' || payment.mb_reference) return redirect(back);
+  const body = await readBody(ctx);
+  const t = ctx.tenant!;
+  if (body.method === 'multibanco' && allowMultibanco) {
+    await applyCheckoutState(t, payment, {
+      state: 'voucher', intent: `mock_${payment.id}`, entity: '12345', reference: String(100_000_000 + randomInt(900_000_000)),
+      expiresAt: new Date(Date.now() + 7 * 86_400_000), url: '',
+    });
+  } else if (body.method === 'card') {
+    await applyCheckoutState(t, payment, { state: 'paid', method: 'card', intent: null });
+  } else {
+    // Like Stripe: a declined MB WAY request keeps the customer on the checkout page.
+    if (String(body.phone ?? '').replace(/\D/g, '').endsWith('0000')) {
+      return mockPage(ctx, payment, back, allowMultibanco, ctx.locale === 'en' ? 'MB WAY declined the payment. Try again or choose another method.' : 'O MB WAY recusou o pagamento. Tente de novo ou escolha outro método.');
+    }
+    await applyCheckoutState(t, payment, { state: 'paid', method: 'mb_way', intent: null });
+  }
+  return redirect(`${back}&result=success`);
+}
+
+/** Demo: the bank reports the Multibanco reference as paid. */
 export async function mockMultibancoPay(ctx: Ctx): Promise<Reply> {
   checkSameOrigin(ctx);
-  const { payment } = await mockPayment(ctx);
-  await settlePayment(payment, 'paid', 'mock multibanco');
-  return jsonReply({ ok: true });
+  const { payment, back } = await mockContext(ctx);
+  if (payment.mb_reference) await applyCheckoutState(ctx.tenant!, payment, { state: 'paid', method: 'multibanco', intent: null });
+  return redirect(back);
 }
 
 // --- Ops --------------------------------------------------------------------

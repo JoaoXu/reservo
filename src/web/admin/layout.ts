@@ -91,6 +91,10 @@ const FLASH: Record<string, [string, string, 'ok' | 'error']> = {
   nodraft: ['Não há rascunho para publicar.', 'There is no draft to publish.', 'error'],
   discarded: ['Rascunho descartado.', 'Draft discarded.', 'ok'],
   restored: ['Versão reposta e publicada.', 'Version restored and published.', 'ok'],
+  stripe_ready: ['Stripe ligada. Os clientes já podem pagar online.', 'Stripe connected. Customers can now pay online.', 'ok'],
+  stripe_pending: ['A Stripe ainda precisa de alguns dados. Pode continuar o registo quando quiser.', 'Stripe still needs a few details. You can continue the sign-up any time.', 'error'],
+  stripe_off: ['Os pagamentos online ainda não estão configurados nesta plataforma.', 'Online payments aren’t set up on this platform yet.', 'error'],
+  stripe_error: ['Não foi possível falar com a Stripe. Tente de novo dentro de momentos.', 'Couldn’t reach Stripe. Try again in a moment.', 'error'],
 };
 
 /** The business type's word for a staff member ("Terapeuta", "Barbeiro"...). */

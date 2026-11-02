@@ -13,7 +13,7 @@
     step: 0, service: null, staff: null, staffChosen: false, date: null, slot: null,
     days: {}, slots: null, loading: false,
     details: { name: '', phone: '', email: '', note: '', privacy: false, marketing: false },
-    payment: null, mbwayPhone: '', errors: {}, formError: '', submitting: false,
+    payment: null, errors: {}, formError: '', submitting: false,
   };
 
   // ---------- helpers ----------
@@ -116,10 +116,10 @@
 
   function needsPayment() {
     var s = svc();
-    return D.paymentMode !== 'none' && s && s.due > 0 && state.slot && (state.slot.methods.length > 0);
+    return D.paymentMode !== 'none' && D.online && s && s.due > 0 && state.slot;
   }
   function paymentChoices() {
-    var list = state.slot ? state.slot.methods.slice() : [];
+    var list = D.online ? ['online'] : [];
     if (D.payAtStudio || !list.length) list.push('studio');
     return list;
   }
@@ -145,7 +145,6 @@
       locale: D.locale, service: state.service, staff: state.staff || '', start: state.slot.start,
       name: state.details.name, phone: state.details.phone, email: state.details.email, note: state.details.note,
       privacy: state.details.privacy, marketing: state.details.marketing, payment: pay,
-      mbway_phone: pay === 'mbway' ? (state.mbwayPhone || state.details.phone) : '',
       website: (root.querySelector('input[name="website"]') || {}).value || '',
     };
     fetch('/api/bookings', {
@@ -291,8 +290,7 @@
   function paymentStep() {
     var s = svc();
     var labels = {
-      mbway: [T['book.pay_mbway'], T['book.pay_mbway_hint']], multibanco: [T['book.pay_multibanco'], T['book.pay_multibanco_hint']],
-      card: [T['book.pay_card'], T['book.pay_card_hint']], studio: [T['book.pay_studio'], T['book.pay_studio_hint']],
+      online: [T['book.pay_online'], T['book.pay_online_hint']], studio: [T['book.pay_studio'], T['book.pay_studio_hint']],
     };
     var choices = paymentChoices();
     if (!state.payment || choices.indexOf(state.payment) < 0) state.payment = choices[0];
@@ -306,10 +304,6 @@
         el('span', { class: 'option-desc', text: labels[m][1] }),
       ]);
     })));
-    if (state.payment === 'mbway') {
-      if (!state.mbwayPhone) state.mbwayPhone = state.details.phone;
-      out.push(el('div', { style: null }, [field('mbway', T['book.mbway_phone'], { type: 'tel', inputmode: 'tel', target: state, key: 'mbwayPhone', max: '30' })]));
-    }
     if (D.paymentMode === 'deposit' && state.payment !== 'studio') out.push(el('p', { class: 'muted', text: T['book.deposit_why'] }));
     out.push(el('button', { type: 'button', class: 'btn', disabled: state.submitting, onclick: submit },
       state.submitting ? [el('span', { class: 'spinner', 'aria-hidden': 'true' }), ' ', T['book.confirm']] : [T['book.confirm']]));

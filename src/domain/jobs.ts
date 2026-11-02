@@ -6,7 +6,7 @@ import { config } from '../config.ts';
 import { log } from '../lib/log.ts';
 import { releaseExpiredHolds } from './bookings.ts';
 import { notifyReminder } from './notify.ts';
-import { refreshMbway } from './events.ts';
+import { refreshPayment } from './events.ts';
 import { tenantById } from './tenants.ts';
 import type { PaymentRow } from './payments/index.ts';
 
@@ -45,26 +45,30 @@ export async function jobReminders(): Promise<number> {
   return due.length;
 }
 
-/** Catches MB WAY payments whose callback never arrived. */
-export async function jobReconcileMbway(): Promise<number> {
+/**
+ * Catches Stripe payments whose webhook never arrived: open checkouts every
+ * few minutes, Multibanco references (which can take days) every half hour.
+ */
+export async function jobReconcilePayments(): Promise<number> {
   const pending = await sql<PaymentRow[]>`
     select * from payments
-    where status = 'pending' and method = 'mbway'
-      and created_at between now() - interval '20 minutes' and now() - interval '20 seconds'
-      and (last_checked_at is null or last_checked_at < now() - interval '30 seconds')
-    order by created_at limit 100`;
-  let settled = 0;
+    where provider = 'stripe' and status = 'pending' and provider_request_id is not null
+      and created_at < now() - interval '2 minutes'
+      and (last_checked_at is null
+        or last_checked_at < now() - case when mb_reference is null then interval '3 minutes' else interval '30 minutes' end)
+    order by last_checked_at nulls first limit 50`;
+  let changed = 0;
   for (const p of pending) {
     try {
       const t = await tenantById(p.tenant_id);
       if (!t) continue;
-      const s = await refreshMbway(t, p);
-      if (s !== 'pending') settled++;
+      const s = await refreshPayment(t, p);
+      if (s !== 'open' && s !== 'waiting' && !(s === 'voucher' && p.mb_reference)) changed++;
     } catch (err) {
-      log.warn('mbway reconcile failed', { payment: p.id, err });
+      log.warn('payment reconcile failed', { payment: p.id, err });
     }
   }
-  return settled;
+  return changed;
 }
 
 /** GDPR housekeeping: anonymise long-inactive customers, drop old sessions. */
@@ -89,7 +93,7 @@ let lastHousekeeping = 0;
 export async function runJobs(): Promise<Record<string, number | boolean>> {
   const out: Record<string, number | boolean> = {};
   out.holds = await withLock(1, async () => { out.released = await jobReleaseHolds(); });
-  out.reconcile = await withLock(2, async () => { out.settled = await jobReconcileMbway(); });
+  out.reconcile = await withLock(2, async () => { out.settled = await jobReconcilePayments(); });
   out.reminders = await withLock(3, async () => { out.reminded = await jobReminders(); });
   if (Date.now() - lastHousekeeping > 3_600_000) {
     lastHousekeeping = Date.now();

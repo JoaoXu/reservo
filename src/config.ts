@@ -19,6 +19,11 @@ function secret(name: string, devDefault: string): string {
   return devDefault;
 }
 
+function optional(name: string): string {
+  const v = process.env[name] ?? '';
+  return v === 'unset' ? '' : v;
+}
+
 export const config = {
   env: nodeEnv,
   isProd,
@@ -60,11 +65,14 @@ export const config = {
     waTemplateReminder: env('WA_TEMPLATE_REMINDER', 'booking_reminder'),
     waTemplateLang: env('WA_TEMPLATE_LANG', 'pt_PT'),
   },
-  ifthenpay: {
-    baseUrl: env('IFTHENPAY_BASE_URL', 'https://api.ifthenpay.com'),
-    // Multibanco has a sandbox endpoint; MB WAY test keys come from ifthenpay.
-    multibancoSandbox: env('IFTHENPAY_MB_SANDBOX', 'false') === 'true',
-    timeoutMs: Number(env('IFTHENPAY_TIMEOUT_MS', '10000')),
+  // Stripe Connect: the platform's secret key (sk_test_… / sk_live_…) and the
+  // signing secret of its Connect webhook endpoint (POST /hooks/stripe).
+  // Empty (or "unset", the Terraform placeholder) = online payments off.
+  stripe: {
+    secretKey: optional('STRIPE_SECRET_KEY'),
+    webhookSecret: optional('STRIPE_WEBHOOK_SECRET'),
+    apiBase: env('STRIPE_API_BASE', 'https://api.stripe.com'),
+    timeoutMs: Number(env('STRIPE_TIMEOUT_MS', '15000')),
   },
   retentionMonths: Number(env('CUSTOMER_RETENTION_MONTHS', '24')),
   media: {

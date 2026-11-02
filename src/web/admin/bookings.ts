@@ -8,7 +8,8 @@ import {
   BookingError, bookingView, cancelBooking, createBooking, getSlots, listServices, listStaff, manageTokenFor, manageUrl,
   paymentsForBooking, recordManualPayment, setBookingStatus, type BookingView,
 } from '../../domain/bookings.ts';
-import { availableMethods } from '../../domain/payments/index.ts';
+import { onlinePaymentsOn } from '../../domain/payments/index.ts';
+import { tenantBaseUrl } from '../../domain/tenants.ts';
 import { afterBookingCancelled, afterBookingCreated } from '../../domain/events.ts';
 import { notifyConfirmed, formatReference } from '../../domain/notify.ts';
 import { whatsappLink } from '../layout.ts';
@@ -23,7 +24,7 @@ const STATUS: Record<string, [string, string]> = {
   no_show: ['Faltou', 'No-show'],
 };
 const METHOD: Record<string, [string, string]> = {
-  mbway: ['MB WAY', 'MB WAY'], multibanco: ['Multibanco', 'Multibanco'], card: ['Cartão online', 'Card online'],
+  online: ['Pagamento online', 'Online payment'], mbway: ['MB WAY', 'MB WAY'], multibanco: ['Multibanco', 'Multibanco'], card: ['Cartão online', 'Card online'],
   cash: ['Numerário', 'Cash'], card_terminal: ['Terminal (TPA)', 'Card terminal'], transfer: ['Transferência', 'Bank transfer'],
 };
 const PSTATUS: Record<string, [string, string]> = {
@@ -170,6 +171,7 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
   const b = await bookingView(tenant.id, { id: ctx.params.id });
   if (!b) throw new HttpError(404, tr(l, 'Marcação não encontrada.', 'Booking not found.'));
   const payments = await paymentsForBooking(b.id);
+  const payLink = `${tenantBaseUrl(tenant)}/reserva/${b.ref}/pagamento?t=${manageTokenFor(b.id)}`;
   const remaining = Math.max(0, b.price_cents - b.paid_cents);
   const when = `${formatDateLong(b.starts_at, tz, b.locale)}, ${formatTime(b.starts_at, tz, b.locale)}`;
   const link = manageUrl(tenant, b.ref, manageTokenFor(b.id));
@@ -192,7 +194,7 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
       <div><dt>${tr(l, 'Preço', 'Price')}</dt><dd>${formatMoney(b.price_cents, l)}</dd></div>
       <div><dt>${tr(l, 'Pago', 'Paid')}</dt><dd>${formatMoney(b.paid_cents, l)}${remaining > 0 && b.status !== 'cancelled' ? html` <span class="muted">(${tr(l, 'falta', 'remaining')} ${formatMoney(remaining, l)})</span>` : ''}</dd></div>
       <div><dt>${tr(l, 'Código', 'Code')}</dt><dd>${b.ref}, ${b.source === 'online' ? tr(l, 'marcada online', 'booked online') : tr(l, 'marcada pela equipa', 'booked by staff')}</dd></div>
-      ${b.cancel_reason === 'paid_after_slot_taken' ? html`<div class="warn"><dt>${tr(l, 'Atenção', 'Action needed')}</dt><dd>${tr(l, 'O cliente pagou depois do prazo e o horário já estava ocupado. Contacte-o para remarcar ou devolver o dinheiro no backoffice da ifthenpay.', 'The customer paid after the deadline and the slot was already taken. Contact them to rebook, or refund in the ifthenpay back office.')}</dd></div>` : ''}
+      ${b.cancel_reason === 'paid_after_slot_taken' ? html`<div class="warn"><dt>${tr(l, 'Atenção', 'Action needed')}</dt><dd>${tr(l, 'O cliente pagou depois do prazo e o horário já estava ocupado. Contacte-o para remarcar ou devolva o dinheiro no painel da Stripe.', 'The customer paid after the deadline and the slot was already taken. Contact them to rebook, or refund in the Stripe Dashboard.')}</dd></div>` : ''}
     </dl>
     <p class="actions-row">
       <a class="btn btn-quiet" href="${whatsappLink(b.customer_phone, waText)}" target="_blank" rel="noopener">WhatsApp</a>
@@ -222,7 +224,7 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
     <form method="post" action="/admin/bookings/${b.id}/action" class="danger-zone" data-confirm="${tr(l, 'Cancelar esta marcação e avisar o cliente?', 'Cancel this booking and tell the customer?')}">${csrfField(ctx)}
       <input type="hidden" name="action" value="cancel">
       <button class="btn btn-danger" type="submit">${tr(l, 'Cancelar marcação', 'Cancel booking')}</button>
-      ${b.paid_cents > 0 ? html`<p class="muted">${tr(l, 'Devoluções de MB WAY ou cartão fazem-se no backoffice da ifthenpay.', 'Refunds for MB WAY or card are made in the ifthenpay back office.')}</p>` : ''}
+      ${b.paid_cents > 0 ? html`<p class="muted">${tr(l, 'Devoluções de pagamentos online fazem-se no painel da Stripe (Pagamentos › Devolver).', 'Refunds of online payments are made in the Stripe Dashboard (Payments › Refund).')}</p>` : ''}
     </form>` : html`<p class="muted">${tr(l, 'Sem ações disponíveis.', 'No actions available.')}</p>`}
   </section>
 
@@ -232,6 +234,7 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
       <strong>${tr(l, (METHOD[p.method] ?? [p.method, p.method])[0], (METHOD[p.method] ?? [p.method, p.method])[1])}</strong>,
       ${formatMoney(p.amount_cents, l)}, ${tr(l, (PSTATUS[p.status] ?? [p.status, p.status])[0], (PSTATUS[p.status] ?? [p.status, p.status])[1])}
       ${p.mb_reference ? html`<br><span class="muted">${tr(l, 'Entidade', 'Entity')} ${p.mb_entity}, ${tr(l, 'ref.', 'ref.')} ${formatReference(p.mb_reference)}</span>` : ''}
+      ${p.status === 'pending' && !p.mb_reference && b.status === 'pending_payment' ? html`<br><span class="muted">${tr(l, 'Link de pagamento para enviar ao cliente:', 'Payment link to send the customer:')}</span> <code class="copy">${payLink}</code>` : ''}
       ${p.provider === 'mock' && p.status === 'pending' && p.method === 'multibanco' ? html`<button class="btn btn-small btn-quiet js-mock-pay" data-url="/pay/mock-multibanco/${p.id}" type="button">${tr(l, 'Simular pagamento', 'Simulate payment')}</button>` : ''}
     </li>`)}</ul>` : html`<p class="muted">${tr(l, 'Ainda sem pagamentos.', 'No payments yet.')}</p>`}
   </section>
@@ -281,7 +284,7 @@ export async function newBookingForm(ctx: Ctx, errors: Record<string, string> = 
   const [services, staff] = await Promise.all([listServices(tenant.id), listStaff(tenant.id)]);
   const v = (k: string) => (typeof values[k] === 'string' ? (values[k] as string) : '');
   const date = v('date') || (isDateStr(ctx.query.get('date')) ? ctx.query.get('date')! : localDateStr(new Date(), tenant.timezone));
-  const methods = availableMethods(tenant, new Date(Date.now() + 7 * 86_400_000));
+  const online = onlinePaymentsOn(tenant);
 
   const body = html`
 <h1>${tr(l, 'Nova marcação', 'New booking')}</h1>
@@ -314,8 +317,7 @@ ${message ? html`<p class="flash flash-error" role="alert">${message}</p>` : ''}
   </fieldset>
   <fieldset><legend>${tr(l, 'Pagamento', 'Payment')}</legend>
     <label class="check"><input type="radio" name="payment" value="studio" ${!v('payment') || v('payment') === 'studio' ? 'checked' : ''}> ${tr(l, 'Paga no dia', 'Pays on the day')}</label>
-    ${methods.includes('mbway') ? html`<label class="check"><input type="radio" name="payment" value="mbway" ${v('payment') === 'mbway' ? 'checked' : ''}> ${tr(l, 'Enviar pedido MB WAY do sinal', 'Send an MB WAY request for the deposit')}</label>` : ''}
-    ${methods.includes('multibanco') ? html`<label class="check"><input type="radio" name="payment" value="multibanco" ${v('payment') === 'multibanco' ? 'checked' : ''}> ${tr(l, 'Enviar referência Multibanco do sinal', 'Send a Multibanco reference for the deposit')}</label>` : ''}
+    ${online ? html`<label class="check"><input type="radio" name="payment" value="online" ${v('payment') === 'online' ? 'checked' : ''}> ${tr(l, 'Pedir o pagamento online (recebe um link para enviar ao cliente)', 'Ask for online payment (you get a link to send the customer)')}</label>` : ''}
     <label class="check"><input type="checkbox" name="notify" ${values.notify === undefined || values.notify ? 'checked' : ''}> ${tr(l, 'Enviar confirmação ao cliente', 'Send the customer a confirmation')}</label>
   </fieldset>
   <button class="btn" type="submit">${tr(l, 'Criar marcação', 'Create booking')}</button>
@@ -339,7 +341,7 @@ export async function newBookingSubmit(ctx: Ctx): Promise<Reply> {
   const email = emailField(body, 'email', errs, false);
   const note = str(body, 'note', errs, { max: 600, required: false });
   const locale = body.locale === 'en' ? 'en' : 'pt';
-  const payment = oneOf(body, 'payment', ['studio', 'mbway', 'multibanco'] as const, errs, 'studio');
+  const payment = oneOf(body, 'payment', ['studio', 'online'] as const, errs, 'studio');
   const values = { ...body, override: bool(body, 'override'), notify: bool(body, 'notify') };
   if (!errs.ok || !serviceId || minutes === null) return newBookingForm(ctx, errs.errors, values);
 
@@ -356,7 +358,7 @@ export async function newBookingSubmit(ctx: Ctx): Promise<Reply> {
       const msg = err.code === 'slot_unavailable'
         ? tr(l, 'Este horário não está livre. Escolha outra hora ou outra pessoa, ou permita fora do horário.', 'That time isn’t free. Pick another time or person, or allow outside working hours.')
         : err.code.startsWith('payment_')
-          ? tr(l, 'Não foi possível pedir o pagamento. Verifique o telemóvel (MB WAY precisa de número português) ou escolha “Paga no dia”.', 'The payment request failed. Check the phone (MB WAY needs a Portuguese number) or choose “Pays on the day”.')
+          ? tr(l, 'Não foi possível criar o pedido de pagamento. Tente de novo ou escolha “Paga no dia”.', 'The payment request couldn’t be created. Try again or choose “Pays on the day”.')
           : tr(l, 'Não foi possível criar a marcação.', 'The booking couldn’t be created.');
       return newBookingForm(ctx, {}, values, msg);
     }

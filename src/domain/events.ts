@@ -1,11 +1,13 @@
-// What happens after state changes: messages to customers and owners.
-// Kept apart from the core logic so a slow email API never holds a
-// database transaction open.
+// What happens after state changes: messages to customers and owners, and
+// turning a checkout's state into booking changes. Kept apart from the core
+// logic so a slow email API never holds a database transaction open.
 import { sql } from '../db.ts';
 import { log } from '../lib/log.ts';
 import { notifyCancelled, notifyConfirmed, notifyLatePayment, notifyMultibanco } from './notify.ts';
-import { applyPaymentOutcome, queryMbwayStatus, type OutcomeResult, type PaymentRow, type PaymentStatus } from './payments/index.ts';
-import type { Tenant } from './tenants.ts';
+import { applyPaymentOutcome, closeCheckout, holdForVoucher, markRefunded, stripeState, type OutcomeResult, type PaymentRow } from './payments/index.ts';
+import { methodFromStripe, type CheckoutState, type StripeEvent } from './payments/stripe.ts';
+import { releaseUnpaid } from './bookings.ts';
+import { invalidateTenantCache, tenantById, type Tenant } from './tenants.ts';
 import type { CreatedBooking } from './bookings.ts';
 
 function background(label: string, p: Promise<unknown>): void {
@@ -15,7 +17,6 @@ function background(label: string, p: Promise<unknown>): void {
 export function afterBookingCreated(tenantId: string, created: CreatedBooking): void {
   const b = created.booking;
   if (b.status === 'confirmed') background('notify confirmed', notifyConfirmed(tenantId, b.id));
-  else if (created.payment?.method === 'multibanco') background('notify multibanco', notifyMultibanco(tenantId, b.id, created.payment));
 }
 
 export async function afterPaymentOutcome(tenantId: string, r: OutcomeResult, amountCents: number): Promise<void> {
@@ -34,16 +35,90 @@ export function afterBookingCancelled(tenantId: string, bookingId: string, by: '
   background('notify cancelled', notifyCancelled(tenantId, bookingId, by));
 }
 
-export async function paymentByOrderId(tenantId: string, orderId: string): Promise<PaymentRow | null> {
-  const rows = await sql<PaymentRow[]>`select * from payments where tenant_id = ${tenantId} and order_id = ${orderId}`;
-  return rows[0] ?? null;
+/**
+ * Applies what the checkout says (from Stripe, or from the demo's mock
+ * checkout) to the payment and its booking. Idempotent: webhooks, polling
+ * and the customer's return can all report the same state.
+ */
+export async function applyCheckoutState(t: Tenant, p: PaymentRow, s: CheckoutState): Promise<void> {
+  switch (s.state) {
+    case 'paid': {
+      const method = methodFromStripe(s.method);
+      await sql`update payments set method = case when method = 'online' then ${method} else method end,
+                  stripe_payment_intent = coalesce(${s.intent}, stripe_payment_intent) where id = ${p.id}`;
+      const r = await settlePayment(p, 'paid', `${p.provider} ${s.method}`);
+      if (r.changed) log.info('payment confirmed', { tenant: t.slug, payment: p.id, method, confirmed: r.bookingConfirmed, late: r.lateConflict });
+      return;
+    }
+    case 'voucher': {
+      const row = await holdForVoucher(t, p, s);
+      if (row) background('notify multibanco', notifyMultibanco(t.id, p.booking_id, row));
+      return;
+    }
+    case 'failed':
+      await settlePayment(p, 'failed', `${p.provider} ${s.reason}`);
+      await releaseUnpaid(p.booking_id, 'payment_failed');
+      return;
+    case 'expired':
+      await settlePayment(p, 'expired', `${p.provider} checkout expired`);
+      await releaseUnpaid(p.booking_id, 'hold_expired');
+      return;
+    case 'open':
+    case 'waiting':
+      return;
+  }
 }
 
-/** Polls the gateway for an MB WAY payment and settles it if it finished. */
-export async function refreshMbway(t: Tenant, p: PaymentRow): Promise<PaymentStatus> {
-  const r = await queryMbwayStatus(t, p);
-  if (r.status === 'paid' || r.status === 'failed' || r.status === 'expired') {
-    if (p.status === 'pending') await settlePayment(p, r.status, r.detail);
+/** Asks Stripe where a payment stands and applies it. */
+export async function refreshPayment(t: Tenant, p: PaymentRow): Promise<CheckoutState['state'] | 'final'> {
+  if (p.status === 'paid' || p.status === 'refunded') return 'final';
+  if (p.provider !== 'stripe' || !p.provider_request_id || !t.stripe_account_id) return 'final';
+  const s = await stripeState(t, p);
+  await applyCheckoutState(t, p, s);
+  return s.state;
+}
+
+/**
+ * The customer left the checkout page ("back" on Stripe's page). Closes the
+ * checkout and releases the slot, unless the checkout had in fact been
+ * completed (then its real state is applied instead). Returns whether the
+ * slot was released.
+ */
+export async function abandonCheckout(t: Tenant, p: PaymentRow): Promise<boolean> {
+  if (p.status !== 'pending') return false;
+  if (!(await closeCheckout(t, p))) {
+    await refreshPayment(t, p);
+    return false;
   }
-  return r.status;
+  await settlePayment(p, 'expired', 'customer left the checkout');
+  return releaseUnpaid(p.booking_id, 'payment_cancelled');
+}
+
+/**
+ * A verified webhook event. Checkout events only say "something changed":
+ * the current state is read back from Stripe, so events arriving late, twice
+ * or out of order all end the same way.
+ */
+export async function handleStripeEvent(e: StripeEvent): Promise<string> {
+  const o = e.data.object;
+  if (e.type === 'account.updated') {
+    await sql`update tenants set stripe_charges_enabled = ${o.charges_enabled === true}, stripe_details_submitted = ${o.details_submitted === true},
+                updated_at = now() where stripe_account_id = ${o.id}`;
+    invalidateTenantCache();
+    return 'account';
+  }
+  if (!e.account) return 'ignored';
+  const [row] = await sql<{ id: string }[]>`select id from tenants where stripe_account_id = ${e.account}`;
+  const t = row ? await tenantById(row.id) : null;
+  if (!t) return 'unknown account';
+  if (e.type.startsWith('checkout.session.')) {
+    const [p] = await sql<PaymentRow[]>`select * from payments where tenant_id = ${t.id} and provider = 'stripe' and provider_request_id = ${o.id}`;
+    if (!p) return 'unknown session';
+    return `checkout ${await refreshPayment(t, p)}`;
+  }
+  if (e.type === 'charge.refunded') {
+    const intent = typeof o.payment_intent === 'string' ? o.payment_intent : '';
+    return intent && o.refunded === true && (await markRefunded(t.id, intent, Number(o.amount_refunded))) ? 'refunded' : 'partial refund ignored';
+  }
+  return 'ignored';
 }

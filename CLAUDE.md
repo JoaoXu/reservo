@@ -7,7 +7,7 @@ continue here without re-explaining.
 
 A multi-tenant SaaS for small massage studios in Portugal (Lisbon first): each
 studio gets its own website + online booking + MB WAY / Multibanco / card
-deposits (via the studio's own ifthenpay contract) + WhatsApp/SMS/email
+deposits (into the studio's own Stripe account, via Stripe Connect) + WhatsApp/SMS/email
 reminders + an owner dashboard. Sold for €29–39/month, no commission, set up
 for the studio by the founder. "Reservo" is a working name; the demo studio is
 the fictional "Maré" in Alfama.
@@ -56,6 +56,19 @@ TypeScript directly: there is no build step.
   `src/lib/time.ts` (Europe/Lisbon, DST-safe).
 - Payment outcomes always go through `settlePayment` / `applyPaymentOutcome`
   (idempotent). Never update payment or booking status around it.
+- **Payments are Stripe Connect** (`src/domain/payments/`, decided 31 Oct
+  2026; ifthenpay was removed): each business is a Stripe account with its
+  own full Dashboard; Checkout Sessions are direct charges (`Stripe-Account`
+  header) on that account; we take no application fee. Customers pick MB
+  WAY / card / Multibanco on Stripe's hosted page (no Stripe JS on our pages).
+  The Stripe client is hand-written `fetch` (no SDK); accounts are created
+  with Accounts v2 (Stripe refuses v1 for new platforms), the rest is v1.
+  Webhooks and returns
+  never trust the payload: they re-read the session (`refreshPayment` →
+  `applyCheckoutState`). The demos use the mock checkout
+  (`/pay/mock-checkout/:id`), which feeds the same states. Leaving the
+  checkout releases the slot (`abandonCheckout`); released bookings get their
+  checkout expired / Multibanco reference cancelled (`abandonCheckouts`).
 - Schema changes: add a new `migrations/00N_*.sql`; never edit an applied one.
   Keep migrations additive so old and new app versions can run together.
 - Run `npm test` and `npm run typecheck` before calling anything done.
@@ -94,7 +107,7 @@ TypeScript directly: there is no build step.
   preset palettes. Every palette, preset or custom, must pass the contrast
   rules (4.5:1); Studio CSS never puts accent-coloured text on ink.
 
-Map: `src/domain/` (bookings, availability, payments/ifthenpay, notify, jobs,
+Map: `src/domain/` (bookings, availability, payments/stripe, notify, jobs,
 sites, design, media, domains, provision), `src/lib/` (i18n, images, sigv4, time,
 crypto), `src/web/` (site, booking flow, hooks, admin), `src/http/` (router,
 sessions, rate limits, CSP), `clients/` (one JSON file per business + photos),
@@ -107,10 +120,10 @@ current when a phase ships.
 ## Current status (28 Oct 2026)
 
 Done and tested locally: template, booking engine (DB exclusion constraint
-prevents double bookings), ifthenpay MB WAY/Multibanco/card client and
-webhooks, mock gateway for demos, owner dashboard, reminders job, RGPD
+prevents double bookings), Stripe Connect payments (Checkout with MB WAY /
+card / Multibanco, webhooks, onboarding), mock checkout for demos, owner dashboard, reminders job, RGPD
 export/erasure, Dockerfile, docker-compose, CI workflow, static demo export
-(`npm run demo:export`). 43 tests, typecheck clean. (The GCP Terraform was
+(`npm run demo:export`). 45 tests, typecheck clean. (The GCP Terraform was
 removed on 31 Oct 2026: AWS is the only deployment target.)
 
 **Deployed on AWS** since 20 Oct 2026 (`deploy/aws/`). Platform phases 1–4
@@ -123,10 +136,11 @@ domain (registrar Namecheap, DNS delegated to Route 53), used only for testing
 until the product name and domain are decided.
 
 Not yet done / not verified:
-- **Never run against the real ifthenpay API.** Needs the founder's own
-  ifthenpay contract and keys (MB WAY, MB KEY, CCARD KEY, anti-phishing key).
-  Multibanco sandbox endpoint (`IFTHENPAY_MB_SANDBOX=true`) is assumed to be
-  `/multibanco/reference/sandbox`; confirm with ifthenpay support.
+- **Stripe not yet released.** Passed a full sandbox run locally on 2 Nov
+  2026 (platform "Marca-me sandbox", Maré connected as a v2 account; card,
+  MB WAY test numbers, back/cancel, hold expiry, Multibanco paid/expired via
+  `stripe listen`). Production still needs migration 006, the two secrets
+  (`deploy/aws/README.md` › Stripe) and the Connect webhook endpoint.
 - **Deploys are manual** (`make release`); `ci.yml` still pushes to GHCR only.
 - WhatsApp (Meta Cloud API) and Brevo are written but untested; they default
   to `log` (print only).
@@ -213,10 +227,10 @@ platform subdomain kept as preview/fallback; S3 access signed by hand with
 5. Hardening: Postgres row-level security; wider cross-tenant and caching
    tests; `sslmode=verify-full`.
 
-Other open items: GitHub Actions deploy to AWS with OIDC; ifthenpay sandbox
-test and an RDS restore test before the first paying business; Multi-AZ
-(~€14/month); refund wording on cancelled bookings (refunds are manual in
-ifthenpay).
+Other open items: GitHub Actions deploy to AWS with OIDC; Stripe release
+and an RDS restore test before the first paying business; Multi-AZ
+(~€14/month); refund wording on cancelled bookings (refunds are made in the
+studio's Stripe Dashboard).
 
 ## Safety rules for infrastructure work
 
@@ -227,8 +241,11 @@ ifthenpay).
   and `random_password`; `.env` stays out of git.
 - Use the founder's AWS SSO / `aws login` session. Don't create IAM users or
   long-lived access keys.
-- Back up `DATA_ENCRYPTION_KEY` outside Terraform state as well: losing it
-  means every studio re-enters its payment keys.
+- Back up `DATA_ENCRYPTION_KEY` outside Terraform state as well. Nothing uses
+  it since Stripe Connect replaced per-studio keys, but it stays for future
+  encrypted fields.
+- Stripe secrets are set by the founder from their own terminal
+  (`put-secret-value`), never pasted into the chat.
 - Mention cost whenever a resource adds more than ~€5/month.
 
 ## Open business decisions (ask, don't assume)

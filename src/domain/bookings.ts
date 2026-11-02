@@ -3,9 +3,9 @@ import { log } from '../lib/log.ts';
 import { randomUUID } from 'node:crypto';
 import { hmacSha256Hex, safeEqual, sha256, shortCode } from '../lib/crypto.ts';
 import { config } from '../config.ts';
-import { addDays, localDateStr, weekdayOf } from '../lib/time.ts';
+import { addDays, formatDateLong, formatTime, localDateStr, weekdayOf } from '../lib/time.ts';
 import { computeSlots, dayBounds, type Slot, type StaffSchedule } from './availability.ts';
-import { amountDue, availableMethods, holdMinutesFor, startPayment, PaymentStartError, type OnlineMethod, type PaymentRow } from './payments/index.ts';
+import { CHECKOUT_HOLD_MIN, abandonCheckouts, amountDue, onlinePaymentsOn, startPayment, PaymentStartError, type PaymentRow } from './payments/index.ts';
 import { tenantBaseUrl, type Tenant } from './tenants.ts';
 
 export interface Service {
@@ -125,9 +125,8 @@ export interface CreateBookingInput {
   start: Date;
   customer: { name: string; phone: string; email: string | null; locale: 'pt' | 'en'; note: string; marketingConsent: boolean };
   source: 'online' | 'admin';
-  // 'studio' = pay on the day; online methods start a payment
-  payment: OnlineMethod | 'studio' | 'none';
-  mbwayPhone?: string; // when the MB WAY account is on a different number
+  // 'online' = pay now on the checkout page (MB WAY, card or Multibanco); 'studio' = pay on the day
+  payment: 'online' | 'studio' | 'none';
   ignoreRules?: boolean; // owner booking outside the online rules (still no overlaps)
   now?: Date;
 }
@@ -135,7 +134,7 @@ export interface CreateBookingInput {
 export interface CreatedBooking {
   booking: BookingRow;
   manageToken: string;
-  payment: (PaymentRow & { payment_url?: string }) | null;
+  payment: (PaymentRow & { payment_url: string }) | null;
 }
 
 export interface BookingRow {
@@ -167,26 +166,26 @@ export async function createBooking(tenant: Tenant, input: CreateBookingInput): 
 
   // Payment rules
   let due = 0;
-  let method: OnlineMethod | null = null;
-  if (input.payment !== 'none' && input.payment !== 'studio') {
-    const allowed = availableMethods(tenant, input.start, now);
-    if (!allowed.includes(input.payment)) throw new BookingError('payment_method_unavailable');
-    method = input.payment;
+  if (input.payment === 'online') {
+    if (!onlinePaymentsOn(tenant)) throw new BookingError('payment_method_unavailable');
     due = amountDue(tenant, service.price_cents);
-  } else if (input.source === 'online' && tenant.payment_mode !== 'none' && amountDue(tenant, service.price_cents) > 0) {
-    const allowed = availableMethods(tenant, input.start, now);
-    // Online customers can only skip paying if the studio allows it, or if no
-    // online method is available for this appointment.
-    if (!tenant.pay_at_studio_allowed && allowed.length) throw new BookingError('payment_required');
+  } else if (input.source === 'online' && amountDue(tenant, service.price_cents) > 0) {
+    // Online customers can only skip paying if the studio allows it, or if
+    // online payments aren't available.
+    if (!tenant.pay_at_studio_allowed && onlinePaymentsOn(tenant)) throw new BookingError('payment_required');
   }
-  if (due === 0) method = null;
+  const payOnline = due > 0;
 
-  const holdUntil = method ? new Date(now.getTime() + holdMinutesFor(tenant, method) * 60_000) : null;
+  // Online, the customer is on the checkout page right now. A phone booking
+  // sends them a link, so it waits longer (Stripe sessions last 24 h at most).
+  const holdMin = input.source === 'admin' ? Math.min(tenant.multibanco_hold_hours, 23) * 60 : CHECKOUT_HOLD_MIN;
+  const holdUntil = payOnline ? new Date(now.getTime() + holdMin * 60_000) : null;
   const ends = new Date(input.start.getTime() + service.duration_min * 60_000);
   const blocked = new Date(ends.getTime() + service.buffer_min * 60_000);
   const bookingId = randomUUID();
   const manageToken = manageTokenFor(bookingId);
 
+  let swept: string[] = [];
   const booking = await sql.begin(async (tx) => {
     const c = input.customer;
     const [customer] = await tx<{ id: string }[]>`
@@ -207,8 +206,9 @@ export async function createBooking(tenant: Tenant, input: CreateBookingInput): 
         and staff_id in ${tx(candidates)} and starts_at < ${blocked} and blocked_until > ${input.start}
       returning id`;
     if (released.length) {
+      swept = released.map((r) => r.id);
       await tx`update payments set status = 'expired', status_detail = 'hold expired'
-               where status = 'pending' and booking_id in ${tx(released.map((r) => r.id))}`;
+               where status = 'pending' and booking_id in ${tx(swept)}`;
     }
 
     // With "any therapist", prefer whoever has the lightest day.
@@ -232,7 +232,7 @@ export async function createBooking(tenant: Tenant, input: CreateBookingInput): 
               insert into bookings (id, tenant_id, ref, customer_id, staff_id, service_id, starts_at, ends_at, blocked_until,
                 status, source, price_cents, amount_due_cents, hold_expires_at, customer_note, manage_token_hash, locale)
               values (${bookingId}, ${tenant.id}, ${shortCode(6)}, ${customer.id}, ${staffId}, ${service.id}, ${input.start}, ${ends}, ${blocked},
-                ${method ? 'pending_payment' : 'confirmed'}, ${input.source}, ${service.price_cents}, ${due}, ${holdUntil},
+                ${payOnline ? 'pending_payment' : 'confirmed'}, ${input.source}, ${service.price_cents}, ${due}, ${holdUntil},
                 ${c.note}, ${sha256(manageToken)}, ${c.locale})
               returning *`;
             return row;
@@ -248,15 +248,19 @@ export async function createBooking(tenant: Tenant, input: CreateBookingInput): 
     throw new BookingError('slot_unavailable');
   });
 
-  await sql`insert into audit_log (tenant_id, action, details) values (${tenant.id}, 'booking.created', ${sql.json({ booking: booking.id, source: input.source, method })})`;
+  await sql`insert into audit_log (tenant_id, action, details) values (${tenant.id}, 'booking.created', ${sql.json({ booking: booking.id, source: input.source, payOnline })})`;
+  if (swept.length) await abandonCheckouts(swept);
 
   let payment: CreatedBooking['payment'] = null;
-  if (method && holdUntil) {
+  if (payOnline && holdUntil) {
+    const l = input.customer.locale;
+    const when = `${formatDateLong(input.start, tenant.timezone, l)}, ${formatTime(input.start, tenant.timezone, l)}`;
     try {
       payment = await startPayment({
-        tenant, bookingId: booking.id, bookingRef: booking.ref, method, amountCents: due,
-        phone: input.mbwayPhone || input.customer.phone, email: input.customer.email, locale: input.customer.locale, holdUntil,
-        manageUrl: manageUrl(tenant, booking.ref, manageToken),
+        tenant, bookingId: booking.id, amountCents: due, email: input.customer.email, locale: l, holdUntil, startsAt: input.start,
+        title: `${due < service.price_cents ? (l === 'en' ? 'Deposit: ' : 'Sinal: ') : ''}${l === 'en' ? service.name_en || service.name_pt : service.name_pt}`,
+        description: `${tenant.name} · ${when} · ${l === 'en' ? 'Booking' : 'Marcação'} ${booking.ref}`,
+        returnUrl: `${tenantBaseUrl(tenant)}/reserva/${encodeURIComponent(booking.ref)}/pagamento?t=${encodeURIComponent(manageToken)}`,
       });
     } catch (err) {
       // Without a payment there is nothing holding the slot: release it.
@@ -265,7 +269,7 @@ export async function createBooking(tenant: Tenant, input: CreateBookingInput): 
       throw err;
     }
   }
-  log.info('booking created', { tenant: tenant.slug, ref: booking.ref, status: booking.status, method });
+  log.info('booking created', { tenant: tenant.slug, ref: booking.ref, status: booking.status, payOnline });
   return { booking, manageToken, payment };
 }
 
@@ -321,6 +325,18 @@ export async function cancelBooking(tenantId: string, bookingId: string, reason:
   if (!rows.length) return false;
   await sql`update payments set status = 'expired', status_detail = 'booking cancelled' where booking_id = ${bookingId} and status = 'pending'`;
   await sql`insert into audit_log (tenant_id, user_id, action, details) values (${tenantId}, ${userId}, 'booking.cancelled', ${sql.json({ booking: bookingId, reason })})`;
+  await abandonCheckouts([bookingId]);
+  return true;
+}
+
+/** Frees the slot of a booking that was never paid. Returns whether it was still waiting. */
+export async function releaseUnpaid(bookingId: string, reason: 'payment_cancelled' | 'payment_failed' | 'hold_expired'): Promise<boolean> {
+  const rows = await sql`
+    update bookings set status = 'cancelled', cancel_reason = ${reason}, cancelled_at = now(), hold_expires_at = null, updated_at = now()
+    where id = ${bookingId} and status = 'pending_payment'
+    returning id`;
+  if (!rows.length) return false;
+  await sql`update payments set status = 'expired', status_detail = ${reason} where booking_id = ${bookingId} and status = 'pending'`;
   return true;
 }
 
@@ -358,6 +374,7 @@ export async function releaseExpiredHolds(): Promise<string[]> {
   if (rows.length) {
     await sql`update payments set status = 'expired', status_detail = 'hold expired'
               where status = 'pending' and booking_id in ${sql(rows.map((r) => r.id))}`;
+    await abandonCheckouts(rows.map((r) => r.id));
   }
   return rows.map((r) => r.id);
 }

@@ -11,7 +11,7 @@ detail in [ARCHITECTURE.md](ARCHITECTURE.md).
 | Last code commit | `762bd19` (phase 4) |
 | Production | AWS eu-west-1, ECS task definition `reservo:6`, image `762bd19` (released 31 Oct 2026) |
 | Schema | migrations `001`–`005` applied in production |
-| Tests | 43 (23 unit, 20 integration), all passing; typecheck clean |
+| Tests | 45 (23 unit, 22 integration), all passing; typecheck clean |
 | Platform host | https://app.reservo.joaoxu.dev |
 | Demos | https://mare.reservo.joaoxu.dev (massage, Classic); https://navalha.joaoxu.dev (barber, Studio, on its own test domain; `navalha.reservo.joaoxu.dev` redirects there) |
 | Images | https://media.reservo.joaoxu.dev (CloudFront → private S3) |
@@ -37,7 +37,7 @@ calling `POST /internal/cron` every minute.
 Browser ──HTTPS──> ALB (ACM *.reservo.joaoxu.dev) ──> ECS Fargate task (public subnet, SG: ALB only)
                                                         ├─> RDS Postgres 16 (private subnets)
                                                         ├─> S3 media bucket (gateway endpoint, task role)
-                                                        └─> ifthenpay / Brevo / Meta (not live yet)
+                                                        └─> Stripe (Connect) / Brevo / Meta (not live yet)
 Browser ──HTTPS──> CloudFront media.reservo.joaoxu.dev ──OAC──> S3 media bucket
 EventBridge (every minute) ──HTTPS──> /internal/cron
 CloudWatch alarms (6) ──> SNS ──> founder's email
@@ -49,8 +49,7 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 - Public site, booking flow with slot search; a Postgres exclusion constraint
   makes double bookings impossible; "no preference" staff bookings retry on
   deadlock (40P01).
-- ifthenpay MB WAY / Multibanco / card client and webhooks, idempotent
-  `settlePayment`; mock gateway for demos.
+- Payments (since 31 Oct 2026, replacing ifthenpay): see "Stripe" below.
 - Owner dashboard: agenda, manual bookings, days off, cash payments,
   services, staff, settings.
 - Reminder and payment-expiry jobs; email (Brevo), SMS and WhatsApp (Meta)
@@ -119,6 +118,32 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
   - a forged `X-Forwarded-Host` is ignored;
   - the smoke test, cron, error logs and all 6 alarms are OK.
 
+### Stripe payments (built 31 Oct, not released)
+- Stripe Connect: each business connects its own Stripe account (full
+  Dashboard, Stripe's sign-up, fees on the business, no platform cut) from
+  Settings › Payments; `account.updated` keeps its status current.
+- Booking: "Pay now" sends the customer to Stripe Checkout on the business's
+  account (MB WAY, card, Multibanco; Multibanco left out when the appointment
+  is too close). The slot is held 35 min; the session closes 3 min earlier.
+- Leaving the checkout ("back" on Stripe's page) expires the session and
+  frees the slot at once; the page offers "Choose again" with the same
+  treatment, therapist and time prefilled.
+- Multibanco: the booking waits ("awaiting payment") for the studio's
+  Multibanco window, shows the reference, and confirms by itself when Stripe
+  reports the payment; an unpaid reference is cancelled at Stripe when the
+  hold ends.
+- Signed webhooks (`/hooks/stripe`), status polling, the customer's return
+  and a reconcile job all re-read the session from Stripe; full refunds in
+  the Stripe Dashboard show on the booking.
+- Phone bookings from the dashboard can ask for online payment: the owner
+  gets a link to send.
+- Demos: a simulated checkout with the same flows. Migration `006`; two new
+  secrets in Terraform (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+  placeholder `unset`).
+- Tested: 45 tests including a fake Stripe API; both flows (back/cancel and
+  Multibanco) shown in the browser with the demo checkout. Not yet run
+  against Stripe test mode.
+
 ### Infrastructure (`deploy/aws/`)
 - ECS Fargate ARM64 (1 task, 0.25 vCPU / 512 MB) with a circuit breaker.
 - ALB with HTTPS and an HTTP→HTTPS redirect.
@@ -137,7 +162,7 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 |---|---|
 | Phase 4 leftovers | No dashboard view of the domains (admin CLI only); own domains not in `make smoke`; the registrar path (`delegate = false`, `attach` in two steps) not yet exercised with a real domain. |
 | Phase 5: hardening | Not started: Postgres RLS, wider cross-tenant/caching tests, `sslmode=verify-full`. |
-| Real payments | ifthenpay never called for real; Multibanco sandbox path is a guess. |
+| Real payments | Stripe passed a sandbox run (2 Nov 2026); not yet released to production. |
 | Real messages | Brevo, SMS and WhatsApp code untested against the real APIs; templates not approved in Meta. |
 | Automated deploy | `make release` is manual; `ci.yml` builds and pushes to GHCR, which AWS doesn't use. GitHub Actions → AWS via OIDC not done. |
 | Restore test | RDS restore never tested. |
@@ -153,8 +178,13 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 - **DB TLS is `sslmode=require`**, so the CA is not verified.
 - **Single AZ, single task.** A task restart or an RDS maintenance window
   means a short outage. Multi-AZ costs about €14/month more.
-- **Refunds are manual** in the ifthenpay back office, and the
-  cancelled-booking wording doesn't say so yet.
+- **Refunds are manual** in the studio's Stripe Dashboard (shown on the
+  booking afterwards), and the cancelled-booking wording doesn't say so yet.
+- **Stripe needs the studio to switch on MB WAY and Multibanco** in its own
+  Stripe Dashboard; until then Checkout shows cards only.
+- **`DATA_ENCRYPTION_KEY` is now unused** (it encrypted ifthenpay keys). The
+  `payment_secrets` and `mbway_hold_min` columns are left in place, unused;
+  drop them in a later migration.
 - **Images are not resized server-side.** The browser does it, but client
   files and non-browser uploads are only capped at 5 MB.
 - **Own domains are attached in two places**: `domains.tf` (certificate,
@@ -185,7 +215,7 @@ Fixed on 31 Oct 2026:
 | 3 | CI green on GitHub | Yes |
 | 4 | Local-only files backed up | Checked: **no**. Time Machine isn't configured and `~/projects` isn't synced. The risk is low: `terraform.tfvars` holds 4 non-secret values (see `.example` and CLAUDE.md), the bootstrap state only describes the state bucket (re-importable), and `.env` is dev-only. A laptop backup is still worth having. |
 | 5 | Phase 4 test domain | Build now, on a subzone of `joaoxu.dev` (`navalha.joaoxu.dev`), with support for a real registrar domain |
-| 6 | ifthenpay / messaging accounts | Later, along with testing |
+| 6 | ifthenpay / messaging accounts | Payments: switch to Stripe Connect (31 Oct), ifthenpay removed. Messaging: later |
 | 7 | Business plan / pitch deck | Look at later |
 | 8 | `deploy/gcp/` | Removed |
 | 9 | Data processing agreement template | None yet. One is needed (see NEXT_STEPS) |

@@ -6,7 +6,7 @@ type Level = keyof typeof levels;
 const threshold = levels[(config.logLevel as Level)] ?? levels.info;
 
 // Never log these fields, even if passed by mistake.
-const redact = new Set(['password', 'mbKey', 'mbwayKey', 'antiPhishingKey', 'token', 'key', 'authorization', 'cookie']);
+const redact = new Set(['password', 'secret', 'token', 'key', 'authorization', 'cookie']);
 
 function clean(fields: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};

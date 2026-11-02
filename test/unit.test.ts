@@ -4,9 +4,8 @@ import { zonedToUtc, localDateStr, addDays, weekdayOf, formatMoney } from '../sr
 import { computeSlots } from '../src/domain/availability.ts';
 import { html, raw, safeUrl } from '../src/lib/html.ts';
 import { normalizePhone, FieldErrors, euros } from '../src/lib/validate.ts';
-import { amountToCents, centsToAmount, toMbwayPhone, verifyMbwayNotificationSignature, mapMbwayStatus, verifyCallbackKey } from '../src/domain/payments/ifthenpay.ts';
+import { SignatureError, formEncode, methodFromStripe, readCheckout, signWebhook, verifyWebhook, type CheckoutSession } from '../src/domain/payments/stripe.ts';
 import { encryptJson, decryptJson, hashPassword, verifyPassword } from '../src/lib/crypto.ts';
-import { multibancoExpiryDays } from '../src/domain/payments/index.ts';
 import { LIMITS, normalizeSite, sameFields } from '../src/domain/sites.ts';
 import { PALETTES, contrast, contrastProblems } from '../src/domain/design.ts';
 import { ImageError, checkImage, sniffImage } from '../src/lib/images.ts';
@@ -94,35 +93,45 @@ test('euro amounts typed by people', () => {
   assert.match(formatMoney(5550, 'pt'), /55,50/);
 });
 
-test('ifthenpay helpers', () => {
-  assert.equal(centsToAmount(1950), '19.50');
-  assert.equal(amountToCents('19.5'), 1950);
-  assert.equal(amountToCents('19,50'), 1950);
-  assert.equal(amountToCents('abc'), null);
-  assert.equal(toMbwayPhone('+351912345678'), '912345678');
-  assert.throws(() => toMbwayPhone('+447700900123'));
-  assert.equal(mapMbwayStatus('000', '').status, 'paid');
-  assert.equal(mapMbwayStatus('020', '').status, 'failed');
-  assert.equal(mapMbwayStatus('101', '').status, 'expired');
-  assert.equal(mapMbwayStatus('123', '').status, 'pending');
-  assert.ok(verifyCallbackKey('abc', 'abc'));
-  assert.ok(!verifyCallbackKey('abc', 'abd'));
-  assert.ok(!verifyCallbackKey(undefined, 'abc'));
+test('Stripe form encoding nests objects and arrays the way the API expects', () => {
+  assert.equal(
+    formEncode({ mode: 'payment', line_items: [{ price_data: { unit_amount: 1650, product_data: { name: 'Sinal: Massagem & óleos' } } }], skip: undefined, expand: ['payment_intent'] }),
+    'mode=payment&line_items%5B0%5D%5Bprice_data%5D%5Bunit_amount%5D=1650&line_items%5B0%5D%5Bprice_data%5D%5Bproduct_data%5D%5Bname%5D=Sinal%3A%20Massagem%20%26%20%C3%B3leos&expand%5B0%5D=payment_intent',
+  );
 });
 
-test('MB WAY notification signature matches the example in the ifthenpay docs', () => {
-  // https://ifthenpay.com/docs/en/guides/callback/ : orderId + amount + requestId, HMAC-SHA256 with the MB WAY key
-  assert.ok(verifyMbwayNotificationSignature('AAA-000000', 'order_45678', '11.55', '36jvlEhUYeknQ8PHKprR',
-    'd7d2fd272233f0102e6dd0e50969025481cdfe3abb87cc3f135f74cfb47b2561'));
-  assert.ok(!verifyMbwayNotificationSignature('AAA-000000', 'order_45678', '11.56', '36jvlEhUYeknQ8PHKprR',
-    'd7d2fd272233f0102e6dd0e50969025481cdfe3abb87cc3f135f74cfb47b2561'));
+test('Stripe webhooks: signature, tampering, replay window and secret rotation', () => {
+  const body = JSON.stringify({ id: 'evt_1', type: 'checkout.session.completed', account: 'acct_1', data: { object: { id: 'cs_1' } } });
+  const now = 1_800_000_000;
+  const header = signWebhook(body, 'whsec_test', now);
+  assert.equal(verifyWebhook(body, header, 'whsec_test', now).id, 'evt_1');
+  assert.throws(() => verifyWebhook(body.replace('cs_1', 'cs_2'), header, 'whsec_test', now), SignatureError, 'tampered body');
+  assert.throws(() => verifyWebhook(body, header, 'whsec_other', now), SignatureError, 'wrong secret');
+  assert.throws(() => verifyWebhook(body, header, 'whsec_test', now + 301), SignatureError, 'replayed too late');
+  assert.throws(() => verifyWebhook(body, 'garbage', 'whsec_test', now), SignatureError);
+  // While rotating secrets Stripe sends one v1 per secret.
+  const rotated = `${header},v1=${signWebhook(body, 'whsec_new', now).split('v1=')[1]}`;
+  assert.equal(verifyWebhook(body, rotated, 'whsec_new', now).id, 'evt_1');
 });
 
-test('Multibanco expiry days are rounded up to a value ifthenpay accepts', () => {
-  const now = new Date('2026-10-20T10:00:00Z');
-  assert.equal(multibancoExpiryDays(new Date('2026-10-20T20:00:00Z'), TZ, now), 0);
-  assert.equal(multibancoExpiryDays(new Date('2026-10-21T10:00:00Z'), TZ, now), 1);
-  assert.equal(multibancoExpiryDays(new Date('2026-12-30T10:00:00Z'), TZ, now), 90); // 71 days -> next allowed is 90
+test('a Checkout Session maps to what the booking should do', () => {
+  const session = (over: Partial<CheckoutSession>): CheckoutSession => ({ id: 'cs_1', url: null, status: 'complete', payment_status: 'unpaid', amount_total: 1650, payment_intent: null, ...over });
+  const pi = (status: string, extra: Record<string, unknown> = {}) => ({ id: 'pi_1', status, amount: 1650, payment_method: null, next_action: null, ...extra }) as never;
+  assert.equal(readCheckout(session({ status: 'open' })).state, 'open');
+  assert.equal(readCheckout(session({ status: 'expired' })).state, 'expired');
+  assert.deepEqual(readCheckout(session({ payment_status: 'paid', payment_intent: pi('succeeded', { payment_method: { type: 'mb_way' } }) })), { state: 'paid', method: 'mb_way', intent: 'pi_1' });
+  const voucher = readCheckout(session({ payment_intent: pi('requires_action', {
+    next_action: { type: 'multibanco_display_details', multibanco_display_details: { entity: '12345', reference: '123456789', expires_at: 1_800_000_000, hosted_voucher_url: 'https://payments.stripe.com/x' } },
+  }) }));
+  assert.equal(voucher.state, 'voucher');
+  assert.equal(voucher.state === 'voucher' && voucher.reference, '123456789');
+  assert.equal(readCheckout(session({ payment_intent: pi('processing') })).state, 'waiting');
+  assert.equal(readCheckout(session({ payment_intent: pi('requires_payment_method') })).state, 'failed');
+  assert.equal(readCheckout(session({ payment_intent: pi('canceled') })).state, 'failed');
+  assert.equal(methodFromStripe('mb_way'), 'mbway');
+  assert.equal(methodFromStripe('multibanco'), 'multibanco');
+  assert.equal(methodFromStripe('card'), 'card');
+  assert.equal(methodFromStripe('klarna'), 'online');
 });
 
 test('payment keys are encrypted at rest and tamper-evident', () => {

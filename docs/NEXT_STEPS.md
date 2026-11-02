@@ -10,35 +10,39 @@ founder's OK.
 
 Without these, a real studio can't safely go live.
 
-1. **Payments and messages, end to end** (**founder**: accounts; the
-   founder deferred these until after phase 4, which is now released):
-   - ifthenpay: sandbox, then a €1 live test. Confirm the Multibanco sandbox
-     path with their support.
+1. **Stripe release.** The sandbox run passed on 2 Nov 2026 (card, MB WAY
+   approve/decline, back, hold expiry, Multibanco paid/expired). Left:
+   migration `006`, apply (two secrets, +$0.80/month), the Connect webhook
+   endpoint in the Dashboard, and a €1 live test once the platform account
+   is activated for live payments. Founder: in Settings › Connect › Payment
+   methods, switch off Klarna, iDEAL, Revolut Pay, Bancontact, EPS, Pay by
+   Bank and Amazon Pay (still on in the sandbox).
+2. **Messages, end to end** (**founder**: accounts):
    - Brevo: a sending domain and the SMS sender name.
    - Meta: approve the WhatsApp templates `booking_confirmed` and
      `booking_reminder` (text in `ONBOARDING.md`).
    - Then switch the providers from `log` in `ecs.tf` and test the
      reminders.
-2. **Data processing agreement** (**founder**, Claude can draft). Under GDPR
+3. **Data processing agreement** (**founder**, Claude can draft). Under GDPR
    Art. 28, the studio is the controller and Reservo the processor of its
    customers' data, so a written processing contract is required before
    handling a real studio's customers. The draft should cover:
    - the subject and duration of processing;
    - the security measures (from ARCHITECTURE.md);
    - the sub-processors: AWS eu-west-1, CloudFront edges in the EU and North
-     America, ifthenpay, Brevo, Meta;
+     America, Stripe, Brevo, Meta;
    - breach notification;
    - deletion at the end of the contract.
 
    Have a Portuguese lawyer review the template once; it is then reused for
    every studio. A privacy notice for the studios' customers already exists
    (`/privacidade`); check that it matches.
-3. **RDS restore test**: restore a snapshot to a temporary instance, check
+4. **RDS restore test**: restore a snapshot to a temporary instance, check
    the data, and delete only that temporary instance with the founder's
    explicit OK.
-4. **Refund wording** on cancelled paid bookings: say that refunds are done
+5. **Refund wording** on cancelled paid bookings: say that refunds are done
    by the studio.
-5. **Laptop backup** (**founder**): Time Machine or similar. Nothing
+6. **Laptop backup** (**founder**): Time Machine or similar. Nothing
    critical depends on it, but it's cheap.
 
 ## P2: Phase 5, hardening

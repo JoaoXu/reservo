@@ -4,8 +4,10 @@ import { sql } from '../../db.ts';
 import { config } from '../../config.ts';
 import { html, type SafeHtml } from '../../lib/html.ts';
 import { FieldErrors, email as emailField, int, oneOf, phone as phoneField, str, bool } from '../../lib/validate.ts';
-import { HttpError, htmlReply, readBody, redirect, type Ctx, type Reply } from '../../http/core.ts';
-import { BUSINESS_TYPES, invalidateTenantCache, paymentKeys, sealPaymentKeys, type BusinessType } from '../../domain/tenants.ts';
+import { HttpError, htmlReply, isSecureRequest, readBody, redirect, type Ctx, type Reply } from '../../http/core.ts';
+import { BUSINESS_TYPES, invalidateTenantCache, type BusinessType } from '../../domain/tenants.ts';
+import { createAccount, onboardingLink, retrieveAccount, stripeConfigured } from '../../domain/payments/stripe.ts';
+import { log } from '../../lib/log.ts';
 import { adminPage, csrfField, fieldError, flashFrom, tr } from './layout.ts';
 
 const SECTIONS = ['booking', 'payments', 'alerts'] as const;
@@ -46,12 +48,8 @@ export async function settingsPage(ctx: Ctx, errors: Record<string, string> = {}
     </div>
     <label>${tr(l, 'Idioma principal do site', 'Main site language')}<select name="default_locale"><option value="pt" ${t.default_locale === 'pt' ? 'selected' : ''}>Português</option><option value="en" ${t.default_locale === 'en' ? 'selected' : ''}>English</option></select></label>`;
   } else if (section === 'payments') {
-    const keys = paymentKeys(t);
-    const base = config.publicBaseUrl.replace(/\/$/, '');
-    const cb = `${base}/hooks/ifthenpay/${t.id}?key=[ANTI_PHISHING_KEY]&orderId=[ORDER_ID]&amount=[AMOUNT]&requestId=[REQUEST_ID]&payment_datetime=[PAYMENT_DATETIME]`;
-    const cbCard = `${base}/hooks/ifthenpay/${t.id}?key=[ANTI_PHISHING_KEY]&id=[ORDER_ID]&amount=[AMOUNT]&payment_datetime=[PAYMENT_DATETIME]&payment_method=[PAYMENT_METHOD]`;
-    const set = (k?: string) => (k ? tr(l, 'definida (deixe vazio para manter)', 'set (leave blank to keep)') : tr(l, 'não definida', 'not set'));
     form = html`
+    <fieldset><legend>Stripe</legend>${stripePanel(ctx)}</fieldset>
     <label>${tr(l, 'Pagamento online', 'Online payment')}
       <select name="payment_mode">
         <option value="none" ${t.payment_mode === 'none' ? 'selected' : ''}>${tr(l, 'Não pedir pagamento online', 'Don’t ask for online payment')}</option>
@@ -60,28 +58,15 @@ export async function settingsPage(ctx: Ctx, errors: Record<string, string> = {}
       </select></label>
     <div class="row">
       <label>${tr(l, 'Sinal (%)', 'Deposit (%)')}<input type="number" name="deposit_percent" min="1" max="100" value="${t.deposit_percent}"></label>
-      <label>${tr(l, 'Prazo MB WAY (min)', 'MB WAY window (min)')}<input type="number" name="mbway_hold_min" min="5" max="60" value="${t.mbway_hold_min}"></label>
-      <label>${tr(l, 'Prazo Multibanco (horas)', 'Multibanco window (hours)')}<input type="number" name="multibanco_hold_hours" min="1" max="168" value="${t.multibanco_hold_hours}"></label>
+      <label>${tr(l, 'Prazo Multibanco (horas)', 'Multibanco window (hours)')}<input type="number" name="multibanco_hold_hours" min="1" max="168" value="${t.multibanco_hold_hours}">
+        <small>${tr(l, 'Quanto tempo o horário fica reservado à espera de um pagamento por referência.', 'How long the time is held while waiting for a reference to be paid.')}</small></label>
     </div>
     <label class="check"><input type="checkbox" name="pay_at_studio_allowed" ${t.pay_at_studio_allowed ? 'checked' : ''}> ${tr(l, 'Deixar os clientes escolher pagar no dia', 'Let customers choose to pay on the day')}</label>
-    <fieldset><legend>ifthenpay</legend>
-      <p class="muted">${tr(l, 'O dinheiro vai diretamente para a conta do estúdio na ifthenpay. As chaves são guardadas encriptadas.', 'Money goes straight to the studio’s ifthenpay account. Keys are stored encrypted.')}</p>
-      <label>${tr(l, 'Fornecedor', 'Provider')}<select name="payment_provider">
+    ${t.status === 'demo' || config.allowMockPayments ? html`<label>${tr(l, 'Fornecedor', 'Provider')}<select name="payment_provider">
         <option value="none" ${t.payment_provider === 'none' ? 'selected' : ''}>${tr(l, 'Nenhum', 'None')}</option>
-        <option value="ifthenpay" ${t.payment_provider === 'ifthenpay' ? 'selected' : ''}>ifthenpay</option>
-        ${t.status === 'demo' || config.allowMockPayments ? html`<option value="mock" ${t.payment_provider === 'mock' ? 'selected' : ''}>${tr(l, 'Simulado (demonstração)', 'Simulated (demo)')}</option>` : ''}
-      </select></label>
-      <div class="row">
-        <label>${tr(l, 'Chave MB WAY', 'MB WAY key')} <small>${set(keys.mbwayKey)}</small><input name="mbwayKey" autocomplete="off" maxlength="40"></label>
-        <label>${tr(l, 'Chave Multibanco (MB KEY)', 'Multibanco key (MB KEY)')} <small>${set(keys.mbKey)}</small><input name="mbKey" autocomplete="off" maxlength="40"></label>
-        <label>${tr(l, 'Chave cartão (CCARD KEY)', 'Card key (CCARD KEY)')} <small>${set(keys.ccardKey)}</small><input name="ccardKey" autocomplete="off" maxlength="40"></label>
-        <label>${tr(l, 'Chave anti-phishing', 'Anti-phishing key')} <small>${set(keys.antiPhishingKey)}</small><input name="antiPhishingKey" autocomplete="off" maxlength="50"></label>
-      </div>
-      <p>${tr(l, 'Peça à ifthenpay para ativar o callback com este URL (MB WAY e Multibanco):', 'Ask ifthenpay to activate the callback with this URL (MB WAY and Multibanco):')}</p>
-      <pre class="copy">${cb}</pre>
-      <p>${tr(l, 'Para cartão:', 'For cards:')}</p>
-      <pre class="copy">${cbCard}</pre>
-    </fieldset>`;
+        <option value="stripe" ${t.payment_provider === 'stripe' ? 'selected' : ''}>Stripe</option>
+        <option value="mock" ${t.payment_provider === 'mock' ? 'selected' : ''}>${tr(l, 'Simulado (demonstração)', 'Simulated (demo)')}</option>
+      </select></label>` : ''}`;
   } else {
     form = html`
     <p class="muted">${tr(l, 'Recebe um email a cada nova marcação e cancelamento.', 'Get an email for every new booking and cancellation.')}</p>
@@ -118,22 +103,17 @@ export async function settingsSave(ctx: Ctx): Promise<Reply> {
     if (!errs.ok) return settingsPage(ctx, errs.errors);
     await sql`update tenants set ${sql(v)}, updated_at = now() where id = ${t.id}`;
   } else if (section === 'payments') {
-    const providers = t.status === 'demo' || config.allowMockPayments ? (['none', 'ifthenpay', 'mock'] as const) : (['none', 'ifthenpay'] as const);
+    // The provider follows the Stripe connection; only demos can pick the simulated one.
+    const canMock = t.status === 'demo' || config.allowMockPayments;
     const v = {
       payment_mode: oneOf(body, 'payment_mode', ['none', 'deposit', 'full'] as const, errs),
       deposit_percent: int(body, 'deposit_percent', errs, { min: 1, max: 100 }),
-      mbway_hold_min: int(body, 'mbway_hold_min', errs, { min: 5, max: 60 }),
       multibanco_hold_hours: int(body, 'multibanco_hold_hours', errs, { min: 1, max: 168 }),
       pay_at_studio_allowed: bool(body, 'pay_at_studio_allowed'),
-      payment_provider: oneOf(body, 'payment_provider', providers as readonly string[], errs, 'none') as 'none' | 'ifthenpay' | 'mock',
+      payment_provider: canMock ? oneOf(body, 'payment_provider', ['none', 'stripe', 'mock'] as const, errs, t.payment_provider) : t.payment_provider,
     };
-    const keys = paymentKeys(t);
-    for (const k of ['mbwayKey', 'mbKey', 'ccardKey', 'antiPhishingKey'] as const) {
-      const val = str(body, k, errs, { max: 50, required: false });
-      if (val) keys[k] = val; // blank keeps the stored key
-    }
     if (!errs.ok) return settingsPage(ctx, errs.errors);
-    await sql`update tenants set ${sql(v)}, payment_secrets = ${sealPaymentKeys(keys)}, updated_at = now() where id = ${t.id}`;
+    await sql`update tenants set ${sql(v)}, updated_at = now() where id = ${t.id}`;
     await sql`insert into audit_log (tenant_id, user_id, action, details) values (${t.id}, ${ctx.session!.userId}, 'settings.payments', ${sql.json({ provider: v.payment_provider, mode: v.payment_mode })})`;
   } else {
     const ownerEmail = emailField(body, 'notify_owner_email', errs, false);
@@ -143,4 +123,77 @@ export async function settingsSave(ctx: Ctx): Promise<Reply> {
   }
   invalidateTenantCache();
   return redirect(`/admin/settings?s=${section}&ok=saved`);
+}
+
+function stripePanel(ctx: Ctx): SafeHtml {
+  const t = ctx.tenant!;
+  const l = ctx.locale;
+  if (!stripeConfigured()) return html`<p class="muted">${tr(l, 'Os pagamentos online ainda não estão configurados nesta plataforma.', 'Online payments aren’t set up on this platform yet.')}</p>`;
+  const intro = html`<p class="muted">${tr(l, 'Os clientes pagam com MB WAY, cartão ou referência Multibanco numa página segura da Stripe. O dinheiro vai diretamente para a conta Stripe do negócio; a Stripe cobra as suas comissões ao negócio e nós não ficamos com nada.', 'Customers pay with MB WAY, card or Multibanco reference on a secure Stripe page. The money goes straight to the business’s own Stripe account; Stripe charges its fees to the business and we take nothing.')}</p>`;
+  if (!t.stripe_account_id) {
+    return html`${intro}<p><a class="btn" href="/admin/settings/stripe">${tr(l, 'Ligar conta Stripe', 'Connect a Stripe account')}</a></p>`;
+  }
+  if (!t.stripe_charges_enabled) {
+    return html`${intro}<p>${tr(l, 'Registo na Stripe por terminar: os pagamentos online ficam desligados até a Stripe aprovar a conta.', 'Stripe sign-up not finished: online payments stay off until Stripe approves the account.')}</p>
+      <p><a class="btn" href="/admin/settings/stripe">${tr(l, 'Continuar registo na Stripe', 'Continue the Stripe sign-up')}</a></p>`;
+  }
+  return html`${intro}<p>✓ ${tr(l, 'Conta Stripe ligada e ativa', 'Stripe account connected and active')} <small class="muted">(${t.stripe_account_id})</small></p>
+    <p class="muted">${tr(l, 'MB WAY e Multibanco ligam-se no painel da Stripe, em Definições › Métodos de pagamento. Devoluções também se fazem lá.', 'Turn on MB WAY and Multibanco in the Stripe Dashboard under Settings › Payment methods. Refunds are made there too.')}
+      <a href="https://dashboard.stripe.com/" rel="noopener" target="_blank">${tr(l, 'Abrir painel da Stripe', 'Open the Stripe Dashboard')}</a></p>`;
+}
+
+/** redirect() only allows relative paths; this one only allows Stripe's own https pages. */
+function toStripe(url: string): Reply {
+  const u = new URL(url);
+  if (u.protocol !== 'https:' || !/(^|\.)stripe\.com$/.test(u.hostname)) throw new HttpError(502, 'Unexpected Stripe link');
+  return { status: 303, headers: { location: u.href, 'cache-control': 'no-store' } };
+}
+
+/** Where Stripe sends the owner back: the host they are signed in on (session cookies are per host). */
+function adminOrigin(ctx: Ctx): string {
+  return `${isSecureRequest(ctx.req) ? 'https' : 'http'}://${String(ctx.req.headers.host ?? ctx.host)}`;
+}
+
+/**
+ * Starts or continues Stripe's hosted sign-up. A GET (it is also Stripe's
+ * refresh_url, which must make a fresh link): the worst a forged visit can do
+ * is send the owner to their own sign-up page.
+ */
+export async function stripeOnboard(ctx: Ctx): Promise<Reply> {
+  const t = ctx.tenant!;
+  if (!stripeConfigured()) return redirect('/admin/settings?s=payments&ok=stripe_off');
+  try {
+    let account = t.stripe_account_id;
+    if (!account) {
+      const created = await createAccount({ email: ctx.session!.email || t.notify_owner_email, name: t.name, tenantId: t.id });
+      await sql`update tenants set stripe_account_id = ${created.id}, updated_at = now() where id = ${t.id} and stripe_account_id is null`;
+      await sql`insert into audit_log (tenant_id, user_id, action, details) values (${t.id}, ${ctx.session!.userId}, 'stripe.account_created', ${sql.json({ account: created.id })})`;
+      invalidateTenantCache();
+      account = created.id;
+    }
+    const origin = adminOrigin(ctx);
+    return toStripe(await onboardingLink(account, `${origin}/admin/settings/stripe`, `${origin}/admin/settings/stripe/return`));
+  } catch (err) {
+    log.warn('stripe onboarding failed', { tenant: t.slug, err });
+    return redirect('/admin/settings?s=payments&ok=stripe_error');
+  }
+}
+
+/** Back from Stripe's sign-up: read the account's state (webhooks keep it current afterwards). */
+export async function stripeReturn(ctx: Ctx): Promise<Reply> {
+  const t = ctx.tenant!;
+  if (!t.stripe_account_id) return redirect('/admin/settings?s=payments');
+  try {
+    const a = await retrieveAccount(t.stripe_account_id);
+    await sql`
+      update tenants set stripe_charges_enabled = ${a.charges_enabled}, stripe_details_submitted = ${a.details_submitted},
+        payment_provider = case when ${a.charges_enabled} and payment_provider = 'none' then 'stripe' else payment_provider end,
+        updated_at = now()
+      where id = ${t.id}`;
+    invalidateTenantCache();
+    return redirect(`/admin/settings?s=payments&ok=${a.charges_enabled ? 'stripe_ready' : 'stripe_pending'}`);
+  } catch (err) {
+    log.warn('stripe account check failed', { tenant: t.slug, err });
+    return redirect('/admin/settings?s=payments&ok=stripe_error');
+  }
 }

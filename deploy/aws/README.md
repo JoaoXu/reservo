@@ -12,7 +12,7 @@ internet ─▶ CloudFront media.<domain> ─▶ S3 media (private, Origin Acces
 ```
 
 No NAT gateway (saves ~€35/month): tasks sit in public subnets with a public
-IP so they can reach ECR, Secrets Manager, CloudWatch and ifthenpay, and their
+IP so they can reach ECR, Secrets Manager, CloudWatch and Stripe, and their
 security group accepts connections only from the ALB.
 
 ## Files
@@ -102,6 +102,28 @@ registrar step included, is in `docs/ONBOARDING.md` › Own domain. In short:
 apply with `attach = false`, point the registrar at the
 `client_domain_name_servers` output, set `attach = true` and apply, then
 `make domain ARGS="add|check|primary ..."`. $0.50/month per domain.
+
+## Stripe
+
+The platform's Stripe account (Connect enabled) gives two secrets. Terraform
+creates `reservo/STRIPE_SECRET_KEY` and `reservo/STRIPE_WEBHOOK_SECRET` with
+the placeholder `unset` (payments off) and never overwrites them. Put the real
+values in from your own terminal, so they never pass through a chat or a file:
+
+```bash
+read -rs KEY && aws secretsmanager put-secret-value --region eu-west-1 \
+  --secret-id reservo/STRIPE_SECRET_KEY --secret-string "$KEY"; unset KEY
+read -rs KEY && aws secretsmanager put-secret-value --region eu-west-1 \
+  --secret-id reservo/STRIPE_WEBHOOK_SECRET --secret-string "$KEY"; unset KEY
+aws ecs update-service --region eu-west-1 --cluster reservo --service reservo --force-new-deployment
+```
+
+The webhook endpoint (Stripe Dashboard › Developers › Webhooks): URL
+`https://app.<domain>/hooks/stripe`, **events on connected accounts**, events
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`checkout.session.async_payment_failed`, `checkout.session.expired`,
+`charge.refunded`, `account.updated`. Test mode and live mode each have their
+own key and endpoint. $0.80/month for the two secrets.
 
 ## Known limits
 

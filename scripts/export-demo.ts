@@ -14,7 +14,6 @@ import { isMain } from '../src/lib/main.ts';
 import { createAppServer } from '../src/server.ts';
 import { tenantForHost } from '../src/domain/tenants.ts';
 import { getSlots, listServices } from '../src/domain/bookings.ts';
-import { availableMethods } from '../src/domain/payments/index.ts';
 import { addDays, formatTime, localDateStr } from '../src/lib/time.ts';
 
 const root = join(import.meta.dirname, '..');
@@ -53,12 +52,12 @@ export async function exportDemo(out: string, ownerImgs: string[]): Promise<void
   // Real availability snapshot: every service, next 14 days, all therapists.
   const services = await listServices(tenant.id);
   const today = localDateStr(new Date(), tenant.timezone);
-  const slots: Record<string, [string, string, string[], string[]][]> = {};
+  const slots: Record<string, [string, string, string[]][]> = {};
   for (const s of services) {
     for (let i = 0; i < 14; i++) {
       const date = addDays(today, i);
       const r = await getSlots(tenant, s.id, date, null);
-      slots[`${s.id}|${date}`] = (r?.slots ?? []).map((x) => [x.start.toISOString(), formatTime(x.start, tenant.timezone, 'pt'), x.staffIds, availableMethods(tenant, x.start)]);
+      slots[`${s.id}|${date}`] = (r?.slots ?? []).map((x) => [x.start.toISOString(), formatTime(x.start, tenant.timezone, 'pt'), x.staffIds]);
     }
   }
 
@@ -134,7 +133,7 @@ ${relink(footer)}
       var staff = u.searchParams.get('staff');
       var list = (SLOTS[u.searchParams.get('service') + '|' + u.searchParams.get('date')] || [])
         .filter(function(s){ return !staff || s[2].indexOf(staff) >= 0; })
-        .map(function(s){ return { start: s[0], label: s[1], staff: staff ? [staff] : s[2], methods: s[3] }; });
+        .map(function(s){ return { start: s[0], label: s[1], staff: staff ? [staff] : s[2] }; });
       return json({ date: u.searchParams.get('date'), slots: list });
     }
     if (u.pathname === '/api/days') {
@@ -187,17 +186,8 @@ __BOOKING_JS__
       panel.replaceChildren(t);
     }
     if (last.payment === 'studio' || last.payment === 'none') { ticket(); return; }
-    if (last.payment === 'multibanco') {
-      var ref = el('dl', 'mb-ref');
-      [['Entidade', '12345'], ['Referência', '987 654 321'], ['Valor', svc.dueLabel]].forEach(function(r){ var d = el('div'); d.append(el('dt', null, r[0]), el('dd', null, r[1])); ref.appendChild(d); });
-      var b = el('button', 'btn', 'Simular pagamento'); b.type = 'button'; b.onclick = ticket;
-      panel.replaceChildren(el('h1', null, 'Pague com a referência Multibanco'), ref, el('p', null, 'O horário fica reservado durante 24 horas. Assim que o pagamento entra, a marcação fica confirmada.'), b);
-      return;
-    }
-    var title = last.payment === 'card' ? 'A confirmar o pagamento…' : 'Aprove o pagamento no MB WAY';
-    var body = last.payment === 'card' ? 'Na versão real, o cliente paga numa página segura do banco.' : 'Enviámos um pedido de ' + svc.dueLabel + ' para ' + (last.mbway_phone || last.phone) + '. Na versão real, o cliente aprova na app MB WAY.';
-    var st = el('p', 'pay-status'); var sp = el('span', 'spinner'); st.append(sp, ' À espera da aprovação…');
-    panel.replaceChildren(el('h1', null, title), el('p', null, body), st);
+    var st = el('p', 'pay-status'); var sp = el('span', 'spinner'); st.append(sp, ' A confirmar o pagamento…');
+    panel.replaceChildren(el('h1', null, 'Pagamento online'), el('p', null, 'Na versão real, o cliente paga ' + svc.dueLabel + ' com MB WAY, cartão ou referência Multibanco numa página segura da Stripe, e volta aqui com a marcação confirmada.'), st);
     setTimeout(ticket, 3500);
   }
 

@@ -1,7 +1,5 @@
 import { sql, type Tx } from '../db.ts';
 import { config } from '../config.ts';
-import { decryptJson, encryptJson } from '../lib/crypto.ts';
-import type { IfthenpayKeys } from './payments/ifthenpay.ts';
 import type { Font, Template } from './design.ts';
 
 export interface TenantContent {
@@ -67,10 +65,11 @@ export interface Tenant {
   payment_mode: 'none' | 'deposit' | 'full';
   deposit_percent: number;
   pay_at_studio_allowed: boolean;
-  mbway_hold_min: number;
   multibanco_hold_hours: number;
-  payment_provider: 'none' | 'mock' | 'ifthenpay';
-  payment_secrets: Buffer | null;
+  payment_provider: 'none' | 'mock' | 'stripe';
+  stripe_account_id: string | null;
+  stripe_charges_enabled: boolean;
+  stripe_details_submitted: boolean;
   notify_owner_email: string | null;
   notify_owner_phone: string | null;
   primary_domain: string | null;
@@ -113,14 +112,6 @@ export async function tenantById(id: string, tx: Tx = sql): Promise<Tenant | nul
 
 export function invalidateTenantCache(): void {
   cache.clear();
-}
-
-export function paymentKeys(t: Pick<Tenant, 'payment_secrets'>): IfthenpayKeys {
-  return decryptJson<IfthenpayKeys>(t.payment_secrets) ?? {};
-}
-
-export function sealPaymentKeys(keys: IfthenpayKeys): Buffer {
-  return encryptJson(keys);
 }
 
 /** Base URL of the studio's public site, for links in messages. */

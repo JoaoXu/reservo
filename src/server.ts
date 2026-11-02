@@ -15,12 +15,12 @@ import { loadSession } from './http/guards.ts';
 import { tenantBaseUrl, tenantForHost, type Tenant } from './domain/tenants.ts';
 import { startJobLoop } from './domain/jobs.ts';
 import { homePage, policyPage, privacyPage } from './web/site.ts';
-import { apiBookingStatus, apiCreateBooking, apiDays, apiRetryPayment, apiSlots, bookingIcs, bookingPage, cancelByCustomer, manageBookingPage, paymentPage } from './web/booking.ts';
-import { cron, domainProbe, healthz, ifthenpayCallback, mbwayNotification, mockCardPage, mockCardSubmit, mockMultibancoPay, readyz } from './web/hooks.ts';
+import { apiBookingStatus, apiCreateBooking, apiDays, apiSlots, bookingIcs, bookingPage, cancelByCustomer, manageBookingPage, paymentPage } from './web/booking.ts';
+import { cron, domainProbe, healthz, mockCheckoutPage, mockCheckoutSubmit, mockMultibancoPay, readyz, stripeWebhook } from './web/hooks.ts';
 import { accountPage, changeLanguage, changePassword, loginPage, loginSubmit, logout, requireAdmin, requireOwner } from './web/admin/auth.ts';
 import { adminSlots, agenda, bookingAction, bookingDetail, bookingList, bookingPay, newBookingForm, newBookingSubmit } from './web/admin/bookings.ts';
 import { serviceForm, serviceSave, servicesPage, staffForm, staffSave, teamPage, timeOffAdd, timeOffDelete, timeOffPage } from './web/admin/catalog.ts';
-import { settingsPage, settingsSave } from './web/admin/settings.ts';
+import { settingsPage, settingsSave, stripeOnboard, stripeReturn } from './web/admin/settings.ts';
 import { siteAdminPage, siteDiscard, sitePublish, siteRestore, siteSave } from './web/admin/site.ts';
 import { localMedia, mediaDelete, mediaPage, mediaUpload, ownerUpload } from './web/admin/media.ts';
 import { customerErase, customersCsv, customersPage } from './web/admin/customers.ts';
@@ -33,8 +33,7 @@ const platform = new Router()
   .get('/.well-known/reservo-domain', domainProbe)
   .post('/internal/cron', cron)
   .get('/media/t/:tenant/:file', localMedia)
-  .get('/hooks/ifthenpay/:tenantId', ifthenpayCallback)
-  .post('/hooks/ifthenpay/:tenantId/mbway-notification', mbwayNotification);
+  .post('/hooks/stripe', stripeWebhook);
 
 /**
  * Public pages on a business's other hosts (www., the platform subdomain) move
@@ -61,13 +60,12 @@ const site = new Router()
   .get('/api/days', apiDays)
   .post('/api/bookings', apiCreateBooking)
   .get('/api/reserva/:ref/estado', apiBookingStatus)
-  .post('/api/reserva/:ref/pagar', apiRetryPayment)
   .get('/reserva/:ref', manageBookingPage)
   .get('/reserva/:ref/pagamento', paymentPage)
   .get('/reserva/:ref/calendario.ics', bookingIcs)
   .post('/reserva/:ref/cancelar', cancelByCustomer)
-  .get('/pay/mock-card/:paymentId', mockCardPage)
-  .post('/pay/mock-card/:paymentId', mockCardSubmit)
+  .get('/pay/mock-checkout/:paymentId', mockCheckoutPage)
+  .post('/pay/mock-checkout/:paymentId', mockCheckoutSubmit)
   .post('/pay/mock-multibanco/:paymentId', mockMultibancoPay)
   // Owner dashboard
   .get('/admin/login', loginPage)
@@ -104,6 +102,8 @@ const site = new Router()
   .post('/admin/site/versions/:id/restore', o(siteRestore))
   .get('/admin/settings', o((ctx) => settingsPage(ctx)))
   .post('/admin/settings', o(settingsSave))
+  .get('/admin/settings/stripe', o(stripeOnboard))
+  .get('/admin/settings/stripe/return', o(stripeReturn))
   .get('/admin/customers', o(customersPage))
   .get('/admin/customers.csv', o(customersCsv))
   .post('/admin/customers/:id/erase', o(customerErase))

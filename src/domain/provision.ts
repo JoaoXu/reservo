@@ -51,7 +51,7 @@ export interface ClientSpec {
   booking: { slot_interval_min: number; min_lead_min: number; max_advance_days: number; cancel_window_hours: number };
   payments: {
     payment_mode: 'none' | 'deposit' | 'full'; deposit_percent: number; pay_at_studio_allowed: boolean;
-    mbway_hold_min: number; multibanco_hold_hours: number; payment_provider: 'none' | 'mock' | 'ifthenpay';
+    multibanco_hold_hours: number; payment_provider: 'none' | 'mock' | 'stripe';
   };
   site: {
     content: TenantContent; theme: TenantTheme; layout: SiteConfig;
@@ -181,9 +181,9 @@ export function parseClientSpec(raw: unknown): ClientSpec {
     payment_mode: r.oneOf(p, 'mode', 'payments.', ['none', 'deposit', 'full'] as const, 'deposit'),
     deposit_percent: r.int(p, 'deposit_percent', 'payments.', 1, 100, 30),
     pay_at_studio_allowed: r.bool(p, 'pay_at_studio_allowed', 'payments.', false),
-    mbway_hold_min: r.int(p, 'mbway_hold_min', 'payments.', 5, 60, 10),
     multibanco_hold_hours: r.int(p, 'multibanco_hold_hours', 'payments.', 1, 168, 24),
-    payment_provider: r.oneOf(p, 'provider', 'payments.', ['none', 'mock', 'ifthenpay'] as const, 'none'),
+    // 'stripe' only takes effect once the owner has connected their Stripe account in the dashboard.
+    payment_provider: r.oneOf(p, 'provider', 'payments.', ['none', 'mock', 'stripe'] as const, 'none'),
   };
   if (payments.payment_provider === 'mock' && status !== 'demo') r.problems.push('payments.provider: "mock" is only allowed with "status": "demo"');
 

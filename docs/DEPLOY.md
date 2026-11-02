@@ -12,9 +12,10 @@ worker (`node src/worker.ts`) and migrations (`node scripts/migrate.ts`).
 | Variable | Notes |
 |---|---|
 | `DATABASE_URL` | Postgres 14+ connection string. A `PGHOST` starting with `/` (Unix socket directory) overrides the host. |
-| `DATA_ENCRYPTION_KEY` | 32 random bytes, base64. Encrypts payment keys. **Back it up**: losing it means every studio re-enters its keys. |
+| `DATA_ENCRYPTION_KEY` | 32 random bytes, base64. Encrypts secrets stored in the database (none since the move to Stripe Connect, which needs no per-business keys). Required; keep it backed up for when it is used again. |
 | `CRON_SECRET` | Long random string for `POST /internal/cron`. |
-| `PUBLIC_BASE_URL` | Where ifthenpay callbacks land, e.g. `https://app.reservo.pt`. |
+| `PUBLIC_BASE_URL` | The platform host, e.g. `https://app.reservo.pt`. Stripe's webhook endpoint is `<PUBLIC_BASE_URL>/hooks/stripe`. |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | The platform's Stripe key and its Connect webhook's signing secret. Empty = online payments off. |
 | `PLATFORM_DOMAIN` | Studios get `<slug>.<PLATFORM_DOMAIN>`, e.g. `reservo.pt`. |
 | `TRUST_PROXY_HOPS` | `1` behind a load balancer (the ALB). |
 | `INLINE_WORKER` | `false` when a scheduler or the worker runs jobs. |

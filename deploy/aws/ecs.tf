@@ -42,7 +42,7 @@ resource "aws_iam_role_policy" "execution_secrets" {
   role = aws_iam_role.execution.id
   policy = jsonencode({
     Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = [for s in aws_secretsmanager_secret.s : s.arn] }]
+    Statement = [{ Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = [for s in merge(aws_secretsmanager_secret.s, aws_secretsmanager_secret.external) : s.arn] }]
   })
 }
 
@@ -65,7 +65,7 @@ locals {
     AWS_REGION        = var.region
   }
   container_env     = [for k, v in local.plain_env : { name = k, value = v }]
-  container_secrets = [for k, s in aws_secretsmanager_secret.s : { name = k, valueFrom = s.arn }]
+  container_secrets = [for k, s in merge(aws_secretsmanager_secret.s, aws_secretsmanager_secret.external) : { name = k, valueFrom = s.arn }]
 }
 
 resource "aws_ecs_cluster" "main" {
@@ -160,7 +160,7 @@ resource "aws_ecs_service" "app" {
   network_configuration {
     subnets          = aws_subnet.public[*].id
     security_groups  = [aws_security_group.app.id]
-    assign_public_ip = true # no NAT: the public IP is how tasks reach ECR, Secrets Manager and ifthenpay
+    assign_public_ip = true # no NAT: the public IP is how tasks reach ECR, Secrets Manager and Stripe
   }
 
   load_balancer {
@@ -169,5 +169,5 @@ resource "aws_ecs_service" "app" {
     container_port   = 8080
   }
 
-  depends_on = [aws_lb_listener.http, aws_iam_role_policy.execution_secrets]
+  depends_on = [aws_lb_listener.http, aws_iam_role_policy.execution_secrets, aws_secretsmanager_secret_version.external]
 }

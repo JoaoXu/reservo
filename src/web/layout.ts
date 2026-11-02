@@ -6,7 +6,7 @@ import { normalizeSite, sectionEnabled } from '../domain/sites.ts';
 import { TEMPLATE_INFO, type Font } from '../domain/design.ts';
 import { mediaUrl } from '../domain/media.ts';
 
-export const ASSET_VERSION = '4';
+export const ASSET_VERSION = '5';
 
 const DEFAULT_THEME = { ink: '#1d3a35', paper: '#eef2ee', accent: '#7a4e63', soft: '#dfe7e1' };
 

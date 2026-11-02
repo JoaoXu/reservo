@@ -217,7 +217,7 @@ export function securityHeaders(ctx: Ctx, secure: boolean): Record<string, strin
     `img-src 'self' data:${MEDIA_ORIGIN ? ` ${MEDIA_ORIGIN}` : ''}`,
     "font-src 'self'",
     "connect-src 'self'",
-    "form-action 'self' https://*.ifthenpay.com",
+    "form-action 'self'",
     "frame-ancestors 'none'",
     "base-uri 'none'",
     "object-src 'none'",

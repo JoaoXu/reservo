@@ -3,8 +3,8 @@
 A reusable website + online booking + payments product for massage studios
 and spas in Portugal. One deployment serves every studio: each gets its own
 site on its own domain, with treatments and prices, team, opening hours,
-online booking, MB WAY / Multibanco / card deposits through the studio's own
-ifthenpay account, confirmation and reminder messages, and an owner dashboard
+online booking, MB WAY / Multibanco / card deposits into the studio's own
+Stripe account, confirmation and reminder messages, and an owner dashboard
 that works on a phone.
 
 The demo studio, **Maré** (Lisbon), is fictional: it is the template for new
@@ -17,7 +17,7 @@ businesses (`clients/mare.json`) and is seeded with `npm run seed:demo`.
 | Studio site | Home page with live "next openings", treatment menu, team, hours, map and contacts; privacy and cancellation pages; Livro de Reclamações link. Portuguese and English, auto-picked for tourists. |
 | Booking | Treatment → therapist (or "no preference") → day and time → details → payment. Slots come from each therapist's weekly hours, time off, existing bookings and clean-up buffers, with Lisbon daylight-saving handled. |
 | No double bookings | A Postgres exclusion constraint makes overlapping bookings for one therapist impossible, even with many app instances. "No preference" picks the least busy free therapist. |
-| Payments | ifthenpay MB WAY (push to the customer's phone), Multibanco references, and card. Deposit (%), full payment or none. Unpaid bookings hold the slot for a set time, then free it. Late payments re-instate the booking or alert the owner. A mock gateway powers demos. |
+| Payments | Stripe Connect: each studio's own Stripe account, customers pay on Stripe's page with MB WAY, card or a Multibanco reference. Deposit (%), full payment or none. Leaving the payment page frees the slot at once; a Multibanco booking waits for the payment and confirms by itself. Late payments re-instate the booking or alert the owner. A simulated checkout powers the demos. |
 | Messages | Confirmation, Multibanco reference, 24 h reminder, cancellation, owner alerts. WhatsApp (Meta Cloud API templates) or SMS, plus email (Brevo). |
 | Customer self-service | Private link to view, add to calendar (.ics) or cancel within the studio's window. |
 | Owner dashboard | Day agenda per therapist, booking list and search, phone/WhatsApp bookings, record cash/terminal payments, no-shows, treatments, team and weekly hours, time off, site texts and colours, booking rules, payment keys, customers with CSV export and erasure. |
@@ -38,7 +38,7 @@ npm run dev
 
 - Site: http://localhost:3000
 - Dashboard: http://localhost:3000/admin (`demo@reservo.pt` / `mare-demo-2026`)
-- In demo mode, MB WAY approves itself after ~6 seconds (numbers ending in `0000` decline), the card page is a test page, and Multibanco references can be marked paid from the dashboard.
+- In demo mode, payments go through a simulated checkout page (an MB WAY number ending in `0000` is declined), and Multibanco references can be marked paid from the payment page or the dashboard.
 
 With Docker instead: `docker compose up --build`, then
 `docker compose run --rm app node scripts/seed-demo.ts localhost` and open http://localhost:8080.
@@ -52,8 +52,9 @@ npm run typecheck
 ```
 
 The integration tests cover concurrent double-booking attempts, the full
-online booking flow, ifthenpay callbacks (anti-phishing key, amount check,
-duplicate deliveries), signed MB WAY notifications, expired holds and late
+online booking flow, Stripe Connect against a fake Stripe API (onboarding,
+direct-charge checkouts, signed webhooks and retries, leaving the checkout,
+Multibanco references, refunds, missed webhooks), expired holds and late
 payments, customer cancellation, CSRF and studio isolation in the dashboard.
 
 ## Adding a business
@@ -70,7 +71,7 @@ It is live at `casa-lotus.<platform domain>` straight away. Their own domain
 (`casalotus.pt`) is attached with `npm run tenant:domain` plus an entry in
 `deploy/aws/domains.tf`.
 
-Then follow [docs/ONBOARDING.md](docs/ONBOARDING.md): file format, ifthenpay keys and callback, own domain.
+Then follow [docs/ONBOARDING.md](docs/ONBOARDING.md): file format, Stripe, own domain.
 
 ## Project layout
 
@@ -79,7 +80,7 @@ src/
   server.ts            HTTP server and routes
   worker.ts            background job loop (or use POST /internal/cron)
   config.ts            all settings, from environment variables
-  domain/              bookings, availability, payments (ifthenpay), messages, jobs
+  domain/              bookings, availability, payments (Stripe), messages, jobs
   web/                 studio site, booking flow, webhooks, owner dashboard
   http/                routing, headers, sessions, rate limits
   lib/                 time zones, HTML escaping, crypto, validation, i18n

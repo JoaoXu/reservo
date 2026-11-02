@@ -9,7 +9,7 @@
                                │                                                    │
             ┌──────────────────┴──────────────────┐                                 │
             │  app (N stateless containers)        │── put/delete (task role) ──► S3 (private)
-            │  site · booking · dashboard · hooks  │──── ifthenpay API (MB WAY, Multibanco, card)
+            │  site · booking · dashboard · hooks  │──── Stripe API (Connect, Checkout: MB WAY, Multibanco, card)
             └──────────────────┬──────────────────┘──── Brevo (email, SMS) · Meta (WhatsApp)
                                │
                          PostgreSQL 16  ◄── EventBridge: POST /internal/cron every minute
@@ -60,28 +60,46 @@ EventBridge, all in Terraform (`deploy/aws/`).
   returns "that time was just taken". Postgres can also report such a race as
   a deadlock (40P01); that is retried the same way.
 - **Holds.** A booking waiting for payment holds its slot until
-  `hold_expires_at` (MB WAY 10 min, card 30 min, Multibanco 24 h by default).
+  `hold_expires_at`: 35 min while the customer is on the checkout page (the
+  Stripe session closes 3 min earlier, so nobody pays for a released slot),
+  then the studio's Multibanco window (24 h by default) once a reference is
+  issued. Leaving the checkout ("back" on Stripe's page) expires the session
+  and frees the slot at once; a reference still unpaid when the hold ends is
+  cancelled at Stripe.
   Expired holds are released by the job runner, and also inside any booking
   transaction that would overlap them.
-- **Payment outcomes are idempotent.** Callback, MB WAY notification, status
-  polling and the reconcile job all go through `applyPaymentOutcome`, which
-  locks the payment row. ifthenpay retries callbacks up to 13 times; duplicates
-  are harmless. A payment that arrives after its hold expired re-confirms the
+- **Payment outcomes are idempotent.** Webhooks, the customer's return from
+  the checkout, status polling and the reconcile job all read the checkout's
+  current state from Stripe and go through `applyPaymentOutcome`, which locks
+  the payment row. Stripe retries webhooks and may deliver them out of order;
+  duplicates and stale events are harmless. A payment that arrives after its hold expired re-confirms the
   booking if the slot is still free; otherwise the owner gets an alert.
 
 ## Payments
 
-- Each studio signs its own ifthenpay contract. Money goes directly from the
-  customer to the studio; Reservo never holds funds, so it needs no payment
-  licence and carries no chargeback risk.
-- Keys (MB WAY, MB KEY, CCARD KEY, anti-phishing key) are stored encrypted with
-  AES-256-GCM under `DATA_ENCRYPTION_KEY`. They are write-only in the dashboard.
-- Callback verification: anti-phishing key compared in constant time, order
-  must exist for that studio, and the amount must match to the cent.
-- MB WAY status notifications are verified with HMAC-SHA256 as specified by
-  ifthenpay (orderId + amount + requestId, keyed with the MB WAY key).
-- Card payments use ifthenpay's hosted page; card data never touches Reservo
-  (PCI scope: SAQ A).
+- **Stripe Connect, the business's own account.** Each business connects its
+  own Stripe account (full Stripe Dashboard, Stripe's own sign-up and
+  checks). Payments are direct charges on that account: money goes from the
+  customer to the business, the business pays Stripe's fees, and Reservo
+  never holds funds or takes a cut. No payment licence needed, no chargeback
+  exposure for the platform, and no per-business secret keys to store.
+  Accounts are created with Accounts v2 (`/v2/core/accounts`, JSON, pinned
+  `Stripe-Version`), which Stripe requires for new platforms; everything else
+  (account status, Checkout, refunds) uses the v1 API, which accepts v2
+  account ids. MB WAY isn't a v2 capability: it comes from the platform's
+  default payment methods and the business's own Dashboard.
+- **Hosted checkout.** Customers pay on Stripe Checkout (MB WAY, card,
+  Multibanco, wallets: whatever the business switched on). No Stripe script
+  runs on the studio sites, so the CSP stays `script-src 'self'`; card data
+  never touches Reservo (PCI scope: SAQ A). Multibanco is left out when the
+  appointment is too close for a reference to be paid in time.
+- **Webhooks** (`POST /hooks/stripe`, one Connect endpoint for all
+  businesses): the `Stripe-Signature` HMAC-SHA256 is checked over the raw
+  body with a 5-minute replay window. Events only trigger a re-read of the
+  session from Stripe; the payload is never trusted for amounts or status.
+- The Stripe client is plain `fetch` (no SDK), with idempotency keys on every
+  create. Refunds are made in the business's Stripe Dashboard; a full refund
+  shows up on the booking through the `charge.refunded` webhook.
 
 ## Web security
 
@@ -106,7 +124,7 @@ EventBridge, all in Terraform (`deploy/aws/`).
   an art. 28 processing agreement with every studio (template to prepare with
   a lawyer) listing sub-processors: hosting (AWS, eu-west-1; uploaded images are
   also cached at CloudFront edges in Europe and North America), Brevo, Meta
-  (WhatsApp), ifthenpay (the studio's own processor for payments).
+  (WhatsApp), Stripe (payments, on the studio's own Stripe account).
 - Data minimisation: name, phone, optional email and note. Explicit privacy
   consent stored per customer; marketing consent separate and opt-in.
 - Rights: the owner can export customers (CSV) and erase a customer, which
