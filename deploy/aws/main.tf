@@ -45,6 +45,11 @@ variable "alarm_email" {
   type        = string
   description = "Where CloudWatch alarms are emailed (confirm the SNS subscription email once)"
 }
+variable "founder_emails" {
+  type        = string
+  default     = ""
+  description = "Who may sign in to the founder admin (/ops), comma-separated. Empty turns /ops off."
+}
 variable "desired_count" {
   type    = number
   default = 1

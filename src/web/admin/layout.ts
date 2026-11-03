@@ -2,6 +2,8 @@ import { html, type SafeHtml } from '../../lib/html.ts';
 import { tb, type Locale } from '../../lib/i18n.ts';
 import type { Ctx } from '../../http/core.ts';
 import { ASSET_VERSION, themeStyle } from '../layout.ts';
+import { config } from '../../config.ts';
+import { formatTime } from '../../lib/time.ts';
 
 /** Inline bilingual text for the owner dashboard. */
 export function tr(l: Locale, pt: string, en: string): string {
@@ -65,6 +67,8 @@ ${s ? html`<nav class="adm-nav" aria-label="${tr(l, 'Painel', 'Dashboard')}">
   </div>
 </nav>` : ''}
 <main class="adm-main" id="main">
+  ${s?.impersonatedBy ? html`<div class="adm-impersonating" role="status"><p>${tr(l, `Está no painel como ${s.name}, pela equipa ${config.platformName} (${s.impersonatedBy}). Termina às ${formatTime(s.expiresAt, tenant.timezone, l)}.`, `You’re in the dashboard as ${s.name}, on behalf of the ${config.platformName} team (${s.impersonatedBy}). Ends at ${formatTime(s.expiresAt, tenant.timezone, l)}.`)}</p>
+    <form method="post" action="/admin/logout">${csrfField(ctx)}<button type="submit" class="btn btn-quiet">${tr(l, 'Terminar agora', 'End now')}</button></form></div>` : ''}
   ${tenant.status === 'demo' ? html`<p class="adm-demo">${tr(l, 'Modo demonstração: os pagamentos são simulados e não são enviadas mensagens reais.', 'Demo mode: payments are simulated and no real messages are sent.')}</p>` : ''}
   ${opts.flash ? html`<p class="flash flash-${opts.flash.kind}" role="status">${opts.flash.text}</p>` : ''}
   ${opts.body}

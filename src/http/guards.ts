@@ -1,6 +1,7 @@
 // Rate limiting and admin sessions, both stored in Postgres so they work
 // the same with one app instance or twenty.
 import { sql } from '../db.ts';
+import { config } from '../config.ts';
 import { randomToken, sha256 } from '../lib/crypto.ts';
 import { HttpError, cookie, isSecureRequest, type Ctx, type Session } from './core.ts';
 
@@ -26,23 +27,28 @@ export function sessionCookieName(ctx: Ctx): string {
   return isSecureRequest(ctx.req) ? '__Host-rsid' : 'rsid';
 }
 
-export async function createSession(ctx: Ctx, userId: string, tenantId: string): Promise<string> {
+/** A dashboard session; `impersonatedBy` (a founder's id) makes it a one-hour "log in as owner" session. */
+export async function createSession(ctx: Ctx, userId: string, tenantId: string, opts: { impersonatedBy?: string; ttlSec?: number } = {}): Promise<string> {
   const token = randomToken(32);
   const csrf = randomToken(24);
-  await sql`insert into sessions (id_hash, user_id, tenant_id, csrf_token, expires_at)
-            values (${sha256(token)}, ${userId}, ${tenantId}, ${csrf}, now() + make_interval(days => ${SESSION_DAYS}))`;
-  return cookie(sessionCookieName(ctx), token, { maxAge: SESSION_DAYS * 86400, secure: isSecureRequest(ctx.req), sameSite: 'Lax' });
+  const ttl = opts.ttlSec ?? SESSION_DAYS * 86400;
+  await sql`insert into sessions (id_hash, user_id, tenant_id, csrf_token, expires_at, impersonated_by)
+            values (${sha256(token)}, ${userId}, ${tenantId}, ${csrf}, now() + make_interval(secs => ${ttl}), ${opts.impersonatedBy ?? null})`;
+  return cookie(sessionCookieName(ctx), token, { maxAge: ttl, secure: isSecureRequest(ctx.req), sameSite: 'Lax' });
 }
 
 export async function loadSession(ctx: Ctx): Promise<Session | null> {
   const token = ctx.cookies[sessionCookieName(ctx)];
   if (!token || !ctx.tenant) return null;
-  const rows = await sql<{ user_id: string; tenant_id: string; csrf_token: string; name: string; email: string; role: 'owner' | 'staff'; locale: 'pt' | 'en' }[]>`
-    select s.user_id, s.tenant_id, s.csrf_token, u.name, u.email, u.role, u.locale
-    from sessions s join users u on u.id = s.user_id
+  const rows = await sql<{ user_id: string; tenant_id: string; csrf_token: string; name: string; email: string; role: 'owner' | 'staff'; locale: 'pt' | 'en'; expires_at: Date; founder: string | null; impersonated_by: string | null }[]>`
+    select s.user_id, s.tenant_id, s.csrf_token, s.expires_at, s.impersonated_by, u.name, u.email, u.role, u.locale, f.email as founder
+    from sessions s join users u on u.id = s.user_id left join founders f on f.id = s.impersonated_by
     where s.id_hash = ${sha256(token)} and s.expires_at > now() and s.tenant_id = ${ctx.tenant.id}`;
   const r = rows[0];
-  return r ? { userId: r.user_id, tenantId: r.tenant_id, csrf: r.csrf_token, name: r.name, email: r.email, role: r.role, locale: r.locale } : null;
+  if (!r) return null;
+  // A founder removed from FOUNDER_EMAILS loses the owner sessions they started too.
+  if (r.impersonated_by && !(r.founder && config.founderEmails.includes(r.founder.toLowerCase()))) return null;
+  return { userId: r.user_id, tenantId: r.tenant_id, csrf: r.csrf_token, name: r.name, email: r.email, role: r.role, locale: r.locale, impersonatedBy: r.founder, expiresAt: r.expires_at };
 }
 
 export async function destroySession(ctx: Ctx): Promise<string> {

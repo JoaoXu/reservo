@@ -363,3 +363,24 @@ test('HSTS covers subdomains only on the platform domain, never on a business\'s
   assert.equal(hsts('casalotus.pt'), 'max-age=31536000');
   assert.equal(securityHeaders({ host: 'casalotus.pt', nonce: 'n' } as Ctx, false)['strict-transport-security'], undefined);
 });
+
+test('TOTP: RFC 6238 test vectors, base32 round trip, clock drift and one use per code', async () => {
+  const { base32Decode, base32Encode, totpCode, verifyTotp, otpauthUrl } = await import('../src/lib/totp.ts');
+  const secret = base32Encode(Buffer.from('12345678901234567890'));
+  assert.equal(secret, 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+  assert.equal(base32Decode(secret).toString(), '12345678901234567890');
+  assert.equal(base32Decode('gezd gnbv-gy3t qojq gezd gnbv gy3t qojq').toString(), '12345678901234567890', 'spaces, dashes and case are ignored');
+  for (const [time, code] of [[59, '94287082'], [1111111109, '07081804'], [1111111111, '14050471'], [1234567890, '89005924'], [2000000000, '69279037'], [20000000000, '65353130']] as const) {
+    assert.equal(totpCode(secret, Math.floor(time / 30), 8), code, `T=${time}`);
+  }
+  const now = 1_800_000_000_000;
+  const step = Math.floor(now / 30_000);
+  const code = totpCode(secret, step);
+  assert.equal(verifyTotp(secret, code, 0, now), step);
+  assert.equal(verifyTotp(secret, code.slice(0, 3) + ' ' + code.slice(3), 0, now), step, 'a space in the middle is fine');
+  assert.equal(verifyTotp(secret, totpCode(secret, step - 1), 0, now), step - 1, 'the previous 30 seconds still count');
+  assert.equal(verifyTotp(secret, totpCode(secret, step - 2), 0, now), null, 'a minute old is too old');
+  assert.equal(verifyTotp(secret, code, step, now), null, 'a code works once');
+  assert.equal(verifyTotp(secret, '12345', 0, now), null);
+  assert.match(otpauthUrl('Marca-me', 'ops@localhost', secret), /^otpauth:\/\/totp\/Marca-me%3Aops%40localhost\?secret=GEZD.*&issuer=Marca-me&/);
+});

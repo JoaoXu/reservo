@@ -204,6 +204,7 @@ export async function publishDraft(d: Draft): Promise<Published> {
   let loginUrl: string | null = null;
   if (via === 'self') loginUrl = `${base}/admin/entrar/${await createToken(d.tenant_id, owner.id, 'login', 5 * 60)}`;
   const setPassword = via === 'assisted' ? await createToken(d.tenant_id, owner.id, 'set_password', 7 * 86400) : null;
+  if (d.assisted_by) await sql`insert into audit_log (tenant_id, action, details) values (${d.tenant_id}, 'signup.assisted', ${sql.json({ founder: d.assisted_by })})`;
   await sql`delete from signup_drafts where id = ${d.id}`;
   invalidateTenantCache();
 
@@ -222,7 +223,7 @@ export async function publishDraft(d: Draft): Promise<Published> {
 }
 
 // --- Single-use links ------------------------------------------------------------------
-export type TokenPurpose = 'login' | 'verify' | 'set_password' | 'magic';
+export type TokenPurpose = 'login' | 'verify' | 'set_password' | 'magic' | 'impersonate';
 
 export async function createToken(tenantId: string, userId: string, purpose: TokenPurpose, ttlSec: number, tx: Tx = sql): Promise<string> {
   const token = randomToken(32);
@@ -232,13 +233,13 @@ export async function createToken(tenantId: string, userId: string, purpose: Tok
 }
 
 /** Uses a link once. Returns who it was for, or null if it's unknown, used, expired or meant for something else. */
-export async function useToken(token: string, purposes: TokenPurpose[], tenantId?: string): Promise<{ tenant_id: string; user_id: string; purpose: TokenPurpose } | null> {
+export async function useToken(token: string, purposes: TokenPurpose[], tenantId?: string): Promise<{ tenant_id: string; user_id: string; purpose: TokenPurpose; founder_id: string | null } | null> {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
-  const [row] = await sql<{ tenant_id: string; user_id: string; purpose: TokenPurpose }[]>`
+  const [row] = await sql<{ tenant_id: string; user_id: string; purpose: TokenPurpose; founder_id: string | null }[]>`
     update login_tokens set used_at = now()
     where token_hash = ${sha256(token)} and used_at is null and expires_at > now() and purpose in ${sql(purposes)}
       ${tenantId ? sql`and tenant_id = ${tenantId}` : sql``}
-    returning tenant_id, user_id, purpose`;
+    returning tenant_id, user_id, purpose, founder_id`;
   return row ?? null;
 }
 
@@ -277,7 +278,7 @@ export async function emailSignInLinks(email: string): Promise<number> {
 /**
  * Abandoned drafts go after 7 days, photos included. Signed-up businesses
  * whose owner never confirmed their email get a reminder on day 10 and are
- * suspended on day 14.
+ * suspended on day 14 (or when the grace a founder gave on reactivating ends).
  */
 export async function jobSignupHousekeeping(): Promise<{ drafts: number; warned: number; suspended: number }> {
   const drafts = await sql<{ id: string; tenant_id: string }[]>`select id, tenant_id from signup_drafts where expires_at < now() limit 100`;
@@ -298,8 +299,9 @@ export async function jobSignupHousekeeping(): Promise<{ drafts: number; warned:
       [`O site de ${t.name} fica suspenso dentro de 4 dias se o email não for confirmado.`, '', 'Confirme aqui:', link, '', config.platformName].join('\n'));
   }
   const suspended = await sql`
-    update tenants set status = 'suspended', updated_at = now()
-    where created_via <> 'file' and email_verified_at is null and status <> 'suspended' and created_at < now() - interval '14 days'`;
+    update tenants set status = 'suspended', suspended_reason = 'unverified', suspended_from = status, updated_at = now()
+    where created_via <> 'file' and email_verified_at is null and status <> 'suspended' and created_at < now() - interval '14 days'
+      and (verify_grace_until is null or verify_grace_until < now())`;
   if (suspended.count) invalidateTenantCache();
   return { drafts: drafts.length, warned: warn.length, suspended: suspended.count };
 }

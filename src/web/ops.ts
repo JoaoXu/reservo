@@ -1,0 +1,293 @@
+// The founder admin on the platform host (app.<domain>/ops): sign-in with
+// password and a code from an authenticator app, the list of every business,
+// and per business: suspend, reactivate, extend the trial, log in as the
+// owner. Also starts the sign-up wizard in assisted mode.
+import { html, type SafeHtml } from '../lib/html.ts';
+import { config } from '../config.ts';
+import { HttpError, checkSameOrigin, readBody, redirect, type Ctx, type Handler, type Reply } from '../http/core.ts';
+import { enforceRateLimit, rateLimit } from '../http/guards.ts';
+import { otpauthUrl } from '../lib/totp.ts';
+import { formatDateShort, formatTime } from '../lib/time.ts';
+import {
+  IMPERSONATE_MIN, businessDetail, completeSetup, createFounderSession, destroyFounderSession, extendTrial, founderLogin, impersonationUrl,
+  listBusinesses, loadFounder, opsHistory, reactivateBusiness, setupFor, suspendBusiness, type BusinessRow, type Founder,
+} from '../domain/ops.ts';
+import { THEME_INFO, type Theme } from '../domain/design.ts';
+import { tenantBaseUrl } from '../domain/tenants.ts';
+import { platformPage, startAssisted } from './signup.ts';
+import { tr } from './admin/layout.ts';
+
+const TZ = 'Europe/Lisbon';
+type OpsHandler = (ctx: Ctx, f: Founder) => Promise<Reply> | Reply;
+
+/** Requires a founder session; POSTs must come from this site and carry its form token. */
+export function requireFounder(h: OpsHandler): Handler {
+  return async (ctx) => {
+    const f = await loadFounder(ctx);
+    if (!f) return redirect('/ops/entrar');
+    if (ctx.method === 'POST') {
+      checkSameOrigin(ctx);
+      if ((await readBody(ctx))._csrf !== f.csrf) throw new HttpError(403, 'Invalid form token. Reload the page and try again.');
+    }
+    return h(ctx, f);
+  };
+}
+
+const csrf = (f: Founder) => html`<input type="hidden" name="_csrf" value="${f.csrf}">`;
+
+function opsPage(ctx: Ctx, f: Founder | null, o: { title: string; body: SafeHtml; status?: number }): Reply {
+  const l = ctx.locale;
+  const nav = f
+    ? html`<a href="/ops">${tr(l, 'Negócios', 'Businesses')}</a>
+      <form method="post" action="/ops/sair" class="inline">${csrf(f)}<button class="linklike" type="submit" title="${f.email}">${tr(l, 'Sair', 'Sign out')}</button></form>`
+    : html``;
+  return platformPage(ctx, { ...o, nav, noindex: true, home: '/ops' });
+}
+
+const FLASH: Record<string, [string, string]> = {
+  suspended: ['Negócio suspenso: o site e o painel estão offline.', 'Business suspended: the site and dashboard are offline.'],
+  reactivated: ['Negócio reativado.', 'Business reactivated.'],
+  extended: ['Experiência prolongada.', 'Trial extended.'],
+  configured: ['Conta configurada. Entre com a palavra-passe e um código da app.', 'Account set up. Sign in with the password and a code from the app.'],
+};
+
+function flash(ctx: Ctx): SafeHtml | '' {
+  const f = FLASH[ctx.query.get('ok') ?? ''];
+  return f ? html`<p class="flash flash-ok" role="status">${tr(ctx.locale, f[0], f[1])}</p>` : '';
+}
+
+// --- Sign in, set up, sign out ------------------------------------------------------
+export async function opsLoginPage(ctx: Ctx, error = ''): Promise<Reply> {
+  const l = ctx.locale;
+  if (!error && (await loadFounder(ctx))) return redirect('/ops');
+  return opsPage(ctx, null, { title: tr(l, 'Equipa', 'Team'), status: error ? 401 : 200, body: html`<section class="login">
+    <h1>${tr(l, `Equipa ${config.platformName}`, `${config.platformName} team`)}</h1>
+    ${flash(ctx)}
+    ${!config.founderEmails.length ? html`<p class="flash flash-error">${tr(l, 'O painel da equipa está desligado (FOUNDER_EMAILS vazio).', 'The team admin is off (FOUNDER_EMAILS is empty).')}</p>` : ''}
+    ${error ? html`<p class="flash flash-error" role="alert">${error}</p>` : ''}
+    <form method="post" action="/ops/entrar" class="form">
+      <label>Email<input type="email" name="email" autocomplete="username" required></label>
+      <label>${tr(l, 'Palavra-passe', 'Password')}<input type="password" name="password" autocomplete="current-password" required></label>
+      <label>${tr(l, 'Código da app de autenticação', 'Code from the authenticator app')}<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></label>
+      <button class="btn" type="submit">${tr(l, 'Entrar', 'Sign in')}</button>
+    </form></section>` });
+}
+
+export async function opsLoginSubmit(ctx: Ctx): Promise<Reply> {
+  checkSameOrigin(ctx);
+  const l = ctx.locale;
+  const body = await readBody(ctx);
+  const email = String(body.email ?? '').trim().toLowerCase().slice(0, 254);
+  const okIp = await rateLimit(`ops-ip:${ctx.ip}`, 10, 900);
+  const okAcct = await rateLimit(`ops:${email}`, 5, 900);
+  if (!okIp || !okAcct) return opsLoginPage(ctx, tr(l, 'Demasiadas tentativas. Tente daqui a 15 minutos.', 'Too many attempts. Try again in 15 minutes.'));
+  const id = await founderLogin(email, String(body.password ?? '').slice(0, 200), String(body.code ?? ''));
+  if (!id) return opsLoginPage(ctx, tr(l, 'Email, palavra-passe ou código errados.', 'Wrong email, password or code.'));
+  return redirect('/ops', 303, { 'set-cookie': await createFounderSession(ctx, id) });
+}
+
+export async function opsLogout(ctx: Ctx): Promise<Reply> {
+  return redirect('/ops/entrar', 303, { 'set-cookie': await destroyFounderSession(ctx) });
+}
+
+function setupExpired(ctx: Ctx): Reply {
+  const l = ctx.locale;
+  return opsPage(ctx, null, { status: 404, title: tr(l, 'Link inválido', 'Invalid link'), body: html`<section class="login">
+    <h1>${tr(l, 'Este link já foi usado ou expirou', 'This link was used already or has expired')}</h1>
+    <p>${tr(l, 'Gere outro com', 'Make a new one with')} <code>npm run ops:founder -- email</code>.</p></section>` });
+}
+
+/** /ops/configurar/<token>: choose a password and add the two-factor key to an authenticator app. */
+export async function opsSetupPage(ctx: Ctx, error = ''): Promise<Reply> {
+  const l = ctx.locale;
+  const s = await setupFor(ctx.params.token);
+  if (!s) return setupExpired(ctx);
+  const grouped = s.secret.replace(/(.{4})/g, '$1 ').trim();
+  return opsPage(ctx, null, { title: tr(l, 'Configurar conta', 'Set up account'), status: error ? 422 : 200, body: html`<section class="login ops-setup">
+    <h1>${tr(l, 'Configurar a conta', 'Set up the account')}</h1>
+    <p>${s.email}</p>
+    ${error ? html`<p class="flash flash-error" role="alert">${error}</p>` : ''}
+    <ol class="ops-steps">
+      <li>${tr(l, 'Na app de autenticação (Google Authenticator, 1Password, Palavras-passe do iPhone…), adicione esta chave:', 'In your authenticator app (Google Authenticator, 1Password, iPhone Passwords…), add this key:')}
+        <code class="ops-key">${grouped}</code>
+        <a class="btn btn-quiet" href="${otpauthUrl(config.platformName, s.email, s.secret)}">${tr(l, 'Abrir na app (neste telemóvel)', 'Open in the app (on this phone)')}</a></li>
+      <li>${tr(l, 'Escolha a palavra-passe e escreva o código que a app mostra.', 'Choose the password and type the code the app shows.')}</li>
+    </ol>
+    <form method="post" action="/ops/configurar/${ctx.params.token}" class="form">
+      <label>${tr(l, 'Palavra-passe (mín. 12 caracteres)', 'Password (at least 12 characters)')}<input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
+      <label>${tr(l, 'Código da app', 'Code from the app')}<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></label>
+      <button class="btn" type="submit">${tr(l, 'Guardar', 'Save')}</button>
+    </form></section>` });
+}
+
+export async function opsSetupSubmit(ctx: Ctx): Promise<Reply> {
+  checkSameOrigin(ctx);
+  const l = ctx.locale;
+  await enforceRateLimit(`ops-setup:${ctx.ip}`, 10, 900);
+  const body = await readBody(ctx);
+  const password = String(body.password ?? '');
+  if (password.length < 12 || password.length > 200) return opsSetupPage(ctx, tr(l, 'A palavra-passe precisa de pelo menos 12 caracteres.', 'The password needs at least 12 characters.'));
+  const r = await completeSetup(ctx.params.token, password, String(body.code ?? ''));
+  if (r === 'expired') return setupExpired(ctx);
+  if (r === 'code') return opsSetupPage(ctx, tr(l, 'O código não está certo. Confirme que a chave foi bem copiada e que a hora do telemóvel está certa.', 'That code isn’t right. Check the key was copied correctly and the phone’s clock is right.'));
+  return redirect('/ops/entrar?ok=configured');
+}
+
+// --- Businesses ------------------------------------------------------------------------
+const TRADE: Record<string, [string, string]> = {
+  massage: ['Massagem', 'Massage'], salon: ['Cabeleireiro', 'Hair salon'], barber: ['Barbearia', 'Barbershop'], nails: ['Unhas', 'Nails'], beauty: ['Estética', 'Beauty'],
+};
+const STATUS: Record<string, [string, string]> = {
+  demo: ['Demonstração', 'Demo'], trial: ['Experiência', 'Trial'], active: ['Ativo', 'Active'], suspended: ['Suspenso', 'Suspended'],
+};
+const VIA: Record<string, [string, string]> = { file: ['Ficheiro', 'Client file'], self: ['Pelo próprio', 'Self-serve'], assisted: ['Assistido', 'Assisted'] };
+
+const label = (ctx: Ctx, map: Record<string, [string, string]>, key: string | null) => (key && map[key] ? tr(ctx.locale, map[key][0], map[key][1]) : key ?? '');
+const day = (ctx: Ctx, d: Date | null) => (d ? formatDateShort(d, TZ, ctx.locale) : '');
+const themeName = (ctx: Ctx, t: string | null) => (t && t in THEME_INFO ? tr(ctx.locale, THEME_INFO[t as Theme].pt, THEME_INFO[t as Theme].en) : '');
+
+function statusBadge(ctx: Ctx, b: Pick<BusinessRow, 'status' | 'trial_ends_at'>): SafeHtml {
+  const l = ctx.locale;
+  const ended = b.status === 'trial' && b.trial_ends_at && b.trial_ends_at < new Date();
+  return html`<span class="badge badge-${b.status}">${label(ctx, STATUS, b.status)}</span>${b.status === 'trial' && b.trial_ends_at
+    ? html` <small class="${ended ? 'field-error' : 'muted'}">${ended ? tr(l, 'terminou', 'ended') : tr(l, 'até', 'until')} ${day(ctx, b.trial_ends_at)}</small>` : ''}`;
+}
+
+export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
+  const l = ctx.locale;
+  const q = String(ctx.query.get('q') ?? '');
+  const status = String(ctx.query.get('estado') ?? '');
+  const rows = await listBusinesses(q, status in STATUS ? status : '');
+  return opsPage(ctx, f, { title: tr(l, 'Negócios', 'Businesses'), body: html`
+    <div class="ops-head">
+      <h1>${tr(l, 'Negócios', 'Businesses')} <small class="muted">${rows.length}</small></h1>
+      <form method="post" action="/ops/criar" class="inline">${csrf(f)}<button class="btn" type="submit">${tr(l, 'Criar com o responsável', 'Create with the owner')}</button></form>
+    </div>
+    ${flash(ctx)}
+    <form method="get" action="/ops" class="form form-inline ops-filter" role="search">
+      <label>${tr(l, 'Procurar', 'Search')}<input type="search" name="q" value="${q}" placeholder="${tr(l, 'nome, endereço ou email', 'name, address or email')}"></label>
+      <label>${tr(l, 'Estado', 'Status')}<select name="estado"><option value="">${tr(l, 'Todos', 'All')}</option>
+        ${Object.keys(STATUS).map((s) => html`<option value="${s}" ${s === status ? 'selected' : ''}>${label(ctx, STATUS, s)}</option>`)}</select></label>
+      <button class="btn btn-quiet" type="submit">${tr(l, 'Filtrar', 'Filter')}</button>
+    </form>
+    ${rows.length ? html`<table class="table ops-table">
+      <thead><tr><th>${tr(l, 'Negócio', 'Business')}</th><th>${tr(l, 'Ramo e tema', 'Trade and theme')}</th><th>${tr(l, 'Estado', 'Status')}</th>
+        <th>Email</th><th>${tr(l, 'Origem', 'Origin')}</th><th>${tr(l, 'Marcações (30 dias)', 'Bookings (30 days)')}</th></tr></thead>
+      <tbody>${rows.map((b) => html`<tr>
+        <td><a href="/ops/negocios/${b.id}"><strong>${b.name}</strong></a><br><small class="muted">${b.primary_domain ?? `${b.slug}.${config.platformDomain}`}</small></td>
+        <td>${label(ctx, TRADE, b.business_type)}${b.theme ? html`, <span class="muted">${tr(l, 'tema', 'theme')} ${themeName(ctx, b.theme)}</span>` : ''}</td>
+        <td>${statusBadge(ctx, b)}</td>
+        <td>${b.email_verified_at ? tr(l, 'Email confirmado', 'Email confirmed') : html`<span class="field-error">${tr(l, 'Email por confirmar', 'Email not confirmed')}</span>`}<br><small class="muted">${b.owner_email ?? ''}</small></td>
+        <td>${label(ctx, VIA, b.created_via)}, <span class="muted">${day(ctx, b.created_at)}</span></td>
+        <td class="num" data-label="${tr(l, 'Marcações (30 dias)', 'Bookings (30 days)')}">${b.bookings_30d}</td>
+      </tr>`)}</tbody></table>`
+      : html`<p class="muted">${q || status ? tr(l, 'Nenhum negócio corresponde à procura.', 'No business matches the search.') : tr(l, 'Ainda não há negócios.', 'There are no businesses yet.')}</p>`}` });
+}
+
+const ACTION: Record<string, [string, string]> = {
+  'ops.suspend': ['Suspendeu', 'Suspended'], 'ops.reactivate': ['Reativou', 'Reactivated'], 'ops.extend_trial': ['Prolongou a experiência', 'Extended the trial'],
+  'ops.impersonate': ['Entrou como responsável', 'Logged in as owner'], 'signup.assisted': ['Criou com o responsável', 'Created with the owner'],
+};
+
+export async function opsBusiness(ctx: Ctx, f: Founder): Promise<Reply> {
+  const l = ctx.locale;
+  const b = await businessDetail(ctx.params.id);
+  if (!b) throw new HttpError(404, tr(l, 'Este negócio não existe.', 'This business doesn’t exist.'));
+  const history = await opsHistory(b.id);
+  const site = tenantBaseUrl(b);
+  const canExtend = b.status === 'trial' || (b.status === 'suspended' && b.suspended_from === 'trial');
+  const reason = b.suspended_reason === 'ops' ? tr(l, 'pela equipa', 'by the team') : b.suspended_reason === 'unverified' ? tr(l, 'por não confirmar o email', 'for not confirming the email') : '';
+  const row = (k: string, v: SafeHtml | string) => html`<div><dt>${k}</dt><dd>${v || '—'}</dd></div>`;
+  return opsPage(ctx, f, { title: b.name, body: html`
+    <p><a href="/ops">← ${tr(l, 'Negócios', 'Businesses')}</a></p>
+    <div class="ops-head"><h1>${b.name}</h1>${statusBadge(ctx, b)}</div>
+    ${flash(ctx)}
+    <p><a href="${site}/" target="_blank" rel="noopener">${site.replace(/^https?:\/\//, '')}</a></p>
+    <dl class="ops-facts">
+      ${row(tr(l, 'Responsável', 'Owner'), html`${b.owner_name ?? ''}<br><small>${b.owner_email ?? ''}</small>`)}
+      ${row(tr(l, 'Telefone', 'Phone'), b.phone ?? '')}
+      ${row(tr(l, 'Localidade', 'Town'), b.city ?? '')}
+      ${row(tr(l, 'Ramo e tema', 'Trade and theme'), `${label(ctx, TRADE, b.business_type)}, ${themeName(ctx, b.theme)}`)}
+      ${row(tr(l, 'Estado', 'Status'), html`${label(ctx, STATUS, b.status)}${reason ? html` <small class="muted">${reason}</small>` : ''}`)}
+      ${row(tr(l, 'Experiência até', 'Trial until'), day(ctx, b.trial_ends_at))}
+      ${row(tr(l, 'Email confirmado', 'Email confirmed'), b.email_verified_at ? day(ctx, b.email_verified_at)
+        : html`<span class="field-error">${tr(l, 'não', 'no')}</span>${b.verify_grace_until ? html` <small class="muted">${tr(l, 'prazo até', 'grace until')} ${day(ctx, b.verify_grace_until)}</small>` : ''}`)}
+      ${row(tr(l, 'Origem', 'Origin'), `${label(ctx, VIA, b.created_via)}, ${day(ctx, b.created_at)}`)}
+      ${row(tr(l, 'Termos aceites', 'Terms accepted'), b.terms_version ? `${b.terms_version}, ${day(ctx, b.terms_accepted_at)}` : '')}
+      ${row(tr(l, 'Pagamentos online', 'Online payments'), b.stripe_charges_enabled ? tr(l, 'Stripe ligada', 'Stripe connected') : tr(l, 'não', 'no'))}
+      ${row(tr(l, 'Último acesso do responsável', 'Owner’s last sign-in'), day(ctx, b.owner_last_login))}
+      ${row(tr(l, 'Serviços, equipa, fotos', 'Services, team, photos'), `${b.services}, ${b.staff}, ${b.photos}`)}
+      ${row(tr(l, 'Marcações (30 dias / próximas)', 'Bookings (30 days / upcoming)'), `${b.bookings_30d} / ${b.upcoming}`)}
+    </dl>
+
+    <h2>${tr(l, 'Ações', 'Actions')}</h2>
+    <div class="ops-actions">
+      <form method="post" action="/ops/negocios/${b.id}/entrar-como" class="panel form">${csrf(f)}
+        <h3>${tr(l, 'Entrar como responsável', 'Log in as owner')}</h3>
+        <p class="muted">${tr(l, `Abre o painel do negócio durante ${IMPERSONATE_MIN} minutos, com um aviso no topo. Fica registado.`, `Opens the business’s dashboard for ${IMPERSONATE_MIN} minutes, with a notice at the top. It’s logged.`)}</p>
+        ${b.status === 'suspended' ? html`<p class="muted">${tr(l, 'Reative o negócio primeiro: o painel de um negócio suspenso está offline.', 'Reactivate the business first: a suspended business’s dashboard is offline.')}</p>`
+          : html`<button class="btn" type="submit">${tr(l, 'Entrar como responsável', 'Log in as owner')}</button>`}
+      </form>
+      ${canExtend ? html`<form method="post" action="/ops/negocios/${b.id}/prolongar" class="panel form">${csrf(f)}
+        <h3>${tr(l, 'Prolongar a experiência', 'Extend the trial')}</h3>
+        <label>${tr(l, 'Dias a acrescentar', 'Days to add')}<input type="number" name="days" min="1" max="90" value="14" required></label>
+        <button class="btn btn-quiet" type="submit">${tr(l, 'Prolongar', 'Extend')}</button>
+      </form>` : ''}
+      ${b.status === 'suspended' ? html`<form method="post" action="/ops/negocios/${b.id}/reativar" class="panel form">${csrf(f)}
+        <h3>${tr(l, 'Reativar', 'Reactivate')}</h3>
+        <p class="muted">${b.suspended_reason === 'unverified' || (!b.email_verified_at && b.created_via !== 'file')
+          ? tr(l, 'O site volta a estar online. O email continua por confirmar: o negócio tem mais 14 dias antes de ser suspenso outra vez.', 'The site comes back online. The email is still unconfirmed: the business gets 14 more days before it’s suspended again.')
+          : tr(l, 'O site e o painel voltam a estar online.', 'The site and dashboard come back online.')}</p>
+        <button class="btn" type="submit">${tr(l, 'Reativar', 'Reactivate')}</button>
+      </form>` : ''}
+      ${b.status !== 'suspended' || b.suspended_reason !== 'ops' ? html`<form method="post" action="/ops/negocios/${b.id}/suspender" class="panel form panel-danger">${csrf(f)}
+        <h3>${tr(l, 'Suspender', 'Suspend')}</h3>
+        <label class="check"><input type="checkbox" name="confirm" required> ${tr(l, 'O site, as marcações online e o painel deixam de funcionar até ser reativado.', 'The site, online booking and dashboard stop working until it’s reactivated.')}</label>
+        <button class="btn btn-danger" type="submit">${tr(l, 'Suspender', 'Suspend')}</button>
+      </form>` : ''}
+    </div>
+
+    <h2>${tr(l, 'Histórico da equipa', 'Team history')}</h2>
+    ${history.length ? html`<ul class="ops-history">${history.map((h) => html`<li><time>${day(ctx, h.created_at)} ${formatTime(h.created_at, TZ, l)}</time>
+      ${label(ctx, ACTION, h.action)}${h.action === 'ops.extend_trial' ? ` (+${h.details.days})` : ''} <small class="muted">${String(h.details.founder ?? '')}</small></li>`)}</ul>`
+      : html`<p class="muted">${tr(l, 'Nada ainda.', 'Nothing yet.')}</p>`}` });
+}
+
+export async function opsSuspend(ctx: Ctx, f: Founder): Promise<Reply> {
+  if ((await readBody(ctx)).confirm !== 'on') return redirect(`/ops/negocios/${ctx.params.id}`);
+  await suspendBusiness(f, ctx.params.id);
+  return redirect(`/ops/negocios/${ctx.params.id}?ok=suspended`);
+}
+
+export async function opsReactivate(ctx: Ctx, f: Founder): Promise<Reply> {
+  await reactivateBusiness(f, ctx.params.id);
+  return redirect(`/ops/negocios/${ctx.params.id}?ok=reactivated`);
+}
+
+export async function opsExtend(ctx: Ctx, f: Founder): Promise<Reply> {
+  const days = Number((await readBody(ctx)).days);
+  if (!Number.isInteger(days) || days < 1 || days > 90) throw new HttpError(422, tr(ctx.locale, 'Escolha entre 1 e 90 dias.', 'Choose between 1 and 90 days.'));
+  if (!(await extendTrial(f, ctx.params.id, days))) throw new HttpError(409, tr(ctx.locale, 'Só um negócio em experiência pode ser prolongado.', 'Only a business on trial can be extended.'));
+  return redirect(`/ops/negocios/${ctx.params.id}?ok=extended`);
+}
+
+/**
+ * The owner's dashboard is another site (its own host), so this shows a link
+ * rather than redirecting: the CSP's form-action 'self' blocks a form from
+ * landing elsewhere.
+ */
+export async function opsImpersonate(ctx: Ctx, f: Founder): Promise<Reply> {
+  const l = ctx.locale;
+  const b = await businessDetail(ctx.params.id);
+  const url = b && (await impersonationUrl(f, b.id));
+  if (!b || !url) throw new HttpError(409, tr(l, 'Este negócio está suspenso ou não tem responsável.', 'This business is suspended or has no owner.'));
+  return opsPage(ctx, f, { title: tr(l, 'Entrar como responsável', 'Log in as owner'), body: html`<section class="login">
+    <h1>${b.name}</h1>
+    <p>${tr(l, `O link é válido 2 minutos e só uma vez. A sessão dura ${IMPERSONATE_MIN} minutos e fica registada no histórico do negócio.`, `The link works once, for 2 minutes. The session lasts ${IMPERSONATE_MIN} minutes and is logged in the business’s history.`)}</p>
+    <p><a class="btn" href="${url}" target="_blank" rel="noopener">${tr(l, 'Abrir o painel como responsável', 'Open the dashboard as owner')}</a></p>
+    <p><a href="/ops/negocios/${b.id}">${tr(l, 'Voltar', 'Back')}</a></p></section>` });
+}
+
+export async function opsAssisted(ctx: Ctx, f: Founder): Promise<Reply> {
+  return startAssisted(ctx, f.email);
+}

@@ -16,6 +16,7 @@
     "tenant:create": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/create-tenant.ts",
     "tenant:apply": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/tenant-apply.ts",
     "tenant:domain": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/tenant-domain.ts",
+    "ops:founder": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/ops-founder.ts",
     "demo:export": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/export-demo.ts",
     "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 test/*.test.ts",
     "typecheck": "tsc --noEmit"

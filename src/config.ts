@@ -38,6 +38,10 @@ export const config = {
   // The product's name, shown on the sign-up pages and in emails. The brand
   // isn't decided yet; never hard-code it.
   platformName: env('PLATFORM_NAME', 'Marca-me'),
+  // Who may sign in to the founder admin (/ops), comma-separated. Empty turns
+  // /ops off; removing an address revokes its access.
+  founderEmails: env('FOUNDER_EMAILS', isProd ? 'unset' : 'ops@localhost')
+    .split(',').map((e) => e.trim().toLowerCase()).filter((e) => e.includes('@')),
   // 32+ random bytes, base64. Encrypts payment keys at rest (AES-256-GCM).
   // Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
   dataKey: secret('DATA_ENCRYPTION_KEY', 'ZGV2LW9ubHktZGF0YS1rZXktZG8tbm90LXVzZS0zMmI='),

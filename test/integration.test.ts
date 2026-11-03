@@ -1226,6 +1226,122 @@ test('sign-up: addresses, limits, email confirmation, sign-in links, assisted si
   assert.equal((await call('GET', '/', { host: 'limite-2.localhost' })).status, 200);
 });
 
+test('ops: founder setup and sign-in with a code, the business list, suspend/reactivate, trial, log in as owner, assisted sign-up', async () => {
+  await sql`delete from rate_limits`;
+  const { startFounderSetup } = await import('../src/domain/ops.ts');
+  const { totpCode, totpStep } = await import('../src/lib/totp.ts');
+  const { createToken, jobSignupHousekeeping } = await import('../src/domain/signup.ts');
+  const { config } = await import('../src/config.ts');
+  assert.equal((await call('GET', '/ops', { host: APP })).headers.location, '/ops/entrar');
+  assert.equal((await call('GET', '/ops/entrar', { host: 'www.localhost' })).status, 404, '/ops only lives on app.');
+  await assert.rejects(startFounderSetup('someone@else.example'), /FOUNDER_EMAILS/);
+
+  // Setup link: shows the key; needs a 12+ character password and a code from it; works once.
+  const setup = await startFounderSetup('OPS@localhost');
+  const page = await call('GET', `/ops/configurar/${setup}`, { host: APP });
+  assert.match(page.text, /otpauth:\/\/totp\//);
+  assert.match(page.text, /name="robots" content="noindex/);
+  const secret = /class="ops-key">([A-Z2-7 ]+)</.exec(page.text)![1].replace(/ /g, '');
+  const password = 'fundador-palavra-passe-longa';
+  assert.equal((await call('POST', `/ops/configurar/${setup}`, { host: APP, form: { password: 'curta', code: totpCode(secret, totpStep()) } })).status, 422);
+  assert.equal((await call('POST', `/ops/configurar/${setup}`, { host: APP, form: { password, code: '000000' === totpCode(secret, totpStep()) ? '111111' : '000000' } })).status, 422);
+  assert.equal((await call('POST', `/ops/configurar/${setup}`, { host: APP, form: { password, code: totpCode(secret, totpStep()) } })).headers.location, '/ops/entrar?ok=configured');
+  assert.equal((await call('GET', `/ops/configurar/${setup}`, { host: APP })).status, 404);
+
+  // Sign-in: email, password and a fresh code, all three; a code works once.
+  const code = totpCode(secret, totpStep() + 1);
+  assert.equal((await call('POST', '/ops/entrar', { host: APP, form: { email: 'ops@localhost', password: 'errada-errada-errada', code } })).status, 401);
+  const signedIn = await call('POST', '/ops/entrar', { host: APP, form: { email: 'ops@localhost', password, code } });
+  assert.equal(signedIn.status, 303);
+  assert.match(String(signedIn.headers['set-cookie']), /SameSite=Strict/);
+  assert.equal((await call('POST', '/ops/entrar', { host: APP, form: { email: 'ops@localhost', password, code } })).status, 401, 'the same code again is refused');
+  const cookie = String(signedIn.headers['set-cookie']).split(';')[0];
+  const home = await call('GET', '/ops', { host: APP, cookie });
+  assert.equal(home.status, 200);
+  for (const name of ['Maré', 'Navalha', 'assistido']) assert.match(home.text, new RegExp(name));
+  const filtered = await call('GET', '/ops?q=assist', { host: APP, cookie });
+  assert.match(filtered.text, /assistido/);
+  assert.doesNotMatch(filtered.text, /Maré/);
+  const token = /name="_csrf" value="([^"]+)"/.exec(home.text)![1];
+  const ops = (path: string, form: Record<string, string> = {}) => call('POST', path, { host: APP, cookie, form: { _csrf: token, ...form } });
+
+  const [b] = await sql<{ id: string; owner: string; trial_ends_at: Date }[]>`
+    select t.id, u.id as owner, t.trial_ends_at from tenants t join users u on u.tenant_id = t.id and u.role = 'owner' where t.slug = 'limite-3'`;
+  assert.equal((await call('POST', `/ops/negocios/${b.id}/suspender`, { host: APP, cookie, form: { confirm: 'on' } })).status, 403, 'needs the form token');
+  assert.equal((await call('POST', `/ops/negocios/${b.id}/suspender`, { host: APP, form: { _csrf: token, confirm: 'on' } })).headers.location, '/ops/entrar', 'and a session');
+  assert.match((await call('GET', `/ops/negocios/${b.id}`, { host: APP, cookie })).text, /Entrar como responsável/);
+
+  // Trial: days are added to the end date.
+  assert.equal((await ops(`/ops/negocios/${b.id}/prolongar`, { days: '10' })).headers.location, `/ops/negocios/${b.id}?ok=extended`);
+  const [{ trial_ends_at }] = await sql<{ trial_ends_at: Date }[]>`select trial_ends_at from tenants where id = ${b.id}`;
+  assert.equal(Math.round((trial_ends_at.getTime() - b.trial_ends_at.getTime()) / 86400_000), 10);
+  assert.equal((await ops(`/ops/negocios/${b.id}/prolongar`, { days: '400' })).status, 422);
+
+  // Suspend: needs the confirmation box; offline; confirming the email doesn't lift it; reactivating does.
+  await ops(`/ops/negocios/${b.id}/suspender`);
+  assert.equal((await tenantById(b.id))!.status, 'trial', 'nothing happens without the confirmation box');
+  await ops(`/ops/negocios/${b.id}/suspender`, { confirm: 'on' });
+  invalidateTenantCache();
+  assert.equal((await call('GET', '/', { host: 'limite-3.localhost' })).status, 404);
+  await call('GET', `/verificar/${await createToken(b.id, b.owner, 'verify', 600)}`, { host: APP });
+  invalidateTenantCache();
+  assert.equal((await call('GET', '/', { host: 'limite-3.localhost' })).status, 404, 'a founder’s suspension stays');
+  await ops(`/ops/negocios/${b.id}/reativar`);
+  invalidateTenantCache();
+  assert.equal((await tenantById(b.id))!.status, 'trial');
+  assert.equal((await call('GET', '/', { host: 'limite-3.localhost' })).status, 200);
+
+  // An unconfirmed business reactivated by a founder gets two weeks before the daily job suspends it again.
+  const [l1] = await sql<{ id: string }[]>`update tenants set created_at = now() - interval '20 days' where slug = 'limite-1' returning id`;
+  await jobSignupHousekeeping();
+  assert.equal((await tenantById(l1.id))!.status, 'suspended');
+  await ops(`/ops/negocios/${l1.id}/reativar`);
+  await jobSignupHousekeeping();
+  assert.equal((await tenantById(l1.id))!.status, 'trial');
+
+  // Log in as owner: a link that works once, an hour's session with a banner, logged; the password stays the owner's.
+  const opened = await ops(`/ops/negocios/${b.id}/entrar-como`);
+  const link = /href="https?:\/\/limite-3\.localhost[^"]*?(\/admin\/entrar\/[^"]+)"/.exec(opened.text);
+  assert.ok(link, 'the page links to the business’s own sign-in');
+  const asOwner = await call('GET', link[1], { host: 'limite-3.localhost' });
+  assert.equal(asOwner.headers.location, '/admin');
+  assert.equal((await call('GET', link[1], { host: 'limite-3.localhost' })).status, 404, 'the link works once');
+  const ownerCookie = String(asOwner.headers['set-cookie']).split(';')[0];
+  assert.match(String(asOwner.headers['set-cookie']), /Max-Age=3600/);
+  const dash = await call('GET', '/admin', { host: 'limite-3.localhost', cookie: ownerCookie });
+  assert.match(dash.text, /Está no painel como Ana, pela equipa Marca-me \(ops@localhost\)/);
+  const [logged] = await sql<{ details: { founder: string } }[]>`select details from audit_log where tenant_id = ${b.id} and action = 'ops.impersonate'`;
+  assert.equal(logged.details.founder, 'ops@localhost');
+  const account = await call('GET', '/admin/account', { host: 'limite-3.localhost', cookie: ownerCookie });
+  assert.doesNotMatch(account.text, /name="next"/, 'no password form');
+  const ownerCsrf = /name="_csrf" value="([^"]+)"/.exec(account.text)![1];
+  assert.equal((await call('POST', '/admin/account/password', { host: 'limite-3.localhost', cookie: ownerCookie, form: { _csrf: ownerCsrf, next: 'outra-palavra-passe' } })).status, 403);
+  const detail = await call('GET', `/ops/negocios/${b.id}`, { host: APP, cookie });
+  for (const what of ['Prolongou a experiência', 'Suspendeu', 'Reativou', 'Entrou como responsável']) assert.match(detail.text, new RegExp(what));
+  const [assistido] = await sql<{ id: string }[]>`select id from tenants where slug = 'assistido'`;
+  assert.match((await call('GET', `/ops/negocios/${assistido.id}`, { host: APP, cookie })).text, /Criou com o responsável/);
+  assert.equal((await call('GET', `/ops/negocios/00000000-0000-4000-8000-000000000000`, { host: APP, cookie })).status, 404);
+
+  // Removing a founder from FOUNDER_EMAILS ends their /ops session and the owner sessions they started.
+  const emails = config.founderEmails as string[];
+  emails.splice(0, emails.length);
+  try {
+    assert.equal((await call('GET', '/ops', { host: APP, cookie })).headers.location, '/ops/entrar');
+    assert.match(String((await call('GET', '/admin', { host: 'limite-3.localhost', cookie: ownerCookie })).headers.location), /^\/admin\/login/);
+  } finally {
+    emails.push('ops@localhost');
+  }
+
+  // Assisted sign-up: the wizard starts with a draft marked as the founder's.
+  const started = await ops('/ops/criar');
+  assert.equal(started.headers.location, '/criar/1');
+  const signupCookie = String(started.headers['set-cookie']).split(';')[0];
+  assert.match((await call('GET', '/criar/1', { host: APP, cookie: signupCookie })).text, /Criação assistida por ops@localhost/);
+
+  assert.equal((await ops('/ops/sair')).headers.location, '/ops/entrar');
+  assert.equal((await call('GET', '/ops', { host: APP, cookie })).headers.location, '/ops/entrar');
+});
+
 test('own domains: pending until checked, then primary; other hosts redirect, the dashboard stays', async () => {
   const { DomainError, addDomain, checkDomains, listDomains, removeDomain, setPrimary } = await import('../src/domain/domains.ts');
   const { config } = await import('../src/config.ts');

@@ -34,8 +34,33 @@ first-steps checklist until they hide it. Emails need Brevo set up
 
 Limits: rate limits on every step, a honeypot field, three businesses per
 email per day. Assisted sign-ups (the founder runs the wizard with the
-owner, who then gets a "choose your password" email) start from `/ops`
-(phase 5 of the sites spec).
+owner, who then gets a "choose your password" email) start from `/ops`.
+
+## Founder admin (`/ops`)
+
+`app.<platform domain>/ops`, for addresses in `FOUNDER_EMAILS` (Terraform
+variable `founder_emails`; locally `ops@localhost`). First time, or to reset
+a lost password or phone:
+
+```bash
+npm run ops:founder -- you@example.com                       # local
+cd deploy/aws && ./run-task.sh node scripts/ops-founder.ts you@example.com   # production: the link is in the task's log
+```
+
+Open the link (valid one hour, once), add the key to an authenticator app,
+choose a password of 12+ characters and type the app's code. Sign-in then
+asks for email, password and a current code.
+
+- **Negócios**: every business with trade, theme, status and trial end,
+  whether the email is confirmed, how it was created, bookings in the last
+  30 days. Search by name, address or owner email; filter by status.
+- **Criar com o responsável**: starts the sign-up wizard in assisted mode on
+  this phone; the owner gets a "choose your password" email.
+- Per business: **Entrar como responsável** (the dashboard for 60 minutes,
+  with a banner; can't change their password), **Prolongar a experiência**,
+  **Suspender** (site, booking and dashboard offline; confirming the email
+  doesn't undo it) and **Reativar**. Each action is in the business's
+  history (`audit_log`, with the founder's email).
 
 ## Before the visit: write their client file
 

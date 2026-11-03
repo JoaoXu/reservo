@@ -55,6 +55,14 @@ EventBridge, all in Terraform (`deploy/aws/`).
   assisted owner choose a password, and sign in from `/entrar` (which never
   says whether an address has a business). Sites of owners who never confirm
   are suspended after 14 days.
+- **Founder admin** (`/ops`, only on `app.<domain>`): founders are a
+  platform table (no `tenant_id`) gated by `FOUNDER_EMAILS`; password
+  (scrypt) plus TOTP (`src/lib/totp.ts`, secret encrypted with
+  `DATA_ENCRYPTION_KEY`, replay-proof via the last accepted step); own
+  sessions and a `SameSite=Strict` cookie. "Log in as owner" is a 2-minute
+  single-use `impersonate` link to the business's host that opens a
+  60-minute owner session marked `impersonated_by`; it's audited, shows a
+  banner and can't change the password.
 - **The editor builds its forms from the same declarations**, so a new
   section type needs no editor code. Page and section edits are pure
   functions over the site JSON (`src/domain/site-edit.ts`), saved to the
@@ -137,7 +145,7 @@ EventBridge, all in Terraform (`deploy/aws/`).
 | XSS | Every value in templates is escaped by default (`html` tagged template). Browser JS builds DOM with `textContent`. Strict CSP: `script-src 'self'`, styles only from our files or a per-response nonce, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'none'`. |
 | CSRF | All POSTs require a same-origin `Origin`/`Referer`; dashboard POSTs also need a per-session token. Session cookie is `SameSite=Lax`, `HttpOnly`, and `__Host-` prefixed with `Secure` over HTTPS. |
 | SQL injection | All queries are parameterised tagged templates. |
-| Credential attacks | scrypt (N=2^15) password hashes; login rate-limited per IP and per account; equal timing for unknown emails; changing password signs out other devices. |
+| Credential attacks | scrypt (N=2^15) password hashes; login rate-limited per IP and per account; equal timing for unknown emails; changing password signs out other devices. Founder admin also needs a TOTP code (each code accepted once). |
 | Enumeration | Booking links carry an HMAC token derived from the booking id; refs alone reveal nothing. |
 | Abuse | Rate limits on slots, booking, status polling, retries and webhooks; honeypot field on the booking form; request body capped at 64 KB; request and header timeouts. |
 | Clickjacking, sniffing | `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS over HTTPS (`includeSubDomains` only on the platform domain, never on a business's own domain, where it would force HTTPS on subdomains we don't serve). |

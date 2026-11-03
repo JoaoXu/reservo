@@ -1,5 +1,8 @@
 # Copy to terraform.tfvars (git-ignored). image_tag comes from the Makefile.
 alarm_email = "you@example.com"
+# Founder admin (/ops) sign-in addresses, comma-separated; then run
+# ./run-task.sh node scripts/ops-founder.ts <email> for a setup link.
+founder_emails = "you@example.com"
 
 # Later, when the domain exists (see https.tf):
 # domain_name   = "example.pt"

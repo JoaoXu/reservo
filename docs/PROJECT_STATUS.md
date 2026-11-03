@@ -11,7 +11,7 @@ detail in [ARCHITECTURE.md](ARCHITECTURE.md).
 | Last code commit | `374bb73` (Stripe payments, Multibanco removed) |
 | Production | AWS eu-west-1, ECS task definition `reservo:7`, image `374bb73` (released 2 Nov 2026; Stripe on sandbox keys) |
 | Schema | migrations `001`–`006` applied in production |
-| Tests | 51 (26 unit, 25 integration), all passing; typecheck clean |
+| Tests | 53 (27 unit, 26 integration), all passing; typecheck clean |
 | Platform host | https://app.reservo.joaoxu.dev |
 | Demos | https://mare.reservo.joaoxu.dev (massage, Classic); https://navalha.joaoxu.dev (barber, Studio, on its own test domain; `navalha.reservo.joaoxu.dev` redirects there) |
 | Images | https://media.reservo.joaoxu.dev (CloudFront → private S3) |
@@ -165,7 +165,7 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 | Real messages | Brevo, SMS and WhatsApp code untested against the real APIs; templates not approved in Meta. |
 | Automated deploy | `make release` is manual; `ci.yml` builds and pushes to GHCR, which AWS doesn't use. GitHub Actions → AWS via OIDC not done. |
 | Restore test | RDS restore never tested. |
-| Sites spec | `docs/specs/sites-and-wizard.md`, six phases. Phase 1 (server-side photo processing, multipart uploads, alt text, `srcset`) committed 2 Nov 2026. Phase 2 (pages, 13 section types with variants, three themes, nail salon demo) committed 3 Nov 2026. Phase 3 (the site editor) committed 3 Nov 2026. Phase 4 (self-serve sign-up wizard at `app.<domain>/criar`, email confirmation, sign-in links, onboarding checklist) built 3 Nov 2026, awaiting approval. None released. |
+| Sites spec | `docs/specs/sites-and-wizard.md`, six phases. Phase 1 (server-side photo processing, multipart uploads, alt text, `srcset`) committed 2 Nov 2026. Phase 2 (pages, 13 section types with variants, three themes, nail salon demo) committed 3 Nov 2026. Phase 3 (the site editor) committed 3 Nov 2026. Phase 4 (self-serve sign-up wizard at `app.<domain>/criar`, email confirmation, sign-in links, onboarding checklist) committed 3 Nov 2026. Phase 5 (founder admin `/ops`: TOTP sign-in, business list, suspend/reactivate, trial extension, audited log-in-as-owner, assisted sign-ups; migration `011`, Terraform variable `founder_emails`) built 3 Nov 2026, awaiting approval. None released. |
 | Product name and domain | Undecided; everything runs on `reservo.joaoxu.dev`. |
 
 ## Known issues and technical debt

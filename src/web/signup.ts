@@ -19,7 +19,7 @@ import {
   publishDraft, saveDraftStep, starterSite, suggestSlug, useToken, type Draft, type DraftBusiness, type DraftLook, type DraftService, type DraftTeam,
 } from '../domain/signup.ts';
 import { sql } from '../db.ts';
-import { invalidateTenantCache, type Tenant } from '../domain/tenants.ts';
+import { invalidateTenantCache, tenantBaseUrl, type Tenant } from '../domain/tenants.ts';
 import type { Service, Staff } from '../domain/bookings.ts';
 import { sitePage } from './layout.ts';
 import { photos, renderPage } from './sections.ts';
@@ -31,8 +31,8 @@ const STEPS = [['O negócio', 'Your business'], ['Serviços', 'Services'], ['Equ
 const WEEKDAYS: [number, string, string][] = [[1, 'Segunda', 'Monday'], [2, 'Terça', 'Tuesday'], [3, 'Quarta', 'Wednesday'], [4, 'Quinta', 'Thursday'], [5, 'Sexta', 'Friday'], [6, 'Sábado', 'Saturday'], [0, 'Domingo', 'Sunday']];
 const MAX_PEOPLE = 8, MAX_SERVICES = 25, MAX_PHOTOS = 8;
 
-/** A page on the platform domain: the dashboard's look, no navigation. */
-function platformPage(ctx: Ctx, o: { title: string; body: SafeHtml; status?: number; scripts?: string[]; headers?: Record<string, string> }): Reply {
+/** A page on the platform domain: the dashboard's look, no navigation (/ops brings its own). */
+export function platformPage(ctx: Ctx, o: { title: string; body: SafeHtml; status?: number; scripts?: string[]; headers?: Record<string, string>; nav?: SafeHtml; noindex?: boolean; home?: string }): Reply {
   const l = ctx.locale;
   const other = l === 'pt' ? 'en' : 'pt';
   const page = html`<!doctype html>
@@ -40,13 +40,14 @@ function platformPage(ctx: Ctx, o: { title: string; body: SafeHtml; status?: num
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${o.title} | ${config.platformName}</title>
+${o.noindex ? html`<meta name="robots" content="noindex, nofollow">
+` : ''}<title>${o.title} | ${config.platformName}</title>
 <link rel="stylesheet" href="/static/css/admin.css?v=${ASSET_VERSION}">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 </head>
 <body class="admin platform">
-<header class="platform-bar"><a class="platform-name" href="/criar">${config.platformName}</a>
-  <nav><a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a> <a href="?lang=${other}" hreflang="${other}">${other === 'en' ? 'English' : 'Português'}</a></nav></header>
+<header class="platform-bar"><a class="platform-name" href="${o.home ?? '/criar'}">${config.platformName}</a>
+  <nav>${o.nav ?? html`<a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>`} <a href="?lang=${other}" hreflang="${other}">${other === 'en' ? 'English' : 'Português'}</a></nav></header>
 <main class="platform-main" id="main">${o.body}</main>
 ${(o.scripts ?? []).map((src) => html`<script src="${src}?v=${ASSET_VERSION}" defer></script>`)}
 </body>
@@ -78,7 +79,8 @@ function fieldErr(ctx: Ctx, errors: Record<string, string>, k: string): SafeHtml
 function stepPage(ctx: Ctx, d: Draft | null, step: number, inner: SafeHtml, opts: { errors?: Record<string, string>; multipart?: boolean; submit?: string; scripts?: string[] } = {}): Reply {
   const l = ctx.locale;
   const errors = opts.errors ?? {};
-  const body = html`${progress(ctx, step, d?.step ?? 1)}
+  const body = html`${d?.assisted_by ? html`<p class="flash flash-reminder">${tr(l, `Criação assistida por ${d.assisted_by}. O responsável não escolhe palavra-passe agora: recebe um email para a escolher.`, `Assisted sign-up by ${d.assisted_by}. The owner doesn’t choose a password now: they get an email to choose one.`)} <a href="/ops">/ops</a></p>` : ''}
+  ${progress(ctx, step, d?.step ?? 1)}
   <h1>${tr(l, STEPS[step - 1][0], STEPS[step - 1][1])}</h1>
   ${errorsBox(ctx, errors)}
   <form method="post" action="/criar/${step}" class="form wizard-form" ${opts.multipart ? raw('enctype="multipart/form-data"') : ''}>
@@ -100,6 +102,12 @@ export function platformHome(): Reply {
 export async function signupStart(ctx: Ctx): Promise<Reply> {
   const d = await findDraft(ctx.cookies[COOKIE]);
   return redirect(`/criar/${Math.min(d?.step ?? 1, 5)}`, 302);
+}
+
+/** From /ops: a founder starts the wizard with an owner. It replaces any draft this browser had. */
+export async function startAssisted(ctx: Ctx, founderEmail: string): Promise<Reply> {
+  const created = await createDraft(ctx.ip, founderEmail);
+  return redirect('/criar/1', 303, { 'set-cookie': cookie(COOKIE, created.token, { maxAge: 7 * 86400, secure: isSecureRequest(ctx.req) }) });
 }
 
 export async function signupStep(ctx: Ctx, errors: Record<string, string> = {}, values?: Record<string, unknown>): Promise<Reply> {
@@ -487,7 +495,7 @@ async function publish(ctx: Ctx, d: Draft, body: Record<string, unknown>): Promi
   try {
     const r = await publishDraft(d);
     const clear = cookie(COOKIE, '', { maxAge: 0, secure: isSecureRequest(ctx.req) });
-    const site = `${r.loginUrl ? new URL(r.loginUrl).origin : `https://${r.slug}.${config.platformDomain}`}/`;
+    const site = `${tenantBaseUrl({ slug: r.slug, primary_domain: null })}/`;
     // A page, not a redirect: the CSP (form-action 'self') rightly blocks a form
     // from landing on another site, and the new business is another site.
     return platformPage(ctx, { title: tr(l, 'Publicado', 'Published'), headers: { 'set-cookie': clear }, body: html`<section class="done">
@@ -497,7 +505,8 @@ async function publish(ctx: Ctx, d: Draft, body: Record<string, unknown>): Promi
         ? html`<p>${tr(l, 'Enviámos-lhe um email para confirmar o endereço. No painel vê as marcações e muda o que quiser no site.', 'We emailed you to confirm your address. In the dashboard you see bookings and change anything on the site.')}</p>
           <p><a class="btn" href="${r.loginUrl}">${tr(l, 'Abrir o meu painel', 'Open my dashboard')}</a></p>
           <p class="muted">${tr(l, 'Este botão entra sem palavra-passe durante 5 minutos. Depois, peça um link em', 'This button signs you in without a password for 5 minutes. After that, ask for a link at')} <a href="/entrar">/entrar</a>.</p>`
-        : html`<p>${tr(l, 'Enviámos ao responsável um email para escolher a palavra-passe e confirmar o email.', 'We emailed the owner a link to choose their password and confirm their email.')}</p>`}
+        : html`<p>${tr(l, 'Enviámos ao responsável um email para escolher a palavra-passe e confirmar o email.', 'We emailed the owner a link to choose their password and confirm their email.')}</p>
+          <p><a class="btn" href="/ops/negocios/${r.tenantId}">${tr(l, 'Ver o negócio em /ops', 'See the business in /ops')}</a></p>`}
     </section>` });
   } catch (err) {
     if (!(err instanceof SignupError)) throw err;
@@ -539,10 +548,14 @@ export async function verifyEmail(ctx: Ctx): Promise<Reply> {
     return platformPage(ctx, { status: 404, title: tr(l, 'Link inválido', 'Invalid link'), body: html`<h1>${tr(l, 'Este link já foi usado ou expirou', 'This link was used already or has expired')}</h1>
       <p><a href="/entrar">${tr(l, 'Entrar no painel', 'Sign in to the dashboard')}</a></p>` });
   }
-  // Confirming also brings back a site that was suspended for not confirming.
+  // Confirming also brings back a site that was suspended for not confirming
+  // (never one a founder suspended).
+  const lift = sql`status = 'suspended' and suspended_reason = 'unverified'`;
   const [tenant] = await sql<{ slug: string; name: string }[]>`
     update tenants set email_verified_at = coalesce(email_verified_at, now()),
-      status = case when status = 'suspended' and created_via <> 'file' then 'trial' else status end, updated_at = now()
+      status = case when ${lift} then coalesce(suspended_from, 'trial') else status end,
+      suspended_from = case when ${lift} then null else suspended_from end,
+      suspended_reason = case when ${lift} then null else suspended_reason end, updated_at = now()
     where id = ${t.tenant_id} returning slug, name`;
   invalidateTenantCache();
   return platformPage(ctx, { title: tr(l, 'Email confirmado', 'Email confirmed'), body: html`<h1>${tr(l, 'Email confirmado', 'Email confirmed')}</h1>

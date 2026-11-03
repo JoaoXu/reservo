@@ -7,7 +7,12 @@ import { SafeHtml } from '../lib/html.ts';
 import type { Tenant } from '../domain/tenants.ts';
 import type { Locale } from '../lib/i18n.ts';
 
-export interface Session { userId: string; tenantId: string; csrf: string; name: string; email: string; role: 'owner' | 'staff'; locale: Locale }
+export interface Session {
+  userId: string; tenantId: string; csrf: string; name: string; email: string; role: 'owner' | 'staff'; locale: Locale;
+  /** A founder signed in as this owner from /ops: their email (the dashboard shows a banner). */
+  impersonatedBy: string | null;
+  expiresAt: Date;
+}
 
 export interface Ctx {
   req: IncomingMessage;

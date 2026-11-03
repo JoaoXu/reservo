@@ -30,6 +30,10 @@ import { settingsPage, settingsSave, stripeOnboard, stripeReturn } from './web/a
 import { pageAdd, pageDelete, pageDeleteConfirm, pageMove, siteAdminPage, siteDiscard, sitePublish, siteRestore, siteSave } from './web/admin/site.ts';
 import { hideOnboarding } from './web/admin/onboarding.ts';
 import {
+  opsAssisted, opsBusiness, opsExtend, opsHome, opsImpersonate, opsLoginPage, opsLoginSubmit, opsLogout, opsReactivate, opsSetupPage, opsSetupSubmit, opsSuspend,
+  requireFounder,
+} from './web/ops.ts';
+import {
   pageEditor, pageSave, sectionAdd, sectionChooser, sectionDelete, sectionDeleteConfirm, sectionEditor, sectionMove, sectionSave, sectionToggle, sectionUndo,
 } from './web/admin/pages.ts';
 import { localMedia, mediaDelete, mediaPage, mediaSave, mediaUpload, ownerUpload } from './web/admin/media.ts';
@@ -58,6 +62,22 @@ const signup = new Router()
   .get('/verificar/:token', verifyEmail)
   .get('/termos', termsPage)
   .get('/dpa', dpaPage);
+
+/** The founder admin, only on app.<domain> (its cookie is host-only and SameSite=Strict). */
+const f = requireFounder;
+const ops = new Router()
+  .get('/ops', f(opsHome))
+  .get('/ops/entrar', (ctx) => opsLoginPage(ctx))
+  .post('/ops/entrar', opsLoginSubmit)
+  .post('/ops/sair', f(opsLogout))
+  .get('/ops/configurar/:token', (ctx) => opsSetupPage(ctx))
+  .post('/ops/configurar/:token', opsSetupSubmit)
+  .post('/ops/criar', f(opsAssisted))
+  .get('/ops/negocios/:id', f(opsBusiness))
+  .post('/ops/negocios/:id/suspender', f(opsSuspend))
+  .post('/ops/negocios/:id/reativar', f(opsReactivate))
+  .post('/ops/negocios/:id/prolongar', f(opsExtend))
+  .post('/ops/negocios/:id/entrar-como', f(opsImpersonate));
 
 function isPlatformRoot(host: string): boolean {
   const d = config.platformDomain;
@@ -248,7 +268,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
           const lc = chooseLocale(ctx);
           ctx.locale = lc.locale;
           if (lc.setCookie) extraCookies.push(lc.setCookie);
-          const m = signup.match(ctx.method, ctx.path);
+          const isOps = ctx.path === '/ops' || ctx.path.startsWith('/ops/');
+          const m = isOps ? (ctx.host === `app.${config.platformDomain}` ? ops.match(ctx.method, ctx.path) : null) : signup.match(ctx.method, ctx.path);
           if (m === 'method') reply = errorPage(ctx, 405, 'Method not allowed');
           else if (!m) reply = errorPage(ctx, 404, ctx.locale === 'en' ? 'This page doesn’t exist.' : 'Esta página não existe.');
           else { ctx.params = m.params; reply = await (m.handler as Handler)(ctx); }

@@ -5,6 +5,7 @@ import { HttpError, checkSameOrigin, htmlReply, readBody, redirect, type Ctx, ty
 import { checkCsrf, createSession, destroySession, rateLimit } from '../../http/guards.ts';
 import { adminPage, csrfField, flashFrom, tr } from './layout.ts';
 import { createToken, peekToken, useToken } from '../../domain/signup.ts';
+import { IMPERSONATE_MIN, founderEmailById } from '../../domain/ops.ts';
 
 /** Wraps an admin handler: requires a session and checks CSRF on POST. */
 export function requireAdmin(h: Handler): Handler {
@@ -56,23 +57,32 @@ function linkExpired(ctx: Ctx): Reply {
 }
 
 /**
- * /admin/entrar/<token>: the link right after sign-up signs in at once (the
- * browser was just redirected here). A link from an email first shows a
- * button: email scanners open links, and a single-use link must survive that.
+ * /admin/entrar/<token>: the link right after sign-up, and a founder's "log
+ * in as owner" from /ops, sign in at once (they were just shown to the person
+ * using them). A link from an email first shows a button: email scanners open
+ * links, and a single-use link must survive that.
  */
 export async function tokenSignInPage(ctx: Ctx): Promise<Reply> {
   const l = ctx.locale;
-  const purpose = await peekToken(ctx.params.token, ['login', 'magic'], ctx.tenant!.id);
+  const purpose = await peekToken(ctx.params.token, ['login', 'magic', 'impersonate'], ctx.tenant!.id);
   if (!purpose) return linkExpired(ctx);
-  if (purpose === 'login') return tokenSignIn(ctx);
+  if (purpose === 'login' || purpose === 'impersonate') return tokenSignIn(ctx);
   return htmlReply(adminPage(ctx, { title: tr(l, 'Entrar', 'Sign in'), body: html`<section class="login"><h1>${ctx.tenant!.name}</h1>
     <form method="post" action="/admin/entrar/${ctx.params.token}" class="form"><button class="btn" type="submit">${tr(l, 'Entrar no painel', 'Sign in to the dashboard')}</button></form></section>` }));
 }
 
 export async function tokenSignIn(ctx: Ctx): Promise<Reply> {
   if (ctx.method === 'POST') checkSameOrigin(ctx);
-  const t = await useToken(ctx.params.token, ['login', 'magic'], ctx.tenant!.id);
+  const t = await useToken(ctx.params.token, ['login', 'magic', 'impersonate'], ctx.tenant!.id);
   if (!t) return linkExpired(ctx);
+  if (t.purpose === 'impersonate') {
+    const founder = t.founder_id ? await founderEmailById(t.founder_id) : null;
+    if (!founder) return linkExpired(ctx);
+    await sql`insert into audit_log (tenant_id, user_id, action, details)
+              values (${t.tenant_id}, ${t.user_id}, 'ops.impersonate', ${sql.json({ founder, minutes: IMPERSONATE_MIN })})`;
+    const setCookie = await createSession(ctx, t.user_id, t.tenant_id, { impersonatedBy: t.founder_id!, ttlSec: IMPERSONATE_MIN * 60 });
+    return redirect('/admin', 303, { 'set-cookie': setCookie });
+  }
   await sql`update users set last_login_at = now() where id = ${t.user_id}`;
   const setCookie = await createSession(ctx, t.user_id, t.tenant_id);
   return redirect(t.purpose === 'login' ? '/admin?ok=welcome' : '/admin', 303, { 'set-cookie': setCookie });
@@ -155,18 +165,20 @@ export async function accountPage(ctx: Ctx, error = ''): Promise<Reply> {
         <select name="locale"><option value="pt" ${l === 'pt' ? 'selected' : ''}>Português</option><option value="en" ${l === 'en' ? 'selected' : ''}>English</option></select></label>
       <button class="btn btn-quiet" type="submit">${tr(l, 'Guardar', 'Save')}</button>
     </form>
+    ${s.impersonatedBy ? html`<p class="muted">${tr(l, 'A palavra-passe só pode ser mudada pelo próprio responsável.', 'Only the owner can change the password.')}</p>` : html`
     <h2>${password_set ? tr(l, 'Alterar palavra-passe', 'Change password') : tr(l, 'Escolher uma palavra-passe', 'Choose a password')}</h2>
     ${password_set ? '' : html`<p class="muted">${tr(l, 'Ainda não tem palavra-passe: entrou por um link. Escolha uma para entrar quando quiser.', 'You don’t have a password yet: you came in through a link. Choose one to sign in whenever you like.')}</p>`}
     <form method="post" action="/admin/account/password" class="form">${csrfField(ctx)}
       ${password_set ? html`<label>${tr(l, 'Palavra-passe atual', 'Current password')}<input type="password" name="current" autocomplete="current-password" required></label>` : ''}
       <label>${tr(l, 'Nova palavra-passe (mín. 10 caracteres)', 'New password (at least 10 characters)')}<input type="password" name="next" autocomplete="new-password" minlength="10" required></label>
       <button class="btn" type="submit">${tr(l, 'Alterar palavra-passe', 'Change password')}</button>
-    </form>`,
+    </form>`}`,
   }), error ? 422 : 200);
 }
 
 export async function changePassword(ctx: Ctx): Promise<Reply> {
   const l = ctx.locale;
+  if (ctx.session!.impersonatedBy) throw new HttpError(403, tr(l, 'A palavra-passe só pode ser mudada pelo próprio responsável.', 'Only the owner can change the password.'));
   const body = await readBody(ctx);
   const current = String(body.current ?? '');
   const next = String(body.next ?? '');

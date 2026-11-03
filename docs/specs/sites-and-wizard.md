@@ -9,8 +9,8 @@ the founder's approval before starting the next.
 | 1 Photo and logo upload | Approved and committed 2 Nov 2026 (`30302ac`); not released |
 | 2 Themes, pages and sections | Approved and committed 3 Nov 2026 (`02b8cbe`); not released |
 | 3 Site editor | Approved and committed 3 Nov 2026 (`8d3c4f0`); not released |
-| 4 Sign-up wizard | Built 3 Nov 2026, awaiting approval; not released |
-| 5 Founder admin `/ops` | Not started |
+| 4 Sign-up wizard | Approved and committed 3 Nov 2026 (`9938535`); not released |
+| 5 Founder admin `/ops` | Approved 3 Nov 2026; not released |
 | 6 Platform home page | Not started |
 
 ## Decisions made with the founder (2 Nov 2026)
@@ -48,6 +48,19 @@ These change the original spec text below; where they conflict, these win.
      built in Phase 4, when drafts exist.
    - Deleting a photo in use asks for confirmation, then removes it from the
      live site, the draft and team photos.
+
+9. **Phase 5 adjustments:** `/ops` lives only on `app.<domain>` (host-only,
+   `SameSite=Strict` cookie, 12-hour sessions). Sign-in is one form: email,
+   password and a 6-digit code (RFC 6238, written with `node:crypto`; a code
+   works once). Founders are created or reset with `npm run ops:founder --
+   <email>` (production: `./run-task.sh node scripts/ops-founder.ts <email>`),
+   which prints a single-use setup link valid one hour; there's no QR code
+   (it would need a dependency), the page shows the key and an `otpauth://`
+   link. "Log in as owner" lasts 60 minutes, can't change the owner's
+   password, and ends when the founder leaves `FOUNDER_EMAILS`. Suspensions
+   record why: confirming the email lifts only a suspension for not
+   confirming, never a founder's; reactivating an unconfirmed business gives
+   it 14 more days.
 
 ## Goal
 
