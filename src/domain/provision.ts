@@ -318,6 +318,12 @@ export interface ApplyOptions {
   dryRun?: boolean;
   /** Directory image paths are relative to (the client file's). */
   baseDir?: string;
+  /**
+   * The sign-up wizard: the business gets the id reserved by its draft, the
+   * draft's photos (already in the library under that id) become its own, and
+   * photo fields hold library file names instead of paths.
+   */
+  signup?: { tenantId: string; draftId: string; via: 'self' | 'assisted'; terms: { terms: string; dpa: string } };
 }
 
 export interface ApplyResult {
@@ -341,13 +347,14 @@ export async function applyClient(spec: ClientSpec, opts: ApplyOptions = {}): Pr
   try {
     const result = await sql.begin(async (tx) => {
       const res: ApplyResult = { tenantId: '', created: false, changes: [], warnings: [] };
-      res.tenantId = await upsertTenant(tx, spec, res);
+      res.tenantId = await upsertTenant(tx, spec, res, opts.signup);
       await ensureDomains(tx, spec, res, opts.extraDomains ?? []);
-      const files = await uploadImages(tx, spec, res, opts.baseDir ?? '.', !!opts.dryRun);
+      if (opts.signup) await tx`update media set tenant_id = ${res.tenantId}, draft_id = null where draft_id = ${opts.signup.draftId}`;
+      const files = opts.signup ? new Map<string, string>() : await uploadImages(tx, spec, res, opts.baseDir ?? '.', !!opts.dryRun);
       await applySite(tx, spec, res, !!opts.overwriteSite, files);
       const serviceIds = await applyServices(tx, spec, res);
-      await applyStaff(tx, spec, res, serviceIds, files);
-      await ensureOwner(tx, spec, res, opts.ownerPassword);
+      await applyStaff(tx, spec, res, serviceIds, files, !!opts.signup);
+      await ensureOwner(tx, spec, res, opts.ownerPassword, !!opts.signup);
       if (opts.dryRun) throw new DryRun(res);
       return res;
     });
@@ -359,7 +366,7 @@ export async function applyClient(spec: ClientSpec, opts: ApplyOptions = {}): Pr
   }
 }
 
-async function upsertTenant(tx: Tx, spec: ClientSpec, res: ApplyResult): Promise<string> {
+async function upsertTenant(tx: Tx, spec: ClientSpec, res: ApplyResult, signup?: ApplyOptions['signup']): Promise<string> {
   const fields = {
     business_type: spec.business_type,
     default_locale: spec.default_locale,
@@ -371,8 +378,12 @@ async function upsertTenant(tx: Tx, spec: ClientSpec, res: ApplyResult): Promise
   };
   const [existing] = await tx<Record<string, unknown>[]>`select * from tenants where slug = ${spec.slug}`;
   if (!existing) {
+    // Signed-up businesses confirm their owner's email before their site is indexed.
+    const origin = signup
+      ? { id: signup.tenantId, created_via: signup.via, terms_version: signup.terms.terms, dpa_version: signup.terms.dpa, terms_accepted_at: new Date() }
+      : { email_verified_at: new Date() };
     const [t] = await tx<{ id: string }[]>`
-      insert into tenants ${tx({ slug: spec.slug, name: spec.name, status: spec.status ?? 'trial', ...fields, trial_ends_at: (spec.status ?? 'trial') === 'trial' ? new Date(Date.now() + 30 * 86400_000) : null })}
+      insert into tenants ${tx({ slug: spec.slug, name: spec.name, status: spec.status ?? 'trial', ...fields, trial_ends_at: (spec.status ?? 'trial') === 'trial' ? new Date(Date.now() + 30 * 86400_000) : null, ...origin })}
       returning id`;
     res.created = true;
     res.changes.push(`create business ${spec.slug} (${spec.business_type})`);
@@ -475,7 +486,7 @@ async function applyServices(tx: Tx, spec: ClientSpec, res: ApplyResult): Promis
   return ids;
 }
 
-async function applyStaff(tx: Tx, spec: ClientSpec, res: ApplyResult, serviceIds: Map<string, string>, files: Map<string, string>): Promise<void> {
+async function applyStaff(tx: Tx, spec: ClientSpec, res: ApplyResult, serviceIds: Map<string, string>, files: Map<string, string>, libraryNames = false): Promise<void> {
   const rows = await tx<{ id: string; name: string; title_pt: string; title_en: string; bio_pt: string; bio_en: string; photo_file: string | null; active: boolean; sort: number }[]>`
     select id, name, title_pt, title_en, bio_pt, bio_en, photo_file, active, sort from staff where tenant_id = ${res.tenantId}`;
   const byName = new Map(rows.map((s) => [s.name, s]));
@@ -483,7 +494,7 @@ async function applyStaff(tx: Tx, spec: ClientSpec, res: ApplyResult, serviceIds
   for (const [sort, s] of spec.staff.entries()) {
     seen.add(s.name);
     // In a dry run a new photo isn't uploaded, so it can't be linked yet (foreign key).
-    const photo = s.photo ? files.get(s.photo) ?? null : null;
+    const photo = s.photo ? files.get(s.photo) ?? (libraryNames ? s.photo : null) : null;
     const photoReady = !photo || (await tx`select 1 from media where tenant_id = ${res.tenantId} and file = ${photo}`).length > 0;
     const want = { name: s.name, title_pt: s.title_pt, title_en: s.title_en, bio_pt: s.bio_pt, bio_en: s.bio_en, photo_file: photoReady ? photo : null, active: true, sort };
     let cur = byName.get(s.name);
@@ -530,12 +541,14 @@ async function applyStaff(tx: Tx, spec: ClientSpec, res: ApplyResult, serviceIds
   }
 }
 
-async function ensureOwner(tx: Tx, spec: ClientSpec, res: ApplyResult, password?: string): Promise<void> {
+/** Signed-up owners get no password: they choose one from a link (password_set = false). */
+async function ensureOwner(tx: Tx, spec: ClientSpec, res: ApplyResult, password?: string, noPassword = false): Promise<void> {
   const [u] = await tx`select 1 from users where tenant_id = ${res.tenantId} and lower(email) = ${spec.owner.email}`;
   if (u) return;
   password ??= spec.owner.password ?? undefined;
-  const pw = password ?? randomToken(12);
-  await tx`insert into users (tenant_id, email, name, password_hash, role) values (${res.tenantId}, ${spec.owner.email}, ${spec.owner.name}, ${await hashPassword(pw)}, 'owner')`;
+  const pw = password ?? randomToken(24);
+  await tx`insert into users (tenant_id, email, name, password_hash, role, password_set)
+           values (${res.tenantId}, ${spec.owner.email}, ${spec.owner.name}, ${await hashPassword(pw)}, 'owner', ${!noPassword})`;
   res.changes.push(`create owner login ${spec.owner.email}`);
-  if (!password) res.ownerPassword = pw;
+  if (!password && !noPassword) res.ownerPassword = pw;
 }

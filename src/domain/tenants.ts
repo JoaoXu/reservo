@@ -74,6 +74,11 @@ export interface Tenant {
   notify_owner_email: string | null;
   notify_owner_phone: string | null;
   primary_domain: string | null;
+  created_via: 'file' | 'self' | 'assisted';
+  /** Null until a signed-up owner confirms their email; the site isn't indexed until then. */
+  email_verified_at: Date | null;
+  trial_ends_at: Date | null;
+  onboarding_hidden_at: Date | null;
 }
 
 const CACHE_TTL_MS = 30_000;

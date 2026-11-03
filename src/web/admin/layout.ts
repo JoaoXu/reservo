@@ -84,6 +84,7 @@ const FLASH: Record<string, [string, string, 'ok' | 'error']> = {
   paid: ['Pagamento registado.', 'Payment recorded.', 'ok'],
   deleted: ['Removido.', 'Removed.', 'ok'],
   uploaded: ['Fotos carregadas.', 'Photos uploaded.', 'ok'],
+  welcome: ['O seu site está online. Veja abaixo os primeiros passos.', 'Your site is online. See the first steps below.', 'ok'],
   page_added: ['Página criada no rascunho. Adicione-lhe secções.', 'Page added to the draft. Now add sections to it.', 'ok'],
   section_added: ['Secção adicionada ao rascunho. Preencha o conteúdo e guarde.', 'Section added to the draft. Fill in the content and save.', 'ok'],
   undone: ['Desfeito: a secção voltou ao que era antes.', 'Undone: the section is back to how it was.', 'ok'],

@@ -168,8 +168,14 @@ export function contentFileName(input: Buffer): string {
  * files rely on this); otherwise it's a fresh uuid. Throws ImageError for
  * anything that isn't a readable JPEG, PNG or WebP.
  */
-export async function addMedia(tenantId: string, input: Buffer, opts: { name?: string; by?: string; contentHash?: boolean; tx?: Tx } = {}): Promise<Media> {
+export async function addMedia(tenantId: string, input: Buffer, opts: { name?: string; by?: string; contentHash?: boolean; tx?: Tx; draftId?: string } = {}): Promise<Media> {
   const tx = opts.tx ?? sql;
+  // During sign-up, `tenantId` is the id the draft reserved: files go under it,
+  // the row belongs to the draft until the business is created.
+  if (opts.draftId) {
+    const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from media where draft_id = ${opts.draftId}`;
+    if (n >= DRAFT_MAX) throw new MediaError('too_many');
+  }
   const file = opts.contentHash ? contentFileName(input) : `${randomUUID()}.webp`;
   if (opts.contentHash) {
     const [existing] = await tx<Media[]>`select * from media where tenant_id = ${tenantId} and file = ${file}`;
@@ -178,16 +184,36 @@ export async function addMedia(tenantId: string, input: Buffer, opts: { name?: s
   const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from media where tenant_id = ${tenantId}`;
   if (n >= config.media.maxPerTenant) throw new MediaError('too_many');
   const img = await processImage(input);
+  const owner = opts.draftId ? { tenant: null, draft: opts.draftId } : { tenant: tenantId, draft: null };
   const [main, ...smaller] = img.copies;
   await storage().put(mediaKey(tenantId, file), main.data, 'image/webp');
   for (const c of smaller) await storage().put(mediaKey(tenantId, variantFile(file, c.width)), c.data, 'image/webp');
   const [row] = await tx<Media[]>`
-    insert into media (tenant_id, file, content_type, bytes, width, height, variants, color, name, created_by)
-    values (${tenantId}, ${file}, 'image/webp', ${main.data.length}, ${main.width}, ${main.height}, ${smaller.map((c) => c.width)}, ${img.color},
+    insert into media (tenant_id, draft_id, file, content_type, bytes, width, height, variants, color, name, created_by)
+    values (${owner.tenant}, ${owner.draft}, ${file}, 'image/webp', ${main.data.length}, ${main.width}, ${main.height}, ${smaller.map((c) => c.width)}, ${img.color},
       ${(opts.name ?? '').replace(/[^\p{L}\p{N} ._()-]/gu, '').slice(0, 120)}, ${opts.by ?? ''})
     on conflict (tenant_id, file) do update set name = media.name
     returning *`;
-  return row;
+  return { ...row, tenant_id: tenantId };
+}
+
+/** Logo, cover and up to 8 photos during sign-up. */
+const DRAFT_MAX = 10;
+
+/** A sign-up draft's photos, with the reserved business id filled in so URLs work. */
+export async function draftMedia(draftId: string, tenantId: string): Promise<Media[]> {
+  const rows = await sql<Media[]>`select * from media where draft_id = ${draftId} order by created_at`;
+  return rows.map((m) => ({ ...m, tenant_id: tenantId }));
+}
+
+/** Removes a draft's photos (files included): an abandoned sign-up, or one photo the person took out. */
+export async function deleteDraftMedia(draftId: string, tenantId: string, file?: string): Promise<void> {
+  const rows = await sql<Media[]>`delete from media where draft_id = ${draftId} ${file ? sql`and file = ${file}` : sql``} returning *`;
+  for (const m of rows) {
+    for (const f of [m.file, ...m.variants.map((w) => variantFile(m.file, w))]) {
+      await storage().remove(mediaKey(tenantId, f)).catch((err) => log.warn('draft media file not removed', { file: f, err }));
+    }
+  }
 }
 
 export async function setMediaAlt(tenantId: string, id: string, alt: { pt: string; en: string }): Promise<boolean> {

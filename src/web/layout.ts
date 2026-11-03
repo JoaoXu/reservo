@@ -5,8 +5,15 @@ import type { Tenant } from '../domain/tenants.ts';
 import { fontFor, homeHas, siteOf } from '../domain/sites.ts';
 import type { Font } from '../domain/design.ts';
 import { mediaUrl } from '../domain/media.ts';
+import { config } from '../config.ts';
 
-export const ASSET_VERSION = '12';
+/** The platform's own site (sign-up), linked from every business's footer. */
+function platformHome(): string {
+  const local = config.platformDomain === 'localhost';
+  return `${local ? 'http' : 'https'}://app.${config.platformDomain}${local ? `:${config.port}` : ''}/criar`;
+}
+
+export const ASSET_VERSION = '14';
 
 const DEFAULT_THEME = { ink: '#1d3a35', paper: '#eef2ee', accent: '#7a4e63', soft: '#dfe7e1' };
 
@@ -75,7 +82,7 @@ export function sitePage(ctx: Ctx, opts: PageOpts): SafeHtml {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${opts.title}</title>
 ${opts.description ? html`<meta name="description" content="${opts.description}">` : ''}
-${opts.noindex ? html`<meta name="robots" content="noindex">` : ''}
+${opts.noindex || !tenant.email_verified_at ? html`<meta name="robots" content="noindex">` : ''}
 <meta name="theme-color" content="${tenant.theme.paper ?? DEFAULT_THEME.paper}">
 ${FONT_FILES[font].map((f) => html`<link rel="preload" href="${f}" as="font" type="font/${f.endsWith('2') ? 'woff2' : 'woff'}" crossorigin>`)}
 <link rel="stylesheet" href="/static/css/site.css?v=${ASSET_VERSION}">
@@ -124,6 +131,6 @@ function siteFooter(ctx: Ctx): SafeHtml {
       <li><a href="https://www.livroreclamacoes.pt/" rel="noopener" target="_blank">${t(l, 'footer.complaints')}</a></li>
     </ul>
   </div>
-  <p class="footer-small">© ${year} ${c.legal_name || tenant.name}${c.nif ? html`, NIF ${c.nif}` : ''}. <a href="https://reservo.pt" rel="noopener">${t(l, 'footer.powered')}</a></p>
+  <p class="footer-small">© ${year} ${c.legal_name || tenant.name}${c.nif ? html`, NIF ${c.nif}` : ''}. <a href="${platformHome()}" rel="noopener">${t(l, 'footer.powered', { name: config.platformName })}</a></p>
 </footer>`;
 }

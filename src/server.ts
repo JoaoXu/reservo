@@ -17,11 +17,18 @@ import { startJobLoop } from './domain/jobs.ts';
 import { customPage, homePage, policyPage, privacyPage } from './web/site.ts';
 import { apiBookingStatus, apiCreateBooking, apiDays, apiSlots, bookingIcs, bookingPage, cancelByCustomer, manageBookingPage, paymentPage } from './web/booking.ts';
 import { cron, domainProbe, healthz, mockCheckoutPage, mockCheckoutSubmit, readyz, stripeWebhook } from './web/hooks.ts';
-import { accountPage, changeLanguage, changePassword, loginPage, loginSubmit, logout, requireAdmin, requireOwner } from './web/admin/auth.ts';
+import {
+  accountPage, changeLanguage, changePassword, loginPage, loginSubmit, logout, requireAdmin, requireOwner, resendVerification, setPasswordPage, setPasswordSubmit,
+  tokenSignIn, tokenSignInPage,
+} from './web/admin/auth.ts';
+import {
+  dpaPage, platformHome, signInPage, signInSubmit, signupPreview, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
+} from './web/signup.ts';
 import { adminSlots, agenda, bookingAction, bookingDetail, bookingList, bookingPay, newBookingForm, newBookingSubmit } from './web/admin/bookings.ts';
 import { serviceForm, serviceSave, servicesPage, staffForm, staffSave, teamPage, timeOffAdd, timeOffDelete, timeOffPage } from './web/admin/catalog.ts';
 import { settingsPage, settingsSave, stripeOnboard, stripeReturn } from './web/admin/settings.ts';
 import { pageAdd, pageDelete, pageDeleteConfirm, pageMove, siteAdminPage, siteDiscard, sitePublish, siteRestore, siteSave } from './web/admin/site.ts';
+import { hideOnboarding } from './web/admin/onboarding.ts';
 import {
   pageEditor, pageSave, sectionAdd, sectionChooser, sectionDelete, sectionDeleteConfirm, sectionEditor, sectionMove, sectionSave, sectionToggle, sectionUndo,
 } from './web/admin/pages.ts';
@@ -37,6 +44,25 @@ const platform = new Router()
   .post('/internal/cron', cron)
   .get('/media/t/:tenant/:file', localMedia)
   .post('/hooks/stripe', stripeWebhook);
+
+/** The platform's own pages, on its domain (bare, www. or app.) when no business uses that host. */
+const signup = new Router()
+  .get('/', platformHome)
+  .get('/criar', signupStart)
+  .get('/criar/endereco', signupSlugCheck)
+  .get('/criar/previa', signupPreview)
+  .get('/criar/:step', (ctx) => signupStep(ctx))
+  .post('/criar/:step', signupSave)
+  .get('/entrar', (ctx) => signInPage(ctx))
+  .post('/entrar', signInSubmit)
+  .get('/verificar/:token', verifyEmail)
+  .get('/termos', termsPage)
+  .get('/dpa', dpaPage);
+
+function isPlatformRoot(host: string): boolean {
+  const d = config.platformDomain;
+  return host === d || host === `www.${d}` || host === `app.${d}`;
+}
 
 /**
  * Public pages on a business's other hosts (www., the platform subdomain) move
@@ -72,6 +98,12 @@ const site = new Router()
   // Owner dashboard
   .get('/admin/login', loginPage)
   .post('/admin/login', loginSubmit)
+  .get('/admin/entrar/:token', tokenSignInPage)
+  .post('/admin/entrar/:token', tokenSignIn)
+  .get('/admin/palavra-passe/:token', (ctx) => setPasswordPage(ctx))
+  .post('/admin/palavra-passe/:token', setPasswordSubmit)
+  .post('/admin/onboarding/verify', o(resendVerification))
+  .post('/admin/onboarding/hide', o(hideOnboarding))
   .post('/admin/logout', a(logout))
   .get('/admin', a(agenda))
   .get('/admin/bookings', a(bookingList))
@@ -212,8 +244,16 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       } else {
         ctx.tenant = await tenantForHost(ctx.host);
         const moved = ctx.tenant && primaryDomainRedirect(ctx, ctx.tenant);
-        if (!ctx.tenant) {
-          reply = htmlReply(html`<!doctype html><meta charset="utf-8"><title>Reservo</title><p>Reservo: no studio is configured for ${ctx.host}.</p>`, 404);
+        if (!ctx.tenant && isPlatformRoot(ctx.host)) {
+          const lc = chooseLocale(ctx);
+          ctx.locale = lc.locale;
+          if (lc.setCookie) extraCookies.push(lc.setCookie);
+          const m = signup.match(ctx.method, ctx.path);
+          if (m === 'method') reply = errorPage(ctx, 405, 'Method not allowed');
+          else if (!m) reply = errorPage(ctx, 404, ctx.locale === 'en' ? 'This page doesn’t exist.' : 'Esta página não existe.');
+          else { ctx.params = m.params; reply = await (m.handler as Handler)(ctx); }
+        } else if (!ctx.tenant) {
+          reply = htmlReply(html`<!doctype html><meta charset="utf-8"><title>${config.platformName}</title><p>${config.platformName}: no business is configured for ${ctx.host}.</p>`, 404);
         } else if (moved) {
           reply = moved;
         } else {

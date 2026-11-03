@@ -1,5 +1,42 @@
 # Onboarding a business
 
+There are two ways in. Owners can sign up by themselves at
+`https://app.<platform domain>/criar` (today `app.reservo.joaoxu.dev/criar`),
+or the founder can prepare a client file before a visit (below).
+
+## Self-serve sign-up (`/criar`)
+
+Five steps, each a plain form that works on a phone without JavaScript;
+progress is saved on the server, so a refresh or coming back days later
+loses nothing (drafts last 7 days):
+
+1. **O negócio**: name, trade (massagem, cabeleireiro, barbearia, unhas),
+   address, phones, owner's name, email and mobile.
+2. **Serviços**: the trade's usual services, prices and times, to edit.
+3. **Equipa e horário**: who does the services (optional photos) and the
+   opening hours, the same for everyone at first (each person can get their
+   own in the dashboard).
+4. **Aspeto**: theme (cards show their own name and photo in each), colours,
+   logo, cover and up to 8 photos; "see my site in this theme" previews the
+   real site before it exists. Skippable.
+5. **Endereço e publicar**: `<slug>.<platform domain>`, checked live;
+   accept the terms and the data processing agreement (placeholders until a
+   lawyer has reviewed them; the accepted versions are recorded).
+
+Publishing creates the business in one go (trial, pay on the day, starter
+texts with their name and town, the default sections) and shows a button
+that signs them in for 5 minutes. They're emailed a link to confirm their
+email: the site isn't indexed until then, gets a reminder on day 10 and is
+suspended on day 14 (confirming brings it back). They sign in later with a
+password they choose, or with a link from `/entrar`. The agenda shows a
+first-steps checklist until they hide it. Emails need Brevo set up
+(`EMAIL_PROVIDER=brevo`); until then they're only logged.
+
+Limits: rate limits on every step, a honeypot field, three businesses per
+email per day. Assisted sign-ups (the founder runs the wizard with the
+owner, who then gets a "choose your password" email) start from `/ops`
+(phase 5 of the sites spec).
+
 ## Before the visit: write their client file
 
 Each business is one file, `clients/<slug>.json`: theme, colours, pages and sections,

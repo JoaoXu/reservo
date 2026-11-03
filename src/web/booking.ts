@@ -1,3 +1,4 @@
+import { config } from '../config.ts';
 // Public booking flow: the booking page, its JSON API, the payment page and
 // the customer's "manage booking" page.
 import { sql } from '../db.ts';
@@ -330,7 +331,7 @@ export async function bookingIcs(ctx: Ctx): Promise<Reply> {
   const esc = (s: string) => s.replace(/[\\;,]/g, (m) => `\\${m}`).replace(/\n/g, '\\n');
   const title = `${lget({ name_pt: b.service_name_pt, name_en: b.service_name_en }, 'name', b.locale)} | ${tenant.name}`;
   const ics = [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Reservo//PT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//${config.platformName}//PT`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     'BEGIN:VEVENT',
     `UID:${b.id}@reservo`,
     `DTSTAMP:${stamp(new Date())}`,

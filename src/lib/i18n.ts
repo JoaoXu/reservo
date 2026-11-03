@@ -26,7 +26,7 @@ const pt = {
   'footer.privacy': 'Privacidade',
   'footer.policy': 'Cancelamentos',
   'footer.complaints': 'Livro de Reclamações',
-  'footer.powered': 'Reservas online por Reservo',
+  'footer.powered': 'Reservas online por {name}',
   'weekday.0': 'Domingo', 'weekday.1': 'Segunda', 'weekday.2': 'Terça', 'weekday.3': 'Quarta',
   'weekday.4': 'Quinta', 'weekday.5': 'Sexta', 'weekday.6': 'Sábado',
 
@@ -186,7 +186,7 @@ const en: Record<MsgKey, string> = {
   'footer.privacy': 'Privacy',
   'footer.policy': 'Cancellations',
   'footer.complaints': 'Complaints book',
-  'footer.powered': 'Online booking by Reservo',
+  'footer.powered': 'Online booking by {name}',
   'weekday.0': 'Sunday', 'weekday.1': 'Monday', 'weekday.2': 'Tuesday', 'weekday.3': 'Wednesday',
   'weekday.4': 'Thursday', 'weekday.5': 'Friday', 'weekday.6': 'Saturday',
 

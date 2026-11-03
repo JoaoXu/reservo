@@ -40,6 +40,16 @@ async function deliver(m: Outgoing): Promise<void> {
             values (${m.tenant.id}, ${m.bookingId}, ${m.channel}, ${m.template}, ${maskRecipient(m.to)}, ${status}, ${error})`;
 }
 
+/**
+ * Emails about the owner's account rather than a booking (welcome, confirm
+ * your email, sign-in links): sent in the platform's name, logged against the
+ * business like every other message.
+ */
+export async function emailAccount(t: { id: string }, to: string, template: string, subject: string, text: string): Promise<void> {
+  const sender = { id: t.id, slug: '', name: config.platformName, content: {} } as unknown as Tenant;
+  await deliver({ tenant: sender, bookingId: null, template, channel: 'email', to, subject, text });
+}
+
 function maskRecipient(to: string): string {
   if (to.includes('@')) return to.replace(/^(.).*(@.*)$/, '$1***$2');
   return to.replace(/^(\+\d{3})\d+(\d{3})$/, '$1•••$2');

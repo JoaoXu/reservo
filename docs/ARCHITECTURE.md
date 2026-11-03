@@ -46,6 +46,15 @@ EventBridge, all in Terraform (`deploy/aws/`).
   read. Page addresses can't take the app's own paths; a section that fails
   its rules is refused on save and skipped (and logged) on render. Video
   sections embed only `youtube-nocookie.com` (the CSP's only `frame-src`).
+- **Self-serve sign-up** on the platform host (`app.<domain>/criar`): a
+  wizard draft on the server (cookie holds a random token, the row its
+  hash), photos stored under a business id the draft reserves, and one
+  transaction through the same `applyClient` as client files. Single-use
+  links (`login_tokens`, hashed) sign the owner in after publishing (5
+  minutes), confirm their email (the site is `noindex` until then), let an
+  assisted owner choose a password, and sign in from `/entrar` (which never
+  says whether an address has a business). Sites of owners who never confirm
+  are suspended after 14 days.
 - **The editor builds its forms from the same declarations**, so a new
   section type needs no editor code. Page and section edits are pure
   functions over the site JSON (`src/domain/site-edit.ts`), saved to the

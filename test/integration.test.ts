@@ -1030,6 +1030,202 @@ test('every section type and variant renders in every theme: no inline styles, b
   await applyClient(parseClientSpec(BARBER), { overwriteSite: true });
 });
 
+const APP = 'app.localhost';
+/** A browser going through the sign-up wizard on the platform host, keeping its cookie. */
+function wizard() {
+  let cookie = '';
+  const port = new URL(base).port;
+  const keep = (r: Res) => { const c = String(r.headers['set-cookie'] ?? ''); if (c.startsWith('signup=')) cookie = c.split(';')[0]; return r; };
+  return {
+    get: async (path: string) => keep(await call('GET', path, { host: APP, cookie })),
+    post: async (path: string, form: Record<string, string>) => keep(await call('POST', path, { host: APP, cookie, form })),
+    /** Steps 3 and 4 are multipart (they can carry photos). */
+    multi: async (path: string, form: Record<string, string>, files: { field: string; data: Buffer }[] = []) => {
+      const m = multipart([...Object.entries(form).map(([name, value]) => ({ name, value })), ...files.map((f) => ({ name: f.field, file: { filename: 'foto.png', data: f.data, type: 'image/png' } }))]);
+      return keep(await call('POST', path, { host: APP, cookie, raw: m.body, headers: { 'content-type': m.type, origin: `http://${APP}:${port}` } }));
+    },
+    get cookie() { return cookie; },
+  };
+}
+
+const businessForm = (trade: string, name: string, email: string) => ({
+  name, trade, address: 'Rua Direita 1', postal_code: '3000-001', city: 'Coimbra', phone: '912 000 777', whatsapp_same: 'on',
+  owner_name: 'Ana Dona', owner_email: email, owner_phone: '912 000 778', website: '',
+});
+
+test('sign-up: the platform host serves the wizard; a business for each trade, resumed after a refresh, with its presets', async () => {
+  await sql`delete from rate_limits`;
+  assert.equal((await call('GET', '/', { host: APP })).headers.location, '/criar');
+  assert.equal((await call('GET', '/criar', { host: APP })).headers.location, '/criar/1');
+  assert.match((await call('GET', '/criar/1', { host: APP })).text, /O negócio \| Marca-me/, 'the platform name comes from config');
+  assert.equal((await call('GET', '/criar/3', { host: APP })).headers.location, '/criar/1', 'no skipping ahead without a draft');
+
+  const expected: Record<string, { type: string; theme: string; services: number; open: number[] }> = {
+    barbearia: { type: 'barber', theme: 'barbearia', services: 7, open: [2, 3, 4, 5, 6] },
+    cabeleireiro: { type: 'salon', theme: 'salao', services: 7, open: [2, 3, 4, 5, 6] },
+    unhas: { type: 'nails', theme: 'salao', services: 7, open: [1, 2, 3, 4, 5, 6] },
+    massagem: { type: 'massage', theme: 'spa', services: 6, open: [1, 2, 3, 4, 5, 6] },
+  };
+  for (const [trade, want] of Object.entries(expected)) {
+    const w = wizard();
+    // Honeypot filled: nothing is created.
+    assert.equal((await w.post('/criar/1', { ...businessForm(trade, 'Bot', 'bot@x.example'), website: 'spam' })).status, 303);
+    assert.equal(w.cookie, '', 'no draft for a bot');
+    // Missing fields are named.
+    const bad = await w.post('/criar/1', { ...businessForm(trade, '', 'nope'), name: '' });
+    assert.equal(bad.status, 422);
+    assert.match(bad.text, /Preencha este campo/);
+
+    const name = `Teste ${trade}`;
+    assert.equal((await w.post('/criar/1', businessForm(trade, name, `${trade}@signup.example`))).headers.location, '/criar/2');
+    assert.ok(w.cookie, 'the draft lives behind an HttpOnly cookie');
+    // A refresh, or coming back later: the wizard resumes where it was.
+    assert.equal((await w.get('/criar')).headers.location, '/criar/2');
+    const services = formValues((await w.get('/criar/2')).text, '/criar/2');
+    assert.ok(services.name_0 && services.duration_0, 'services prefilled from the trade');
+    assert.equal((await w.post('/criar/2', services)).headers.location, '/criar/3');
+    const team = formValues((await w.get('/criar/3')).text, '/criar/3');
+    assert.equal(team.person_0, 'Ana Dona', 'the owner is the first person');
+    assert.equal((await w.multi('/criar/3', { ...team, person_1: 'Bruno' })).headers.location, '/criar/4');
+    const look = formValues((await w.get('/criar/4')).text, '/criar/4');
+    assert.equal(look.theme, want.theme, 'the trade’s theme is suggested');
+    const withPhoto = await w.multi('/criar/4', look, [{ field: 'cover', data: makePng(40, 30) }]);
+    assert.equal(withPhoto.headers.location, '/criar/5');
+    const preview = await w.get(`/criar/previa?tema=${want.theme}`);
+    assert.match(preview.text, new RegExp(`theme-${want.theme}`));
+    assert.match(preview.text, new RegExp(name), 'the preview shows their own business');
+    assert.match(preview.text, /<meta name="robots" content="noindex">/);
+
+    const slug = `teste-${trade}`;
+    const missingTerms = await w.post('/criar/5', { slug });
+    assert.equal(missingTerms.status, 422);
+    assert.match(missingTerms.text, /Aceite os termos/);
+    const done = await w.post('/criar/5', { slug, terms: 'on', dpa: 'on' });
+    assert.equal(done.status, 200);
+    assert.match(done.text, /O seu site está online/);
+    const loginUrl = /<a class="btn" href="([^"]+\/admin\/entrar\/[^"]+)">/.exec(done.text)![1];
+    assert.equal((await w.get('/criar')).headers.location, '/criar/1', 'the draft is gone after publishing');
+
+    const [t] = await sql<{ id: string; business_type: string; status: string; created_via: string; email_verified_at: Date | null; terms_version: string; dpa_version: string; terms_accepted_at: Date; payment_mode: string; site: { theme: string; pages: { sections: { type: string; data: Record<string, unknown> }[] }[] } }[]>`
+      select id, business_type, status, created_via, email_verified_at, terms_version, dpa_version, terms_accepted_at, payment_mode, site from tenants where slug = ${slug}`;
+    assert.deepEqual([t.business_type, t.status, t.created_via, t.email_verified_at, t.payment_mode], [want.type, 'trial', 'self', null, 'none']);
+    assert.ok(t.terms_version.startsWith('termos-') && t.dpa_version.startsWith('dpa-') && t.terms_accepted_at, 'the accepted documents are recorded');
+    assert.equal(t.site.theme, want.theme);
+    assert.deepEqual(t.site.pages[0].sections.map((x) => x.type), ['hero', 'services', 'team', 'about', 'hours_location', 'cta']);
+    const hero = t.site.pages[0].sections[0].data;
+    assert.match(String(hero.headline_pt), /Coimbra/, 'starter text with their town');
+    assert.ok(hero.photo, 'the cover uploaded during sign-up');
+    const [{ n: svc }] = await sql<{ n: number }[]>`select count(*)::int as n from services where tenant_id = ${t.id} and active`;
+    assert.equal(svc, want.services);
+    const days = (await sql<{ weekday: number }[]>`select distinct weekday from working_hours where tenant_id = ${t.id} order by weekday`).map((r) => r.weekday);
+    assert.deepEqual(days, want.open, 'the trade’s opening days');
+    assert.equal((await sql`select 1 from staff where tenant_id = ${t.id}`).length, 2);
+    const [m] = await sql<{ tenant_id: string; draft_id: string | null }[]>`select tenant_id, draft_id from media where file = ${hero.photo as string}`;
+    assert.deepEqual(m, { tenant_id: t.id, draft_id: null }, 'the sign-up photo now belongs to the business');
+    const site = await call('GET', '/', { host: `${slug}.localhost` });
+    assert.equal(site.status, 200);
+    assert.match(site.text, /<meta name="robots" content="noindex">/, 'not indexed until the email is confirmed');
+
+    // The one-time sign-in link works once.
+    const path = new URL(loginUrl).pathname;
+    const signIn = await call('GET', path, { host: `${slug}.localhost` });
+    assert.equal(signIn.status, 303);
+    assert.equal(signIn.headers.location, '/admin?ok=welcome');
+    const owner = String(signIn.headers['set-cookie']).split(';')[0];
+    const agenda = (await call('GET', '/admin', { host: `${slug}.localhost`, cookie: owner })).text;
+    assert.match(agenda, /Primeiros passos/);
+    assert.match(agenda, /Confirmar o seu email/);
+    assert.equal((await call('GET', path, { host: `${slug}.localhost` })).status, 404, 'used up');
+  }
+});
+
+test('sign-up: addresses, limits, email confirmation, sign-in links, assisted sign-ups, abandoned drafts and unconfirmed businesses', async () => {
+  await sql`delete from rate_limits`;
+  const { createDraft, publishDraft, createToken, jobSignupHousekeeping } = await import('../src/domain/signup.ts');
+  const check = async (slug: string) => (JSON.parse((await call('GET', `/criar/endereco?slug=${encodeURIComponent(slug)}`, { host: APP })).text) as { reason: string }).reason;
+  assert.equal(await check('casa-nova'), 'ok');
+  assert.equal(await check('admin'), 'reserved');
+  assert.equal(await check('www'), 'reserved');
+  assert.equal(await check('mare'), 'taken');
+  assert.equal(await check('teste-barbearia'), 'taken');
+  assert.equal(await check('Má-Ideia'), 'invalid');
+
+  // Email confirmation: once; it lets the site be indexed.
+  const [t] = await sql<{ id: string; owner: string }[]>`select t.id, u.id as owner from tenants t join users u on u.tenant_id = t.id where t.slug = 'teste-unhas'`;
+  const token = await createToken(t.id, t.owner, 'verify', 3600);
+  assert.match((await call('GET', `/verificar/${token}`, { host: APP })).text, /Email confirmado/);
+  assert.equal((await call('GET', `/verificar/${token}`, { host: APP })).status, 404);
+  invalidateTenantCache();
+  assert.doesNotMatch((await call('GET', '/', { host: 'teste-unhas.localhost' })).text, /name="robots"/);
+  // An expired sign-in link doesn't work; a sign-in link from an email asks first, then signs in once.
+  const expired = await createToken(t.id, t.owner, 'login', -1);
+  assert.equal((await call('GET', `/admin/entrar/${expired}`, { host: 'teste-unhas.localhost' })).status, 404);
+  const magic = await createToken(t.id, t.owner, 'magic', 600);
+  const asked = await call('GET', `/admin/entrar/${magic}`, { host: 'teste-unhas.localhost' });
+  assert.match(asked.text, /Entrar no painel/, 'an email scanner opening the link doesn’t use it');
+  assert.equal((await call('POST', `/admin/entrar/${magic}`, { host: 'teste-unhas.localhost', form: {} })).status, 303);
+  assert.equal((await call('POST', `/admin/entrar/${magic}`, { host: 'teste-unhas.localhost', form: {} })).status, 404);
+  assert.equal((await call('GET', `/admin/entrar/${magic}`, { host: 'teste-massagem.localhost' })).status, 404, 'a link only works on its own business');
+  // /entrar never says whether an address has a business.
+  const known = await call('POST', '/entrar', { host: APP, form: { email: 'unhas@signup.example' } });
+  const unknown = await call('POST', '/entrar', { host: APP, form: { email: 'ninguem@signup.example' } });
+  assert.equal(known.text.replace(/nonce="[^"]+"/, ''), unknown.text.replace(/nonce="[^"]+"/, ''));
+  const [{ n: magicLinks }] = await sql<{ n: number }[]>`select count(*)::int as n from login_tokens where tenant_id = ${t.id} and purpose = 'magic' and used_at is null`;
+  assert.equal(magicLinks, 1, 'a link was made for the real owner');
+
+  // At most three businesses per email per day.
+  const limited = async (slug: string) => {
+    const { draft } = await createDraft('10.0.0.9');
+    draft.data = {
+      business: { name: slug, trade: 'barbearia', address: 'R', postal_code: '1', city: 'Porto', phone: '+351912000001', whatsapp: '', instagram: '', owner_name: 'Ana', owner_email: 'limite@signup.example', owner_phone: '+351912000002' },
+      services: [{ name_pt: 'Corte', name_en: '', category: 'Cortes', category_en: 'Cuts', duration_min: 30, price_eur: 15, buffer_min: 5 }],
+      team: { people: [{ name: 'Ana', photo: '', services: 'all' }], hours: { 2: [540, 1140] }, lunch: false },
+      look: { theme: 'barbearia', palette: 'carvao', logo: '', cover: '', photos: [] }, slug,
+    };
+    return { draft, publish: () => publishDraft(draft) };
+  };
+  for (const n of [1, 2, 3]) await (await limited(`limite-${n}`)).publish();
+  await assert.rejects((await limited('limite-4')).publish(), /limit/);
+
+  // Assisted: no sign-in link; the owner is emailed a link to choose a password.
+  const assisted = await limited('assistido');
+  await sql`update signup_drafts set assisted_by = 'fundador' where id = ${assisted.draft.id}`;
+  assisted.draft.assisted_by = 'fundador';
+  const r = await assisted.publish();
+  assert.equal(r.loginUrl, null);
+  const [a] = await sql<{ id: string; created_via: string; owner: string; password_set: boolean }[]>`
+    select t.id, t.created_via, u.id as owner, u.password_set from tenants t join users u on u.tenant_id = t.id where t.slug = 'assistido'`;
+  assert.deepEqual([a.created_via, a.password_set], ['assisted', false]);
+  assert.equal((await sql`select 1 from login_tokens where tenant_id = ${a.id} and purpose = 'set_password'`).length, 1);
+  const choose = await createToken(a.id, a.owner, 'set_password', 600);
+  assert.match((await call('GET', `/admin/palavra-passe/${choose}`, { host: 'assistido.localhost' })).text, /Escolher palavra-passe/);
+  assert.equal((await call('POST', `/admin/palavra-passe/${choose}`, { host: 'assistido.localhost', form: { next: 'curta' } })).status, 422);
+  const set = await call('POST', `/admin/palavra-passe/${choose}`, { host: 'assistido.localhost', form: { next: 'uma-palavra-passe-longa' } });
+  assert.equal(set.status, 303);
+  assert.equal((await login('assistido.localhost', 'limite@signup.example', 'uma-palavra-passe-longa')).length > 0, true);
+
+  // Abandoned drafts go after 7 days, with their photos; unconfirmed businesses are reminded on day 10 and suspended on day 14.
+  const old = await limited('abandonado');
+  const { addMedia } = await import('../src/domain/media.ts');
+  const photo = await addMedia(old.draft.tenant_id, makePng(20, 20), { draftId: old.draft.id });
+  await sql`update signup_drafts set expires_at = now() - interval '1 hour' where id = ${old.draft.id}`;
+  await sql`update tenants set created_at = now() - interval '11 days' where slug = 'limite-1'`;
+  await sql`update tenants set created_at = now() - interval '15 days' where slug = 'limite-2'`;
+  const swept = await jobSignupHousekeeping();
+  assert.ok(swept.drafts >= 1 && swept.warned >= 1 && swept.suspended >= 1, JSON.stringify(swept));
+  assert.equal((await sql`select 1 from media where file = ${photo.file}`).length, 0, 'the abandoned photo is deleted');
+  assert.equal((await call('GET', `/media/t/${old.draft.tenant_id}/${photo.file}`)).status, 404, 'its file too');
+  const states = await sql<{ slug: string; status: string; verify_warned_at: Date | null }[]>`select slug, status, verify_warned_at from tenants where slug in ('limite-1', 'limite-2') order by slug`;
+  assert.deepEqual(states.map((x) => [x.slug, x.status, !!x.verify_warned_at]), [['limite-1', 'trial', true], ['limite-2', 'suspended', true]]);
+  invalidateTenantCache();
+  assert.equal((await call('GET', '/', { host: 'limite-2.localhost' })).status, 404, 'a suspended site is offline');
+  // Confirming the email brings it back.
+  const [l2] = await sql<{ id: string; owner: string }[]>`select t.id, u.id as owner from tenants t join users u on u.tenant_id = t.id where t.slug = 'limite-2'`;
+  await call('GET', `/verificar/${await createToken(l2.id, l2.owner, 'verify', 600)}`, { host: APP });
+  invalidateTenantCache();
+  assert.equal((await call('GET', '/', { host: 'limite-2.localhost' })).status, 200);
+});
+
 test('own domains: pending until checked, then primary; other hosts redirect, the dashboard stays', async () => {
   const { DomainError, addDomain, checkDomains, listDomains, removeDomain, setPrimary } = await import('../src/domain/domains.ts');
   const { config } = await import('../src/config.ts');

@@ -176,7 +176,15 @@ domain (registrar Namecheap, DNS delegated to Route 53), used only for testing
 until the product name and domain are decided.
 
 Not yet done / not verified:
-- **Sites spec: phase 3 built 3 Nov 2026, awaiting approval, not released**:
+- **Sites spec: phase 4 built 3 Nov 2026, awaiting approval, not released**:
+  the sign-up wizard on the platform host (`src/web/signup.ts`,
+  `src/domain/signup.ts`, `presets.ts`): 5 steps with a server-side draft,
+  preview of their own site per theme, publish through `applyClient`
+  (`signup` option), single-use links (`login_tokens`: login, verify,
+  set_password, magic), `/entrar`, `/verificar`, noindex until verified,
+  day-10 reminder and day-14 suspension, agenda checklist. Migration `010`.
+  Assisted mode waits for `/ops` (phase 5).
+- **Phase 3 committed (`8d3c4f0`), not released**:
   the site editor (`src/web/admin/site.ts` tabs and draft bar, `pages.ts`
   pages and sections, `fields.ts` forms generated from `SECTION_SPECS`,
   `src/domain/site-edit.ts` pure page/section edits and undo). Migration

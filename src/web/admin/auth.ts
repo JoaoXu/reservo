@@ -4,6 +4,7 @@ import { burnPasswordCheck, hashPassword, verifyPassword } from '../../lib/crypt
 import { HttpError, checkSameOrigin, htmlReply, readBody, redirect, type Ctx, type Handler, type Reply } from '../../http/core.ts';
 import { checkCsrf, createSession, destroySession, rateLimit } from '../../http/guards.ts';
 import { adminPage, csrfField, flashFrom, tr } from './layout.ts';
+import { createToken, peekToken, useToken } from '../../domain/signup.ts';
 
 /** Wraps an admin handler: requires a session and checks CSRF on POST. */
 export function requireAdmin(h: Handler): Handler {
@@ -47,6 +48,73 @@ export function loginPage(ctx: Ctx): Reply {
   return loginForm(ctx);
 }
 
+function linkExpired(ctx: Ctx): Reply {
+  const l = ctx.locale;
+  return htmlReply(adminPage(ctx, { title: tr(l, 'Link inválido', 'Invalid link'), body: html`<section class="login"><h1>${ctx.tenant!.name}</h1>
+    <p>${tr(l, 'Este link já foi usado ou expirou.', 'This link was used already or has expired.')}</p>
+    <p><a class="btn" href="/admin/login">${tr(l, 'Entrar com palavra-passe', 'Sign in with a password')}</a></p></section>` }), 404);
+}
+
+/**
+ * /admin/entrar/<token>: the link right after sign-up signs in at once (the
+ * browser was just redirected here). A link from an email first shows a
+ * button: email scanners open links, and a single-use link must survive that.
+ */
+export async function tokenSignInPage(ctx: Ctx): Promise<Reply> {
+  const l = ctx.locale;
+  const purpose = await peekToken(ctx.params.token, ['login', 'magic'], ctx.tenant!.id);
+  if (!purpose) return linkExpired(ctx);
+  if (purpose === 'login') return tokenSignIn(ctx);
+  return htmlReply(adminPage(ctx, { title: tr(l, 'Entrar', 'Sign in'), body: html`<section class="login"><h1>${ctx.tenant!.name}</h1>
+    <form method="post" action="/admin/entrar/${ctx.params.token}" class="form"><button class="btn" type="submit">${tr(l, 'Entrar no painel', 'Sign in to the dashboard')}</button></form></section>` }));
+}
+
+export async function tokenSignIn(ctx: Ctx): Promise<Reply> {
+  if (ctx.method === 'POST') checkSameOrigin(ctx);
+  const t = await useToken(ctx.params.token, ['login', 'magic'], ctx.tenant!.id);
+  if (!t) return linkExpired(ctx);
+  await sql`update users set last_login_at = now() where id = ${t.user_id}`;
+  const setCookie = await createSession(ctx, t.user_id, t.tenant_id);
+  return redirect(t.purpose === 'login' ? '/admin?ok=welcome' : '/admin', 303, { 'set-cookie': setCookie });
+}
+
+/** /admin/palavra-passe/<token>: an owner created without a password chooses one (assisted sign-up, or later). */
+export async function setPasswordPage(ctx: Ctx, error = ''): Promise<Reply> {
+  const l = ctx.locale;
+  if (!(await peekToken(ctx.params.token, ['set_password'], ctx.tenant!.id))) return linkExpired(ctx);
+  return htmlReply(adminPage(ctx, { title: tr(l, 'Escolher palavra-passe', 'Choose a password'), body: html`<section class="login"><h1>${ctx.tenant!.name}</h1>
+    <form method="post" action="/admin/palavra-passe/${ctx.params.token}" class="form">
+      ${error ? html`<p class="flash flash-error" role="alert">${error}</p>` : ''}
+      <label>${tr(l, 'Nova palavra-passe (mín. 10 caracteres)', 'New password (at least 10 characters)')}<input type="password" name="next" autocomplete="new-password" minlength="10" required></label>
+      <button class="btn" type="submit">${tr(l, 'Guardar e entrar', 'Save and sign in')}</button>
+    </form></section>` }), error ? 422 : 200);
+}
+
+export async function setPasswordSubmit(ctx: Ctx): Promise<Reply> {
+  checkSameOrigin(ctx);
+  const l = ctx.locale;
+  const next = String((await readBody(ctx)).next ?? '');
+  if (next.length < 10 || next.length > 200) return setPasswordPage(ctx, tr(l, 'A palavra-passe precisa de pelo menos 10 caracteres.', 'The password needs at least 10 characters.'));
+  const t = await useToken(ctx.params.token, ['set_password'], ctx.tenant!.id);
+  if (!t) return linkExpired(ctx);
+  await sql`update users set password_hash = ${await hashPassword(next)}, password_set = true, last_login_at = now() where id = ${t.user_id}`;
+  await sql`delete from sessions where user_id = ${t.user_id}`;
+  const setCookie = await createSession(ctx, t.user_id, t.tenant_id);
+  return redirect('/admin?ok=password', 303, { 'set-cookie': setCookie });
+}
+
+/** Sends a new "confirm your email" link (from the dashboard's checklist). */
+export async function resendVerification(ctx: Ctx): Promise<Reply> {
+  const { emailAccount } = await import('../../domain/notify.ts');
+  const { platformBaseUrl } = await import('../../domain/signup.ts');
+  if (await rateLimit(`verify:${ctx.tenant!.id}`, 3, 3600)) {
+    const link = `${platformBaseUrl()}/verificar/${await createToken(ctx.tenant!.id, ctx.session!.userId, 'verify', 30 * 86400)}`;
+    await emailAccount(ctx.tenant!, ctx.session!.email, 'verify', `${ctx.tenant!.name}: confirme o seu email`,
+      ['Confirme o seu email para o site aparecer no Google:', link].join('\n'));
+  }
+  return redirect('/admin?ok=sent');
+}
+
 export async function loginSubmit(ctx: Ctx): Promise<Reply> {
   checkSameOrigin(ctx);
   const l = ctx.locale;
@@ -73,9 +141,10 @@ export async function logout(ctx: Ctx): Promise<Reply> {
   return redirect('/admin/login', 303, { 'set-cookie': setCookie });
 }
 
-export function accountPage(ctx: Ctx, error = ''): Reply {
+export async function accountPage(ctx: Ctx, error = ''): Promise<Reply> {
   const l = ctx.locale;
   const s = ctx.session!;
+  const [{ password_set }] = await sql<{ password_set: boolean }[]>`select password_set from users where id = ${s.userId}`;
   return htmlReply(adminPage(ctx, {
     title: tr(l, 'Conta', 'Account'),
     flash: error ? { kind: 'error', text: error } : flashFrom(ctx),
@@ -86,9 +155,10 @@ export function accountPage(ctx: Ctx, error = ''): Reply {
         <select name="locale"><option value="pt" ${l === 'pt' ? 'selected' : ''}>Português</option><option value="en" ${l === 'en' ? 'selected' : ''}>English</option></select></label>
       <button class="btn btn-quiet" type="submit">${tr(l, 'Guardar', 'Save')}</button>
     </form>
-    <h2>${tr(l, 'Alterar palavra-passe', 'Change password')}</h2>
+    <h2>${password_set ? tr(l, 'Alterar palavra-passe', 'Change password') : tr(l, 'Escolher uma palavra-passe', 'Choose a password')}</h2>
+    ${password_set ? '' : html`<p class="muted">${tr(l, 'Ainda não tem palavra-passe: entrou por um link. Escolha uma para entrar quando quiser.', 'You don’t have a password yet: you came in through a link. Choose one to sign in whenever you like.')}</p>`}
     <form method="post" action="/admin/account/password" class="form">${csrfField(ctx)}
-      <label>${tr(l, 'Palavra-passe atual', 'Current password')}<input type="password" name="current" autocomplete="current-password" required></label>
+      ${password_set ? html`<label>${tr(l, 'Palavra-passe atual', 'Current password')}<input type="password" name="current" autocomplete="current-password" required></label>` : ''}
       <label>${tr(l, 'Nova palavra-passe (mín. 10 caracteres)', 'New password (at least 10 characters)')}<input type="password" name="next" autocomplete="new-password" minlength="10" required></label>
       <button class="btn" type="submit">${tr(l, 'Alterar palavra-passe', 'Change password')}</button>
     </form>`,
@@ -100,10 +170,11 @@ export async function changePassword(ctx: Ctx): Promise<Reply> {
   const body = await readBody(ctx);
   const current = String(body.current ?? '');
   const next = String(body.next ?? '');
-  const [u] = await sql<{ password_hash: string }[]>`select password_hash from users where id = ${ctx.session!.userId}`;
-  if (!(await verifyPassword(current, u.password_hash))) return accountPage(ctx, tr(l, 'A palavra-passe atual está errada.', 'The current password is wrong.'));
+  const [u] = await sql<{ password_hash: string; password_set: boolean }[]>`select password_hash, password_set from users where id = ${ctx.session!.userId}`;
+  // Owners who came in through a link and never had a password don't need the current one.
+  if (u.password_set && !(await verifyPassword(current, u.password_hash))) return accountPage(ctx, tr(l, 'A palavra-passe atual está errada.', 'The current password is wrong.'));
   if (next.length < 10 || next.length > 200) return accountPage(ctx, tr(l, 'A nova palavra-passe precisa de pelo menos 10 caracteres.', 'The new password needs at least 10 characters.'));
-  await sql`update users set password_hash = ${await hashPassword(next)} where id = ${ctx.session!.userId}`;
+  await sql`update users set password_hash = ${await hashPassword(next)}, password_set = true where id = ${ctx.session!.userId}`;
   // Sign out every other device.
   await sql`delete from sessions where user_id = ${ctx.session!.userId} and csrf_token <> ${ctx.session!.csrf}`;
   return redirect('/admin/account?ok=password');

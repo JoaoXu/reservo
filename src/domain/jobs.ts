@@ -1,6 +1,7 @@
 // Background jobs. Each job takes a Postgres advisory lock, so any number of
 // app replicas (or a scheduler hitting /internal/cron) can run them safely:
 // only one instance works at a time, the others skip.
+import { jobSignupHousekeeping } from './signup.ts';
 import { sql } from '../db.ts';
 import { config } from '../config.ts';
 import { log } from '../lib/log.ts';
@@ -74,6 +75,9 @@ export async function jobReconcilePayments(): Promise<number> {
 /** GDPR housekeeping: anonymise long-inactive customers, drop old sessions. */
 export async function jobHousekeeping(): Promise<void> {
   await sql`delete from sessions where expires_at < now()`;
+  await sql`delete from login_tokens where expires_at < now() - interval '1 day'`;
+  const signups = await jobSignupHousekeeping();
+  if (signups.drafts || signups.warned || signups.suspended) log.info('signup housekeeping', signups);
   await sql`delete from rate_limits where window_start < now() - interval '1 day'`;
   const anon = await sql`
     update customers c set name = 'Cliente removido', phone = 'anon-' || c.id, email = null, notes = '',
