@@ -2,12 +2,13 @@
 
 ## Before the visit: write their client file
 
-Each business is one file, `clients/<slug>.json`: texts, colours, sections,
+Each business is one file, `clients/<slug>.json`: theme, colours, pages and sections,
 services, team and hours, gathered from their Instagram, Google listing or
 price sheet. Owners rarely do this themselves, and a site with their real
 prices is what sells it. Start from the fictional demo closest to them:
-`clients/mare.json` (massage, Classic template) or `clients/navalha.json`
-(barbershop, Studio template).
+`clients/mare.json` (massage, spa theme), `clients/navalha.json` (barbershop,
+barbearia theme) or `clients/esmalte.json` (nail salon, salão theme, with a
+second page).
 
 ```bash
 cp clients/mare.json clients/casa-lotus.json   # then edit it
@@ -30,23 +31,42 @@ password appears in the task output printed by `run-task.sh`.
 | Field | Notes |
 |---|---|
 | `slug` | Lowercase letters, digits, dashes. Becomes `<slug>.<platform domain>`. |
-| `name`, `business_type` | `massage`, `salon`, `barber` or `beauty`. The type sets the wording ("Terapeuta", "Barbeiro", "Serviços"...). |
+| `name`, `business_type` | `massage`, `salon`, `barber` or `nails` (`beauty` only for older businesses). The type sets the wording ("Terapeuta", "Barbeiro", "Técnica"...). |
 | `status` | `trial` (default for new), `active`, or `demo` (simulated payments; only for the fictional demos). |
 | `owner` | `{ "email", "name" }`. Created once; an existing password is never touched. Demos only: `password`, so the demo login can be shared. |
 | `booking` | `slot_interval_min` (10/15/20/30/60), `min_lead_hours`, `max_advance_days`, `cancel_window_hours`. |
 | `payments` | `mode` (`none`/`deposit`/`full`), `deposit_percent`, `pay_at_studio_allowed`, `provider` (`none`/`stripe`; `mock` for demos). `stripe` takes effect once the owner connects their Stripe account in the dashboard. |
-| `site.content` | Texts in `_pt`/`_en`, address, `map_url` (https), `phone`, `whatsapp` (`+351…`), `email`, `instagram`, `legal_name`, `nif`. |
-| `site.template` | `classic` (calm, serif; massage, spa, beauty) or `studio` (bold, dark; barbers, salons). |
-| `site.theme` | `palette`: `salvia`, `terracota`, `carvao`, `rosa`, `oceano`, `oliva`; any of `ink`, `paper`, `accent`, `soft` (`#rrggbb`) override it and must keep 4.5:1 contrast. `font`: `serif` or `sans` (defaults to the template's). `logo` and `cover`: image paths (see below). |
-| `site.sections` | Order and visibility of `hero`, `services`, `about`, `team`, `gallery`, `testimonials`, `faq`, `visit`. Services can't be hidden; empty sections don't show. |
-| `site.gallery[]` | Up to 12 `{ "image", "alt_pt", "alt_en" }`. |
-| `site.testimonials[]` | Up to 6 `{ "quote_pt", "quote_en", "author" }`. Real clients, with permission. |
-| `site.faq[]` | Up to 12 `{ "q_pt", "a_pt", "q_en", "a_en" }`. |
+| `site.theme` | `spa` (calm, light serif, tide line; massage and spa), `salao` (light, geometric type, arched photos; hair and nails) or `barbearia` (dark, condensed type, framed price board; barbers). |
+| `site.look` | `palette` (each theme has its own presets first: spa `salvia`/`terracota`/`oceano`/`oliva`, salão `rosa`/`lilas`/`menta`/`coral`, barbearia `carvao`/`noite`/`sangue`/`oficina`; any preset works); any of `ink`, `paper`, `accent`, `soft` (`#rrggbb`) override it and must keep 4.5:1 contrast. `font`: one of the theme's pairings (spa `serif`/`sans`, salão `geometric`/`serif`, barbearia `condensed`/`sans`). `logo`: image path. |
+| `site.content` | Business details: address, `postal_code`, `city`, `map_url` (https), `phone`, `whatsapp` (`+351…`), `email`, `instagram`, `legal_name`, `nif`, `policy_pt`/`policy_en`. |
+| `site.pages[]` | The home page first (`"slug": ""`), then up to 9 more (`"slug": "historia"`, `title_pt`, `title_en`; shown in the menu unless `"show_in_nav": false`). Addresses: 2–40 lowercase letters, digits, hyphens, not one the app uses (`marcar`, `admin`...). |
+| `pages[].sections[]` | `{ "type", "variant", "data" }`, optionally `"visible": false`. Types and variants are listed below; `data` holds that type's fields, texts as `<field>_pt` / `<field>_en`, photo fields as image paths. The same rules as the dashboard apply, and every problem is reported. |
 | `services[]` | `name_pt` (the key, keep it stable), `name_en`, `category`, `category_en`, descriptions, `duration_min`, `buffer_min`, `price_eur`. |
 | `staff[]` | `name` (the key), titles and bios, optional `photo` (image path), `services` (`"all"` or a list of `name_pt`), `hours` like `{ "mon": ["10:00-13:00", "14:00-19:00"] }`. |
 
+### Section types
+
+| Type | Variants | Fields in `data` |
+|---|---|---|
+| `hero` | `photo`, `split`, `text` | `headline`, `intro`, `photo`, `openings` (show next free times; default true) |
+| `services` | `list`, `cards`, `board` | `title`, `note`, `categories` (empty = all) |
+| `team` | `grid`, `list` | `title`, `intro` (the whole team is shown) |
+| `about` | `text`, `photo_left`, `photo_right` | `title`, `body` (blank line = new paragraph), `photo`, `photo2` |
+| `history` | `timeline`, `alternating` | `title`, `entries[]`: `label` (e.g. a year), `title`, `text`, `photo` (up to 20) |
+| `gallery` | `grid`, `masonry`, `row` | `title`, `photos[]`: `file`, `alt_pt`, `alt_en` (up to 30) |
+| `reviews` | `cards`, `quote` | `title`, `items[]`: `quote`, `name`, `date`. Only real customers' words, with permission |
+| `faq` | `accordion` | `title`, `items[]`: `q`, `a` (up to 20) |
+| `hours_location` | `columns`, `compact` | `title`, `note` (address and hours come from the business) |
+| `text_image` | `image_left`, `image_right` | `title`, `body`, `photo`, `button`, `link` |
+| `banner` | `bar` (above the header), `block` | `text`, `until` (YYYY-MM-DD; hidden after), `link` |
+| `cta` | `centred`, `split` | `title`, `text`, `button` (books an appointment) |
+| `video` | `embed` | `title`, `url` (YouTube; played from youtube-nocookie.com) |
+
+`link` is `"booking"`, `"page:<slug>"` or an `https://` address. Texts are
+plain (no HTML); a blank line starts a new paragraph.
+
 **Images** are paths relative to the client file, e.g. put the business's
-photos in `clients/casa-lotus/` and write `"cover": "casa-lotus/sala.jpg"`.
+photos in `clients/casa-lotus/` and write `"photo": "casa-lotus/sala.jpg"`.
 `tenant:apply` uploads them into the business's photo library (named by
 content, so re-applying never duplicates) after the same checks as dashboard
 uploads: JPEG, PNG or WebP by content, turned upright, metadata stripped,
@@ -68,7 +88,7 @@ owner manages those themselves.
 
 In the dashboard, **Fotos** is the photo library (uploads are resized on the
 owner's phone and stripped of GPS location before they leave it), and
-**Site** holds the texts, look (template, colours, font, logo, cover photo),
+**Site** holds the texts, look (theme, colours, font, logo, cover photo),
 section order, gallery, testimonials and FAQ. Changes go into a draft; **Preview** shows it on their real site to signed-in users only;
 **Publish** makes it live; **History** can restore any earlier version.
 

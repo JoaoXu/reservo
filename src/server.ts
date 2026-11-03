@@ -14,7 +14,7 @@ import {
 import { loadSession } from './http/guards.ts';
 import { tenantBaseUrl, tenantForHost, type Tenant } from './domain/tenants.ts';
 import { startJobLoop } from './domain/jobs.ts';
-import { homePage, policyPage, privacyPage } from './web/site.ts';
+import { customPage, homePage, policyPage, privacyPage } from './web/site.ts';
 import { apiBookingStatus, apiCreateBooking, apiDays, apiSlots, bookingIcs, bookingPage, cancelByCustomer, manageBookingPage, paymentPage } from './web/booking.ts';
 import { cron, domainProbe, healthz, mockCheckoutPage, mockCheckoutSubmit, readyz, stripeWebhook } from './web/hooks.ts';
 import { accountPage, changeLanguage, changePassword, loginPage, loginSubmit, logout, requireAdmin, requireOwner } from './web/admin/auth.ts';
@@ -109,7 +109,9 @@ const site = new Router()
   .post('/admin/customers/:id/erase', o(customerErase))
   .get('/admin/account', a((ctx) => accountPage(ctx)))
   .post('/admin/account/password', a(changePassword))
-  .post('/admin/account/language', a(changeLanguage));
+  .post('/admin/account/language', a(changeLanguage))
+  // Pages the business added (/<address>); last, so the app's own paths win.
+  .get('/:page', customPage);
 
 // --- Static files -------------------------------------------------------------
 const PUBLIC_DIR = join(import.meta.dirname, '..', 'public');

@@ -2,26 +2,34 @@ import { html, raw, type SafeHtml } from '../lib/html.ts';
 import { t, tb, type Locale } from '../lib/i18n.ts';
 import type { Ctx } from '../http/core.ts';
 import type { Tenant } from '../domain/tenants.ts';
-import { normalizeSite, sectionEnabled } from '../domain/sites.ts';
-import { TEMPLATE_INFO, type Font } from '../domain/design.ts';
+import { fontFor, homeHas, siteOf } from '../domain/sites.ts';
+import type { Font } from '../domain/design.ts';
 import { mediaUrl } from '../domain/media.ts';
 
-export const ASSET_VERSION = '7';
+export const ASSET_VERSION = '10';
 
 const DEFAULT_THEME = { ink: '#1d3a35', paper: '#eef2ee', accent: '#7a4e63', soft: '#dfe7e1' };
 
-/** The font pairing: the theme's choice, else the template's default. */
+/** The font pairing: the owner's choice if the theme offers it, else the theme's default. */
 export function siteFont(tenant: Tenant): Font {
-  const f = tenant.theme.font;
-  return f === 'serif' || f === 'sans' ? f : TEMPLATE_INFO[normalizeSite(tenant.site).template].font;
+  return fontFor(siteOf(tenant).theme, tenant.theme.font);
 }
+
+// Which font files each pairing needs (preloaded so headings don't jump).
+const FONT_FILES: Record<Font, string[]> = {
+  serif: ['/static/fonts/newsreader.woff'], sans: [], condensed: ['/static/fonts/oswald.woff2'], geometric: ['/static/fonts/jost.woff2'],
+};
 
 /** Theme colours as CSS custom properties; values are validated hex at save time. */
 export function themeStyle(tenant: Tenant, nonce: string, extra = ''): SafeHtml {
   const th = { ...DEFAULT_THEME, ...tenant.theme };
   const hex = (v: string | undefined, d: string) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
-  // Headings use --serif; the sans pairing points it at the body font.
-  const font = siteFont(tenant) === 'sans' ? ';--serif:var(--sans)' : '';
+  // Headings use --serif; the other pairings point it (and for Jost, the body) at their font.
+  const font = {
+    serif: '', sans: ';--serif:var(--sans)',
+    condensed: ';--serif:"Oswald","Arial Narrow",sans-serif',
+    geometric: ';--serif:"Jost","Futura",system-ui,sans-serif;--sans:"Jost","Futura",system-ui,sans-serif',
+  }[siteFont(tenant)];
   return raw(`<style nonce="${nonce}">:root{--ink:${hex(th.ink, DEFAULT_THEME.ink)};--paper:${hex(th.paper, DEFAULT_THEME.paper)};--accent:${hex(th.accent, DEFAULT_THEME.accent)};--soft:${hex(th.soft, DEFAULT_THEME.soft)}${font}}${extra}</style>`);
 }
 
@@ -49,12 +57,17 @@ interface PageOpts {
   preview?: boolean;
   /** Extra CSS for this page, built only from validated values (photo colours). */
   css?: string;
+  /** Announcements shown above the header. */
+  banner?: SafeHtml;
 }
 
 export function sitePage(ctx: Ctx, opts: PageOpts): SafeHtml {
   const tenant = ctx.tenant!;
   const l: Locale = ctx.locale;
   const logo = mediaUrl(tenant.id, tenant.theme.logo_file);
+  const site = siteOf(tenant);
+  const font = fontFor(site.theme, tenant.theme.font);
+  const navPages = site.pages.filter((p) => p.slug && p.show_in_nav);
   return html`<!doctype html>
 <html lang="${l === 'en' ? 'en' : 'pt-PT'}">
 <head>
@@ -64,20 +77,23 @@ export function sitePage(ctx: Ctx, opts: PageOpts): SafeHtml {
 ${opts.description ? html`<meta name="description" content="${opts.description}">` : ''}
 ${opts.noindex ? html`<meta name="robots" content="noindex">` : ''}
 <meta name="theme-color" content="${tenant.theme.paper ?? DEFAULT_THEME.paper}">
-${siteFont(tenant) === 'serif' ? html`<link rel="preload" href="/static/fonts/newsreader.woff" as="font" type="font/woff" crossorigin>` : ''}
+${FONT_FILES[font].map((f) => html`<link rel="preload" href="${f}" as="font" type="font/${f.endsWith('2') ? 'woff2' : 'woff'}" crossorigin>`)}
 <link rel="stylesheet" href="/static/css/site.css?v=${ASSET_VERSION}">
+<link rel="stylesheet" href="/static/css/themes/${site.theme}.css?v=${ASSET_VERSION}">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 ${themeStyle(tenant, ctx.nonce, opts.css)}
 </head>
-<body class="${opts.bodyClass ?? ''} tpl-${normalizeSite(tenant.site).template} font-${siteFont(tenant)}">
+<body class="${opts.bodyClass ?? ''} theme-${site.theme} font-${font}">
 <a class="skip" href="#main">${l === 'en' ? 'Skip to content' : 'Saltar para o conteúdo'}</a>
 ${opts.preview ? html`<div class="preview-bar" role="status">${t(l, 'site.preview_banner')} <a href="/admin/site">${t(l, 'site.preview_back')}</a></div>` : ''}
+${opts.banner ?? ''}
 <header class="topbar">
   <a class="wordmark" href="/">${logo ? html`<img src="${logo}" alt="${tenant.name}">` : tenant.name}</a>
   <nav class="topnav" aria-label="${l === 'en' ? 'Main' : 'Principal'}">
-    ${sectionEnabled(tenant.site, 'services') ? html`<a href="/#tratamentos">${tb(l, tenant.business_type, 'nav.services')}</a>` : ''}
-    ${sectionEnabled(tenant.site, 'team') ? html`<a href="/#equipa">${t(l, 'nav.team')}</a>` : ''}
-    ${sectionEnabled(tenant.site, 'visit') ? html`<a href="/#visite">${t(l, 'nav.visit')}</a>` : ''}
+    ${homeHas(site, 'services') ? html`<a href="/#tratamentos">${tb(l, tenant.business_type, 'nav.services')}</a>` : ''}
+    ${homeHas(site, 'team') ? html`<a href="/#equipa">${t(l, 'nav.team')}</a>` : ''}
+    ${homeHas(site, 'hours_location') ? html`<a href="/#visite">${t(l, 'nav.visit')}</a>` : ''}
+    ${navPages.map((p) => html`<a href="/${p.slug}">${l === 'en' && p.title_en ? p.title_en : p.title_pt}</a>`)}
     <a class="lang" href="${langHref(ctx)}" hreflang="${l === 'pt' ? 'en' : 'pt'}">${t(l, 'lang.switch')}</a>
   </nav>
   <a class="btn btn-small" href="/marcar">${t(l, 'nav.book')}</a>

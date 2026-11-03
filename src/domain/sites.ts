@@ -3,10 +3,16 @@
 // Publishing copies the version into tenants.name/content/theme/site, so
 // everything that reads the tenant (site, messages, footer) sees the
 // published version without knowing about versions.
+//
+// A site is a theme and a list of pages, each a list of sections (see
+// domain/sections.ts). Sites stored in the older shape (one page with a fixed
+// set of sections, texts in `content`) are converted when read, so nothing
+// needs rewriting at deploy time; the next save stores the new shape.
 import { sql, type Tx } from '../db.ts';
-import { SECTION_TYPES, invalidateTenantCache, type SectionType, type SiteConfig, type Tenant, type TenantContent, type TenantTheme } from './tenants.ts';
-import { TEMPLATES, type Template } from './design.ts';
-import { FILE_RE } from './media.ts';
+import { log } from '../lib/log.ts';
+import { invalidateTenantCache, type Page, type SiteConfig, type Tenant, type TenantContent, type TenantTheme } from './tenants.ts';
+import { THEMES, THEME_INFO, type Font, type Theme } from './design.ts';
+import { SECTION_ID_RE, checkSection, newSectionId, type Obj, type Section, type SectionType } from './sections.ts';
 
 export interface SiteVersion {
   id: string;
@@ -16,7 +22,7 @@ export interface SiteVersion {
   name: string;
   content: TenantContent;
   theme: TenantTheme;
-  site: Partial<SiteConfig>;
+  site: Record<string, unknown>;
   note: string;
   created_by: string;
   created_at: Date;
@@ -31,64 +37,163 @@ export interface SiteFields {
   site: SiteConfig;
 }
 
-export const LIMITS = { gallery: 12, testimonials: 6, faq: 12 } as const;
+export const MAX_PAGES = 10;
+export const MAX_SECTIONS = 30;
+/** Paths the app itself uses; a page can't take them. */
+export const RESERVED_SLUGS = new Set([
+  'marcar', 'reserva', 'admin', 'api', 'static', 'media', 'pay', 'hooks', 'privacidade', 'cancelamentos', 'criar', 'ops', 'healthz', 'readyz',
+  'internal', 'entrar', 'verificar', 'favicon.ico', 'robots.txt', 'sitemap.xml',
+]);
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])$/;
 
-export function defaultSite(): SiteConfig {
-  return { template: 'classic', sections: SECTION_TYPES.map((type) => ({ type, enabled: true })), gallery: [], testimonials: [], faq: [] };
+export function slugProblem(slug: string): string | null {
+  if (!SLUG_RE.test(slug)) return 'use 2 to 40 lowercase letters, digits and hyphens';
+  if (RESERVED_SLUGS.has(slug)) return 'this address is used by the site itself';
+  return null;
 }
 
-type Obj = Record<string, unknown>;
-const text = (o: Obj, k: string, max: number): string => (typeof o[k] === 'string' ? (o[k] as string).trim().replace(/\u0000/g, '').slice(0, max) : '');
+export class SiteError extends Error {
+  readonly problems: string[];
+  constructor(problems: string[]) {
+    super(`Invalid site:\n  ${problems.join('\n  ')}`);
+    this.problems = problems;
+  }
+}
+
+const str = (o: Obj, k: string, max: number): string => (typeof o[k] === 'string' ? (o[k] as string).trim().replace(/\u0000/g, '').slice(0, max) : '');
 const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter((x): x is Obj => !!x && typeof x === 'object') : []);
 
-/**
- * Cleans a stored or submitted layout: known section types only, each once,
- * in the given order; missing types are inserted at their default position
- * (enabled) so new section types show up on existing sites. Services must
- * stay on: it's how people book. Lists are trimmed to their limits and rows
- * without their required text are dropped. Gallery items are library file
- * names; anything else (e.g. an old external link) is dropped.
- */
-export function normalizeSite(raw: unknown): SiteConfig {
-  const input = (raw && typeof raw === 'object' ? raw : {}) as Obj;
-  const seen = new Set<SectionType>();
-  const sections: SiteConfig['sections'] = [];
-  for (const s of list(input.sections)) {
-    const type = s.type;
-    if (typeof type !== 'string' || !(SECTION_TYPES as readonly string[]).includes(type) || seen.has(type as SectionType)) continue;
-    seen.add(type as SectionType);
-    sections.push({ type: type as SectionType, enabled: type === 'services' || s.enabled !== false });
-  }
-  for (const [i, type] of SECTION_TYPES.entries()) {
-    if (seen.has(type)) continue;
-    // Before the first present section that comes later in the default order.
-    const later = sections.findIndex((x) => SECTION_TYPES.indexOf(x.type) > i);
-    sections.splice(later < 0 ? sections.length : later, 0, { type, enabled: true });
-  }
-
-  const gallery = list(input.gallery)
-    .map((g) => ({ file: text(g, 'file', 60), alt_pt: text(g, 'alt_pt', 140), alt_en: text(g, 'alt_en', 140) }))
-    .filter((g) => FILE_RE.test(g.file))
-    .slice(0, LIMITS.gallery);
-  const testimonials = list(input.testimonials)
-    .map((q) => ({ quote_pt: text(q, 'quote_pt', 400), quote_en: text(q, 'quote_en', 400), author: text(q, 'author', 60) }))
-    .filter((q) => q.quote_pt || q.quote_en)
-    .slice(0, LIMITS.testimonials);
-  const faq = list(input.faq)
-    .map((f) => ({ q_pt: text(f, 'q_pt', 160), q_en: text(f, 'q_en', 160), a_pt: text(f, 'a_pt', 800), a_en: text(f, 'a_en', 800) }))
-    .filter((f) => (f.q_pt && f.a_pt) || (f.q_en && f.a_en))
-    .slice(0, LIMITS.faq);
-
-  const template = (TEMPLATES as readonly string[]).includes(input.template as string) ? (input.template as Template) : 'classic';
-  return { template, sections, gallery, testimonials, faq };
+export function themeOf(v: unknown): Theme {
+  return (THEMES as readonly string[]).includes(v as string) ? (v as Theme) : 'spa';
 }
 
-export function sectionEnabled(site: Partial<SiteConfig>, type: SectionType): boolean {
-  return normalizeSite(site).sections.find((s) => s.type === type)?.enabled ?? true;
+/** The font pairing a theme allows, defaulting to its first. */
+export function fontFor(theme: Theme, font: unknown): Font {
+  const allowed = THEME_INFO[theme].fonts;
+  return allowed.includes(font as Font) ? (font as Font) : allowed[0];
+}
+
+function section(type: SectionType, id: string, variant: string, visible: boolean, data: Obj): Section {
+  return checkSection({ id, type, variant, visible, data }).section!;
+}
+
+/** The home page every new site starts with. */
+export function defaultSite(theme: Theme = 'spa'): SiteConfig {
+  return convertOldSite({ template: theme === 'barbearia' ? 'studio' : 'classic' }, {}, {}, theme);
+}
+
+// The older shape: { template, sections: [{ type, enabled }], gallery, testimonials, faq }.
+const OLD_TYPES = ['hero', 'services', 'about', 'team', 'gallery', 'testimonials', 'faq', 'visit'] as const;
+
+function convertOldSite(raw: Obj, content: TenantContent, theme: TenantTheme, forceTheme?: Theme): SiteConfig {
+  const key: Theme = forceTheme ?? (raw.template === 'studio' ? 'barbearia' : 'spa');
+  const seen = new Set<string>();
+  const order: { type: (typeof OLD_TYPES)[number]; enabled: boolean }[] = [];
+  for (const s of list(raw.sections)) {
+    const t = s.type as (typeof OLD_TYPES)[number];
+    if (!OLD_TYPES.includes(t) || seen.has(t)) continue;
+    seen.add(t);
+    order.push({ type: t, enabled: t === 'services' || s.enabled !== false });
+  }
+  for (const [i, t] of OLD_TYPES.entries()) {
+    if (seen.has(t)) continue;
+    const later = order.findIndex((x) => OLD_TYPES.indexOf(x.type) > i);
+    order.splice(later < 0 ? order.length : later, 0, { type: t, enabled: true });
+  }
+  const c = content as Record<string, string | undefined>;
+  const sections = order.map(({ type, enabled }): Section => {
+    switch (type) {
+      case 'hero': return section('hero', 'hero', theme.cover_file ? 'photo' : 'text', enabled, {
+        headline_pt: c.tagline_pt, headline_en: c.tagline_en, intro_pt: c.intro_pt, intro_en: c.intro_en, photo: theme.cover_file, openings: true,
+      });
+      case 'services': return section('services', 'services', key === 'barbearia' ? 'cards' : 'list', enabled, {});
+      case 'about': return section('about', 'about', 'text', enabled, { body_pt: c.about_pt, body_en: c.about_en });
+      case 'team': return section('team', 'team', 'list', enabled, {});
+      case 'gallery': return section('gallery', 'gallery', 'grid', enabled, { photos: list(raw.gallery) });
+      case 'testimonials': return section('reviews', 'reviews', 'cards', enabled, {
+        items: list(raw.testimonials).map((q) => ({ quote_pt: q.quote_pt, quote_en: q.quote_en, name: q.author })),
+      });
+      case 'faq': return section('faq', 'faq', 'accordion', enabled, { items: list(raw.faq) });
+      case 'visit': return section('hours_location', 'visit', 'columns', enabled, { note_pt: c.hours_note_pt, note_en: c.hours_note_en });
+    }
+  });
+  return { theme: key, pages: [{ id: 'home', slug: '', title_pt: 'Início', title_en: 'Home', show_in_nav: false, sections }] };
+}
+
+/**
+ * Checks a site and lists its problems: page addresses (unique, not reserved,
+ * the home page first), limits, and every section's own rules. The returned
+ * site is cleaned either way; problems mean it shouldn't be saved.
+ */
+export function checkSite(raw: unknown, opts: { isPhoto?: (v: string) => boolean; dropInvalid?: boolean } = {}): { site: SiteConfig; problems: string[] } {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Obj;
+  const problems: string[] = [];
+  if (o.theme !== undefined && !(THEMES as readonly string[]).includes(o.theme as string)) problems.push(`theme: must be one of ${THEMES.join(', ')}`);
+  const pagesIn = list(o.pages);
+  if (pagesIn.length > MAX_PAGES) problems.push(`pages: at most ${MAX_PAGES}`);
+  const slugs = new Set<string>();
+  const ids = new Set<string>();
+  const pages: Page[] = [];
+  for (const [i, p] of pagesIn.slice(0, MAX_PAGES).entries()) {
+    const at = `pages[${i}].`;
+    const slug = typeof p.slug === 'string' ? p.slug.trim() : '';
+    if (i === 0 && slug !== '') problems.push(`${at}slug: the first page is the home page and has no address`);
+    if (i > 0) {
+      const bad = slugProblem(slug);
+      if (bad) problems.push(`${at}slug: ${bad}`);
+    }
+    if (slugs.has(slug)) problems.push(`${at}slug: "${slug}" is used twice`);
+    slugs.add(slug);
+    const sectionsIn = Array.isArray(p.sections) ? p.sections : [];
+    if (sectionsIn.length > MAX_SECTIONS) problems.push(`${at}sections: at most ${MAX_SECTIONS}`);
+    const sections: Section[] = [];
+    for (const [j, rs] of sectionsIn.slice(0, MAX_SECTIONS).entries()) {
+      const r = checkSection(rs, `${at}sections[${j}].`, opts);
+      problems.push(...r.problems);
+      if (!r.section || (opts.dropInvalid && r.problems.length)) continue;
+      if (ids.has(r.section.id)) r.section.id = newSectionId();
+      ids.add(r.section.id);
+      sections.push(r.section);
+    }
+    const title_pt = str(p, 'title_pt', 60);
+    if (i > 0 && !title_pt) problems.push(`${at}title_pt: required`);
+    pages.push({ id: typeof p.id === 'string' && SECTION_ID_RE.test(p.id) ? p.id : i === 0 ? 'home' : newSectionId(), slug, title_pt, title_en: str(p, 'title_en', 60), show_in_nav: i > 0 && p.show_in_nav !== false, sections });
+  }
+  if (!pages.length || pages[0].slug !== '') pages.unshift({ id: 'home', slug: '', title_pt: 'Início', title_en: 'Home', show_in_nav: false, sections: [] });
+  return { site: { theme: themeOf(o.theme), pages }, problems };
+}
+
+/**
+ * The site in its current shape, from whatever is stored. The older shape is
+ * converted using the business's texts and cover photo; anything unusable is
+ * dropped rather than breaking the page.
+ */
+export function normalizeSite(raw: unknown, legacy: { content?: TenantContent; theme?: TenantTheme } = {}): SiteConfig {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Obj;
+  if (!Array.isArray(o.pages)) return convertOldSite(o, legacy.content ?? {}, legacy.theme ?? {});
+  // Saving refuses invalid sections, so one here comes from elsewhere (an older
+  // version, a manual edit): it's skipped, never shown half-broken.
+  const { site, problems } = checkSite(o, { dropInvalid: true });
+  if (problems.length) log.warn('site sections skipped', { problems: problems.slice(0, 10) });
+  return site;
+}
+
+/** A tenant's (or version's) site, converted if stored in the older shape. */
+export function siteOf(t: { site: unknown; content?: TenantContent; theme?: TenantTheme }): SiteConfig {
+  return normalizeSite(t.site, t);
+}
+
+export function findPage(site: SiteConfig, slug: string): Page | null {
+  return site.pages.find((p) => p.slug === slug) ?? null;
+}
+
+/** Whether the home page shows a section of this type (for navigation links). */
+export function homeHas(site: SiteConfig, type: SectionType): boolean {
+  return site.pages[0].sections.some((s) => s.type === type && s.visible);
 }
 
 function fieldsOf(v: Pick<SiteVersion, 'name' | 'content' | 'theme' | 'site'>): SiteFields {
-  return { name: v.name, content: v.content ?? {}, theme: v.theme ?? {}, site: normalizeSite(v.site) };
+  return { name: v.name, content: v.content ?? {}, theme: v.theme ?? {}, site: normalizeSite(v.site, v) };
 }
 
 /** Stable comparison so re-applying identical content doesn't create versions. */
@@ -117,7 +222,7 @@ export async function listVersions(tenantId: string, limit = 30): Promise<SiteVe
 /** The tenant as the public sees it, with a version's site fields swapped in (for previews). */
 export function withVersion(tenant: Tenant, v: Pick<SiteVersion, 'name' | 'content' | 'theme' | 'site'>): Tenant {
   const f = fieldsOf(v);
-  return { ...tenant, name: f.name, content: f.content, theme: f.theme, site: f.site };
+  return { ...tenant, name: f.name, content: f.content, theme: f.theme, site: f.site as unknown as Record<string, unknown> };
 }
 
 async function nextNumber(tx: Tx, tenantId: string): Promise<number> {
@@ -143,7 +248,9 @@ export async function saveDraft(tenantId: string, change: (current: SiteFields) 
     // A tenant created before it had any version starts from its live fields.
     const [live] = base ? [base] : await tx<SiteVersion[]>`select name, content, theme, site from tenants where id = ${tenantId}`;
     const next = change(fieldsOf(live));
-    next.site = normalizeSite(next.site);
+    const checked = checkSite(next.site);
+    if (checked.problems.length) throw new SiteError(checked.problems);
+    next.site = checked.site;
     if (draft) {
       const [v] = await tx<SiteVersion[]>`
         update site_versions set name = ${next.name}, content = ${tx.json(next.content as never)}, theme = ${tx.json(next.theme as never)},
@@ -200,7 +307,7 @@ export async function restoreVersion(tenantId: string, versionId: string, userId
     const [copy] = await tx<SiteVersion[]>`
       insert into site_versions (tenant_id, number, status, name, content, theme, site, note, created_by)
       values (${tenantId}, ${await nextNumber(tx, tenantId)}, 'archived', ${old.name}, ${tx.json(old.content as never)},
-        ${tx.json(old.theme as never)}, ${tx.json(normalizeSite(old.site) as never)}, ${`Restored version ${old.number}`}, ${by})
+        ${tx.json(old.theme as never)}, ${tx.json(normalizeSite(old.site, old) as never)}, ${`Restored version ${old.number}`}, ${by})
       returning *`;
     await makeLive(tx, tenantId, copy, userId, 'site.restore');
     return copy;
@@ -216,7 +323,7 @@ export async function restoreVersion(tenantId: string, versionId: string, userId
 export async function publishFields(tx: Tx, tenantId: string, fields: SiteFields, by: string, note: string): Promise<SiteVersion | null> {
   await lockTenant(tx, tenantId);
   const current = await publishedVersion(tenantId, tx);
-  const next = { ...fields, site: normalizeSite(fields.site) };
+  const next = { ...fields, site: normalizeSite(fields.site, fields) };
   if (current && sameFields(fieldsOf(current), next)) return null;
   const [v] = await tx<SiteVersion[]>`
     insert into site_versions (tenant_id, number, status, name, content, theme, site, note, created_by)

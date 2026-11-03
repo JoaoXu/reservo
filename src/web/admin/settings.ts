@@ -24,7 +24,7 @@ function sectionNav(ctx: Ctx, current: Section): SafeHtml {
 
 const BUSINESS_NAMES: Record<BusinessType, [string, string]> = {
   massage: ['Massagem e bem-estar', 'Massage and wellness'], salon: ['Cabeleireiro', 'Hair salon'],
-  barber: ['Barbearia', 'Barbershop'], beauty: ['Estética e unhas', 'Beauty and nails'],
+  barber: ['Barbearia', 'Barbershop'], nails: ['Unhas', 'Nail salon'], beauty: ['Estética', 'Beauty'],
 };
 
 export async function settingsPage(ctx: Ctx, errors: Record<string, string> = {}): Promise<Reply> {

@@ -114,8 +114,19 @@ running locally, and wait for the founder's approval before the next.
 - **Businesses are set up from client files** (`clients/<slug>.json`,
   `src/domain/provision.ts`, `npm run tenant:apply`): idempotent, matched by
   name, missing services/staff deactivated. The demos are fictional and must
-  always work end to end: Maré (massage, Classic template) and Navalha
-  (barbershop in Porto, Studio template); `npm run seed:demo` resets both.
+  always work end to end: Maré (massage, spa theme), Navalha (barbershop in
+  Porto, barbearia theme) and Esmalte (nail salon in Coimbra, salão theme,
+  two pages); `npm run seed:demo` resets all three.
+- **Sites are pages of sections** (`src/domain/sections.ts`, `sites.ts`,
+  `src/web/sections.ts`): the site JSON (in `site_versions` / `tenants.site`)
+  is `{ theme, pages: [{ slug, sections: [{ id, type, variant, visible, data }] }] }`.
+  Each section type is declared once as fields (`SECTION_SPECS`), which clean,
+  validate and (phase 3) build the editor. Saving refuses problems
+  (`checkSite`, `SiteError`); reading skips invalid sections and converts the
+  older shape (`normalizeSite` / `siteOf`), so nothing is rewritten at deploy.
+  Markup is shared; each theme is a stylesheet (`public/css/themes/<theme>.css`)
+  over `site.css`. Never put inline styles in markup: per-page values go in
+  the nonce'd style block.
 - **Images come only from the business's own library** (`src/domain/media.ts`):
   stored at `t/<tenant_id>/<file>` (local folder in dev/tests, S3 + CloudFront
   in production); site JSON keeps file names only, URLs are built with the
@@ -131,9 +142,10 @@ running locally, and wait for the founder's approval before the next.
   platform address `<slug>.<PLATFORM_DOMAIN>` always stays as a fallback and
   can't be removed. Never trust `X-Forwarded-Host`; HSTS `includeSubDomains`
   only on platform hosts.
-- **Design is curated** (`src/domain/design.ts`): templates, font pairings and
-  preset palettes. Every palette, preset or custom, must pass the contrast
-  rules (4.5:1); Studio CSS never puts accent-coloured text on ink.
+- **Design is curated** (`src/domain/design.ts`): three themes, each with its
+  font pairings and preset palettes. Every palette, preset or custom, must
+  pass the contrast rules (4.5:1); the barbearia theme never puts
+  accent-coloured text on ink.
 
 Map: `src/domain/` (bookings, availability, payments/stripe, notify, jobs,
 sites, design, media, domains, provision), `src/lib/` (i18n, images, sigv4, time,
@@ -164,8 +176,14 @@ domain (registrar Namecheap, DNS delegated to Route 53), used only for testing
 until the product name and domain are decided.
 
 Not yet done / not verified:
-- **Sites spec (`docs/specs/sites-and-wizard.md`), phase 1 built, not
-  released** (2 Nov 2026): uploads processed on the server with sharp
+- **Sites spec (`docs/specs/sites-and-wizard.md`): phase 2 built 3 Nov 2026,
+  awaiting approval, not released**: pages of sections (13 types with
+  variants), three themes (spa, salão, barbearia) as stylesheets over a
+  shared base, Oswald and Jost fonts, `nails` business type (migration
+  `008`), custom pages at `/<address>`, top-bar announcements, YouTube
+  no-cookie embeds, the Esmalte nail salon demo; the dashboard tabs edit
+  the home page's sections until phase 3. Old-shape sites convert on read.
+- **Phase 1 committed (`30302ac`), not released** (2 Nov 2026): uploads processed on the server with sharp
   (upright, no metadata, WebP at 1600/800/400 px, dominant colour), busboy
   multipart uploads (several files, works without JavaScript), 15 MB / 60
   photos per business, alt text, delete-in-use with confirmation, upload

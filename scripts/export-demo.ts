@@ -63,12 +63,15 @@ export async function exportDemo(out: string, ownerImgs: string[]): Promise<void
 
   const fontNews = await dataUri(join(root, 'public/fonts/newsreader.woff'), 'font/woff');
   const fontFig = await dataUri(join(root, 'public/fonts/figtree.woff'), 'font/woff');
-  let css = await readFile(join(root, 'public/css/site.css'), 'utf8');
+  // The base stylesheet, then the demo's theme (named in the body class).
+  const theme = /<body class="[^"]*\btheme-([a-z]+)/.exec(home)?.[1] ?? 'spa';
+  let css = `${await readFile(join(root, 'public/css/site.css'), 'utf8')}\n${await readFile(join(root, `public/css/themes/${theme}.css`), 'utf8')}`;
   css = css.replace('/static/fonts/newsreader.woff', fontNews).replace('/static/fonts/figtree.woff', fontFig);
   const bookingJs = await readFile(join(root, 'public/js/booking.js'), 'utf8');
   const themeStyle = between(home, '<style nonce=', '</style>').replace(/^"[^"]*">/, '');
 
-  const homeHeader = between(home, '<body class="home">', '<main id="main">').replace(/<a class="skip"[^>]*>[^<]*<\/a>/, '');
+  const bodyTag = /<body[^>]*>/.exec(home)![0];
+  const homeHeader = between(home, bodyTag, '<main id="main">').replace(/<a class="skip"[^>]*>[^<]*<\/a>/, '');
   const homeMain = between(home, '<main id="main">', '</main>');
   const bookMain = between(book, '<main id="main">', '</main>');
   const footer = between(home, '</main>', '</body>');

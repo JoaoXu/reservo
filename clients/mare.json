@@ -24,13 +24,12 @@
     "provider": "mock"
   },
   "site": {
+    "theme": "spa",
+    "look": {
+      "palette": "salvia",
+      "font": "serif"
+    },
     "content": {
-      "tagline_pt": "Uma hora só para si, a dois passos do rio.",
-      "tagline_en": "An hour that’s only yours, two streets from the river.",
-      "intro_pt": "Massagem terapêutica e de relaxamento em Alfama. Três salas, três terapeutas, marcação em dois minutos.",
-      "intro_en": "Therapeutic and relaxing massage in Alfama. Three rooms, three therapists, booked in two minutes.",
-      "about_pt": "A Maré abriu em 2019 numa antiga casa de pescadores. Trabalhamos com óleos portugueses de produção pequena e deixamos sempre quinze minutos entre clientes, para que ninguém chegue com pressa nem saia a correr.\n\nSe é a primeira vez, diga-nos na marcação o que sente e o que prefere evitar. Ajustamos a pressão e o ritmo a si.",
-      "about_en": "Maré opened in 2019 in an old fisherman’s house. We use small-batch Portuguese oils and always leave fifteen minutes between clients, so no one arrives in a hurry or leaves in a rush.\n\nIf it’s your first time, tell us when you book how you feel and what you’d rather avoid. We adjust pressure and pace to you.",
       "address": "Rua dos Remédios, Alfama",
       "city": "Lisboa",
       "map_url": "https://maps.google.com/?q=Rua+dos+Rem%C3%A9dios+Lisboa",
@@ -38,113 +37,136 @@
       "whatsapp": "+351910000000",
       "email": "ola@mare.example",
       "instagram": "@mare.lisboa",
-      "hours_note_pt": "Feriados: consulte a disponibilidade online.",
-      "hours_note_en": "Public holidays: check online availability.",
       "legal_name": "Maré Bem-Estar, Lda. (demonstração)"
     },
-    "template": "classic",
-    "theme": {
-      "palette": "salvia",
-      "font": "serif",
-      "cover": "mare/oleos.jpg"
-    },
-    "sections": [
+    "pages": [
       {
-        "type": "hero",
-        "enabled": true
-      },
-      {
-        "type": "services",
-        "enabled": true
-      },
-      {
-        "type": "about",
-        "enabled": true
-      },
-      {
-        "type": "team",
-        "enabled": true
-      },
-      {
-        "type": "gallery",
-        "enabled": true
-      },
-      {
-        "type": "testimonials",
-        "enabled": true
-      },
-      {
-        "type": "faq",
-        "enabled": true
-      },
-      {
-        "type": "visit",
-        "enabled": true
-      }
-    ],
-    "gallery": [
-      {
-        "image": "mare/sala.jpg",
-        "alt_pt": "Sala de massagem com marquesa de madeira e parede de bambu iluminada",
-        "alt_en": "Treatment room with a wooden table and a lit bamboo wall"
-      },
-      {
-        "image": "mare/massagem.jpg",
-        "alt_pt": "Massagem às costas com óleo",
-        "alt_en": "Back massage with oil"
-      },
-      {
-        "image": "mare/toalhas.jpg",
-        "alt_pt": "Toalha, velas acesas e difusor de aromas",
-        "alt_en": "Towel, lit candles and a reed diffuser"
-      },
-      {
-        "image": "mare/vela.jpg",
-        "alt_pt": "Vela num queimador de óleos de cerâmica",
-        "alt_en": "Candle in a ceramic oil burner"
-      }
-    ],
-    "testimonials": [
-      {
-        "quote_pt": "Saí de lá a sentir os ombros pela primeira vez em meses. A Inês percebeu logo onde estava o problema.",
-        "quote_en": "I walked out feeling my shoulders for the first time in months. Inês found the problem straight away.",
-        "author": "Rita, Graça"
-      },
-      {
-        "quote_pt": "Marquei às 23h no telemóvel, paguei o sinal por MB WAY e no dia seguinte estava na marquesa.",
-        "quote_en": "Booked at 11pm on my phone, paid the deposit with MB WAY, and was on the table the next day.",
-        "author": "Daniel, Lisboa"
-      },
-      {
-        "quote_pt": "A massagem pré-natal com a Mariana foi a melhor hora da minha gravidez.",
-        "quote_en": "The pregnancy massage with Mariana was the best hour of my pregnancy.",
-        "author": "Joana, Alfama"
-      }
-    ],
-    "faq": [
-      {
-        "q_pt": "Preciso de levar alguma coisa?",
-        "a_pt": "Não. Temos toalhas, roupão e chinelos. Chegue cinco minutos antes para preencher uma ficha curta.",
-        "q_en": "Do I need to bring anything?",
-        "a_en": "No. We have towels, a robe and slippers. Arrive five minutes early to fill in a short form."
-      },
-      {
-        "q_pt": "Posso fazer massagem grávida?",
-        "a_pt": "Sim, a partir das 14 semanas, com a massagem pré-natal. Diga-nos na marcação de quantas semanas está.",
-        "q_en": "Can I have a massage while pregnant?",
-        "a_en": "Yes, from 14 weeks, with the pregnancy massage. Tell us how many weeks you are when you book."
-      },
-      {
-        "q_pt": "Como funciona o sinal?",
-        "a_pt": "Paga 30% ao marcar (MB WAY ou cartão) e o resto no dia. Se cancelar até 24 horas antes, devolvemos o sinal.",
-        "q_en": "How does the deposit work?",
-        "a_en": "You pay 30% when you book (MB WAY or card) and the rest on the day. Cancel up to 24 hours before and we refund it."
-      },
-      {
-        "q_pt": "Há estacionamento perto?",
-        "a_pt": "O mais perto é o parque do Largo do Chafariz de Dentro, a três minutos a pé. O elétrico 28 pára na Rua das Escolas Gerais.",
-        "q_en": "Is there parking nearby?",
-        "a_en": "The closest is the car park at Largo do Chafariz de Dentro, three minutes on foot. Tram 28 stops at Rua das Escolas Gerais."
+        "slug": "",
+        "title_pt": "Início",
+        "title_en": "Home",
+        "sections": [
+          {
+            "type": "hero",
+            "variant": "photo",
+            "data": {
+              "headline_pt": "Uma hora só para si, a dois passos do rio.",
+              "headline_en": "An hour that’s only yours, two streets from the river.",
+              "intro_pt": "Massagem terapêutica e de relaxamento em Alfama. Três salas, três terapeutas, marcação em dois minutos.",
+              "intro_en": "Therapeutic and relaxing massage in Alfama. Three rooms, three therapists, booked in two minutes.",
+              "photo": "mare/oleos.jpg",
+              "openings": true
+            }
+          },
+          {
+            "type": "services",
+            "variant": "list",
+            "data": {}
+          },
+          {
+            "type": "about",
+            "variant": "text",
+            "data": {
+              "body_pt": "A Maré abriu em 2019 numa antiga casa de pescadores. Trabalhamos com óleos portugueses de produção pequena e deixamos sempre quinze minutos entre clientes, para que ninguém chegue com pressa nem saia a correr.\n\nSe é a primeira vez, diga-nos na marcação o que sente e o que prefere evitar. Ajustamos a pressão e o ritmo a si.",
+              "body_en": "Maré opened in 2019 in an old fisherman’s house. We use small-batch Portuguese oils and always leave fifteen minutes between clients, so no one arrives in a hurry or leaves in a rush.\n\nIf it’s your first time, tell us when you book how you feel and what you’d rather avoid. We adjust pressure and pace to you."
+            }
+          },
+          {
+            "type": "team",
+            "variant": "list",
+            "data": {}
+          },
+          {
+            "type": "gallery",
+            "variant": "grid",
+            "data": {
+              "photos": [
+                {
+                  "file": "mare/sala.jpg",
+                  "alt_pt": "Sala de massagem com marquesa de madeira e parede de bambu iluminada",
+                  "alt_en": "Treatment room with a wooden table and a lit bamboo wall"
+                },
+                {
+                  "file": "mare/massagem.jpg",
+                  "alt_pt": "Massagem às costas com óleo",
+                  "alt_en": "Back massage with oil"
+                },
+                {
+                  "file": "mare/toalhas.jpg",
+                  "alt_pt": "Toalha, velas acesas e difusor de aromas",
+                  "alt_en": "Towel, lit candles and a reed diffuser"
+                },
+                {
+                  "file": "mare/vela.jpg",
+                  "alt_pt": "Vela num queimador de óleos de cerâmica",
+                  "alt_en": "Candle in a ceramic oil burner"
+                }
+              ]
+            }
+          },
+          {
+            "type": "reviews",
+            "variant": "cards",
+            "data": {
+              "items": [
+                {
+                  "quote_pt": "Saí de lá a sentir os ombros pela primeira vez em meses. A Inês percebeu logo onde estava o problema.",
+                  "quote_en": "I walked out feeling my shoulders for the first time in months. Inês found the problem straight away.",
+                  "name": "Rita, Graça"
+                },
+                {
+                  "quote_pt": "Marquei às 23h no telemóvel, paguei o sinal por MB WAY e no dia seguinte estava na marquesa.",
+                  "quote_en": "Booked at 11pm on my phone, paid the deposit with MB WAY, and was on the table the next day.",
+                  "name": "Daniel, Lisboa"
+                },
+                {
+                  "quote_pt": "A massagem pré-natal com a Mariana foi a melhor hora da minha gravidez.",
+                  "quote_en": "The pregnancy massage with Mariana was the best hour of my pregnancy.",
+                  "name": "Joana, Alfama"
+                }
+              ]
+            }
+          },
+          {
+            "type": "faq",
+            "variant": "accordion",
+            "data": {
+              "items": [
+                {
+                  "q_pt": "Preciso de levar alguma coisa?",
+                  "a_pt": "Não. Temos toalhas, roupão e chinelos. Chegue cinco minutos antes para preencher uma ficha curta.",
+                  "q_en": "Do I need to bring anything?",
+                  "a_en": "No. We have towels, a robe and slippers. Arrive five minutes early to fill in a short form."
+                },
+                {
+                  "q_pt": "Posso fazer massagem grávida?",
+                  "a_pt": "Sim, a partir das 14 semanas, com a massagem pré-natal. Diga-nos na marcação de quantas semanas está.",
+                  "q_en": "Can I have a massage while pregnant?",
+                  "a_en": "Yes, from 14 weeks, with the pregnancy massage. Tell us how many weeks you are when you book."
+                },
+                {
+                  "q_pt": "Como funciona o sinal?",
+                  "a_pt": "Paga 30% ao marcar (MB WAY ou cartão) e o resto no dia. Se cancelar até 24 horas antes, devolvemos o sinal.",
+                  "q_en": "How does the deposit work?",
+                  "a_en": "You pay 30% when you book (MB WAY or card) and the rest on the day. Cancel up to 24 hours before and we refund it."
+                },
+                {
+                  "q_pt": "Há estacionamento perto?",
+                  "a_pt": "O mais perto é o parque do Largo do Chafariz de Dentro, a três minutos a pé. O elétrico 28 pára na Rua das Escolas Gerais.",
+                  "q_en": "Is there parking nearby?",
+                  "a_en": "The closest is the car park at Largo do Chafariz de Dentro, three minutes on foot. Tram 28 stops at Rua das Escolas Gerais."
+                }
+              ]
+            }
+          },
+          {
+            "type": "hours_location",
+            "variant": "columns",
+            "data": {
+              "note_pt": "Feriados: consulte a disponibilidade online.",
+              "note_en": "Public holidays: check online availability."
+            }
+          }
+        ]
       }
     ]
   },

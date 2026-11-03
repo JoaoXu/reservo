@@ -7,14 +7,16 @@ online booking, MB WAY / card deposits into the studio's own
 Stripe account, confirmation and reminder messages, and an owner dashboard
 that works on a phone.
 
-The demo studio, **Maré** (Lisbon), is fictional: it is the template for new
-businesses (`clients/mare.json`) and is seeded with `npm run seed:demo`.
+Three fictional demo businesses show the range: **Maré** (massage, Lisbon,
+spa theme), **Navalha** (barbershop, Porto, barbearia theme) and **Esmalte**
+(nail salon, Coimbra, salão theme, with a second page). They are seeded from
+`clients/*.json` with `npm run seed:demo`.
 
 ## What's included
 
 | Area | What it does |
 |---|---|
-| Studio site | Home page with live "next openings", treatment menu, team, hours, map and contacts; privacy and cancellation pages; Livro de Reclamações link. Portuguese and English, auto-picked for tourists. |
+| Business site | Pages made of sections (13 types: hero with live "next openings", services and prices, team, about, history, gallery, reviews, FAQ, hours and address, text and photo, announcement, booking call to action, video), each with layout variants, in one of three themes that differ in layout and type. Privacy and cancellation pages; Livro de Reclamações link. Portuguese and English, auto-picked for tourists. |
 | Booking | Treatment → therapist (or "no preference") → day and time → details → payment. Slots come from each therapist's weekly hours, time off, existing bookings and clean-up buffers, with Lisbon daylight-saving handled. |
 | No double bookings | A Postgres exclusion constraint makes overlapping bookings for one therapist impossible, even with many app instances. "No preference" picks the least busy free therapist. |
 | Payments | Stripe Connect: each studio's own Stripe account, customers pay on Stripe's page with MB WAY or card (methods that confirm days later, like Multibanco, are never offered). Deposit (%), full payment or none. Leaving the payment page frees the slot at once. Late payments re-instate the booking or alert the owner. A simulated checkout powers the demos. |

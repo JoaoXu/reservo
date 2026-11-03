@@ -207,13 +207,19 @@ export async function mediaInUse(tenantId: string, file: string, tx: Tx = sql): 
 
 type Json = Record<string, unknown>;
 
-/** The site's theme and layout without any reference to this file. */
+/**
+ * A copy of stored site JSON (theme, layout, sections) without any reference
+ * to this file: fields holding it are removed, list items that are it (or
+ * whose `file` is it) are dropped. Works for every shape the site has had.
+ */
+function stripFile(v: unknown, file: string): unknown {
+  if (Array.isArray(v)) return v.filter((x) => x !== file && !(x && typeof x === 'object' && (x as Json).file === file)).map((x) => stripFile(x, file));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== file).map(([k, x]) => [k, stripFile(x, file)]));
+  return v;
+}
+
 function withoutFile(theme: Json, site: Json, file: string): { theme: Json; site: Json } {
-  const t = { ...theme };
-  if (t.logo_file === file) delete t.logo_file;
-  if (t.cover_file === file) delete t.cover_file;
-  const gallery = Array.isArray(site.gallery) ? (site.gallery as Json[]).filter((g) => g?.file !== file) : site.gallery;
-  return { theme: t, site: { ...site, ...(gallery !== undefined ? { gallery } : {}) } };
+  return { theme: stripFile(theme, file) as Json, site: stripFile(site, file) as Json };
 }
 
 /**

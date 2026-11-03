@@ -6,8 +6,8 @@ the founder's approval before starting the next.
 
 | Phase | State |
 |---|---|
-| 1 Photo and logo upload | Built 2 Nov 2026, awaiting approval; not released |
-| 2 Themes, pages and sections | Not started |
+| 1 Photo and logo upload | Approved and committed 2 Nov 2026 (`30302ac`); not released |
+| 2 Themes, pages and sections | Built 3 Nov 2026, awaiting approval; not released |
 | 3 Site editor | Not started |
 | 4 Sign-up wizard | Not started |
 | 5 Founder admin `/ops` | Not started |
@@ -30,8 +30,9 @@ These change the original spec text below; where they conflict, these win.
    platform name), from `PLATFORM_NAME` in config. The real name and domain are
    chosen later; never hard-code either.
 3. **Trades:** the four trades (`massagem`, `cabeleireiro`, `barbearia`,
-   `unhas`) replace today's business types (`massage`, `salon`, `barber`,
-   `beauty`), mapped in a migration.
+   `unhas`) are the business types `massage`, `salon`, `barber` and the new
+   `nails` (migration 008); internal keys stay English. `beauty` stays
+   allowed for businesses created with it but is no longer offered.
 4. **Order stays as written.** The wizard needs Phase 2's default sections.
 5. **Phase 1 adjustments** (what already existed, and what was kept):
    - The library, S3 + CloudFront with OAC, the `media` table, byte sniffing
@@ -130,16 +131,13 @@ rendered by a **theme**.
 
 ### Data model
 
-- `pages`: id, tenant_id, slug (`''` for home), title_pt, title_en, sort,
-  show_in_nav, created_at. Custom page slugs: lowercase letters, digits and
+- Pages (in the site JSON, see decision 6): id, slug (`''` for home),
+  title_pt, title_en, show_in_nav, sections. Custom page slugs: lowercase letters, digits and
   hyphens, 2–40 chars, not one of the system paths (`marcar`, `reserva`,
   `admin`, `api`, `static`, `media`, `pay`, `hooks`, `privacidade`,
   `cancelamentos`, `criar`, `ops`, `healthz`, `readyz`, `internal`). Max 10
   pages per business.
-- `sections`: id, tenant_id, page_id, type, variant, sort, visible, data
-  (jsonb), updated_at. Composite foreign keys with tenant_id like the existing
-  tables. Pages and sections live inside the existing site versions
-  (draft/publish), see decision 1.
+- Sections (in the page): id, type, variant, visible, data.
 - Section-level undo: restore a section's previous state from the version
   history.
 - Theme settings on the tenant: theme key, palette (preset key or custom

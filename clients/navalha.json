@@ -24,13 +24,12 @@
     "provider": "mock"
   },
   "site": {
+    "theme": "barbearia",
+    "look": {
+      "palette": "carvao",
+      "font": "condensed"
+    },
     "content": {
-      "tagline_pt": "Corte clássico. Navalha quente. Sem pressa.",
-      "tagline_en": "Classic cuts. Hot towel shave. No rush.",
-      "intro_pt": "Barbearia em Cedofeita desde 2016. Três cadeiras, marcação online e café enquanto espera.",
-      "intro_en": "A barbershop in Cedofeita since 2016. Three chairs, online booking and coffee while you wait.",
-      "about_pt": "A Navalha nasceu numa antiga sapataria da Rua de Cedofeita. Mantivemos o balcão de madeira e as ferramentas de sempre: tesoura, pente e navalha com toalha quente.\n\nMarque a hora que lhe dá jeito e chegue à hora: aqui ninguém fica uma hora à espera de vez.",
-      "about_en": "Navalha started in an old shoe shop on Rua de Cedofeita. We kept the wooden counter and the classic tools: scissors, comb and a straight razor with a hot towel.\n\nBook the time that suits you and turn up on time: nobody waits an hour for their turn here.",
       "address": "Rua de Cedofeita, Porto",
       "city": "Porto",
       "map_url": "https://maps.google.com/?q=Rua+de+Cedofeita+Porto",
@@ -38,107 +37,131 @@
       "whatsapp": "+351930000000",
       "email": "ola@navalha.example",
       "instagram": "@navalha.porto",
-      "hours_note_pt": "Domingo e segunda: fechado.",
-      "hours_note_en": "Closed Sunday and Monday.",
       "legal_name": "Navalha Barbearia, Lda. (demonstração)"
     },
-    "template": "studio",
-    "theme": {
-      "palette": "carvao",
-      "font": "sans",
-      "cover": "navalha/cadeiras.jpg"
-    },
-    "sections": [
+    "pages": [
       {
-        "type": "hero",
-        "enabled": true
-      },
-      {
-        "type": "services",
-        "enabled": true
-      },
-      {
-        "type": "team",
-        "enabled": true
-      },
-      {
-        "type": "testimonials",
-        "enabled": true
-      },
-      {
-        "type": "about",
-        "enabled": true
-      },
-      {
-        "type": "gallery",
-        "enabled": true
-      },
-      {
-        "type": "faq",
-        "enabled": true
-      },
-      {
-        "type": "visit",
-        "enabled": true
-      }
-    ],
-    "gallery": [
-      {
-        "image": "navalha/corte.jpg",
-        "alt_pt": "Barbeiro a fazer um degradê à máquina",
-        "alt_en": "Barber doing a clipper fade"
-      },
-      {
-        "image": "navalha/loja.jpg",
-        "alt_pt": "Interior da barbearia com cadeiras clássicas",
-        "alt_en": "Inside the shop with classic barber chairs"
-      },
-      {
-        "image": "navalha/ferramentas.jpg",
-        "alt_pt": "Máquinas, tesouras, pente e produtos",
-        "alt_en": "Clippers, scissors, comb and products"
-      },
-      {
-        "image": "navalha/tesouras.jpg",
-        "alt_pt": "Tesouras e pentes sobre uma toalha",
-        "alt_en": "Scissors and combs on a towel"
-      }
-    ],
-    "testimonials": [
-      {
-        "quote_pt": "Melhor fade do Porto e nunca espero mais de cinco minutos.",
-        "quote_en": "Best fade in Porto and I never wait more than five minutes.",
-        "author": "Miguel, Bonfim"
-      },
-      {
-        "quote_pt": "A barba à navalha com toalha quente vale cada cêntimo.",
-        "quote_en": "The hot towel straight-razor shave is worth every cent.",
-        "author": "André, Cedofeita"
-      },
-      {
-        "quote_pt": "Levo o meu filho desde os quatro anos. O Tomás tem uma paciência infinita.",
-        "quote_en": "I’ve brought my son since he was four. Tomás has endless patience.",
-        "author": "Pedro, Massarelos"
-      }
-    ],
-    "faq": [
-      {
-        "q_pt": "Aceitam clientes sem marcação?",
-        "a_pt": "Sim, se houver uma cadeira livre. Com marcação online garante a hora.",
-        "q_en": "Do you take walk-ins?",
-        "a_en": "Yes, if a chair is free. Booking online guarantees your time."
-      },
-      {
-        "q_pt": "Cortam cabelo a crianças?",
-        "a_pt": "Sim, até aos 12 anos com o corte criança. Ao sábado de manhã é a melhor altura.",
-        "q_en": "Do you cut children’s hair?",
-        "a_en": "Yes, up to age 12 with the kids’ cut. Saturday morning is the best time."
-      },
-      {
-        "q_pt": "Como pago?",
-        "a_pt": "Pode deixar um sinal de 20% online ou pagar tudo no fim, em dinheiro, cartão ou MB WAY.",
-        "q_en": "How do I pay?",
-        "a_en": "Leave a 20% deposit online or pay everything at the end, in cash, by card or MB WAY."
+        "slug": "",
+        "title_pt": "Início",
+        "title_en": "Home",
+        "sections": [
+          {
+            "type": "hero",
+            "variant": "photo",
+            "data": {
+              "headline_pt": "Corte clássico. Navalha quente. Sem pressa.",
+              "headline_en": "Classic cuts. Hot towel shave. No rush.",
+              "intro_pt": "Barbearia em Cedofeita desde 2016. Três cadeiras, marcação online e café enquanto espera.",
+              "intro_en": "A barbershop in Cedofeita since 2016. Three chairs, online booking and coffee while you wait.",
+              "photo": "navalha/cadeiras.jpg",
+              "openings": true
+            }
+          },
+          {
+            "type": "services",
+            "variant": "board",
+            "data": {}
+          },
+          {
+            "type": "team",
+            "variant": "list",
+            "data": {}
+          },
+          {
+            "type": "reviews",
+            "variant": "quote",
+            "data": {
+              "items": [
+                {
+                  "quote_pt": "Melhor fade do Porto e nunca espero mais de cinco minutos.",
+                  "quote_en": "Best fade in Porto and I never wait more than five minutes.",
+                  "name": "Miguel, Bonfim"
+                },
+                {
+                  "quote_pt": "A barba à navalha com toalha quente vale cada cêntimo.",
+                  "quote_en": "The hot towel straight-razor shave is worth every cent.",
+                  "name": "André, Cedofeita"
+                },
+                {
+                  "quote_pt": "Levo o meu filho desde os quatro anos. O Tomás tem uma paciência infinita.",
+                  "quote_en": "I’ve brought my son since he was four. Tomás has endless patience.",
+                  "name": "Pedro, Massarelos"
+                }
+              ]
+            }
+          },
+          {
+            "type": "about",
+            "variant": "photo_right",
+            "data": {
+              "body_pt": "A Navalha nasceu numa antiga sapataria da Rua de Cedofeita. Mantivemos o balcão de madeira e as ferramentas de sempre: tesoura, pente e navalha com toalha quente.\n\nMarque a hora que lhe dá jeito e chegue à hora: aqui ninguém fica uma hora à espera de vez.",
+              "body_en": "Navalha started in an old shoe shop on Rua de Cedofeita. We kept the wooden counter and the classic tools: scissors, comb and a straight razor with a hot towel.\n\nBook the time that suits you and turn up on time: nobody waits an hour for their turn here.",
+              "photo": "navalha/loja.jpg"
+            }
+          },
+          {
+            "type": "gallery",
+            "variant": "grid",
+            "data": {
+              "photos": [
+                {
+                  "file": "navalha/corte.jpg",
+                  "alt_pt": "Barbeiro a fazer um degradê à máquina",
+                  "alt_en": "Barber doing a clipper fade"
+                },
+                {
+                  "file": "navalha/loja.jpg",
+                  "alt_pt": "Interior da barbearia com cadeiras clássicas",
+                  "alt_en": "Inside the shop with classic barber chairs"
+                },
+                {
+                  "file": "navalha/ferramentas.jpg",
+                  "alt_pt": "Máquinas, tesouras, pente e produtos",
+                  "alt_en": "Clippers, scissors, comb and products"
+                },
+                {
+                  "file": "navalha/tesouras.jpg",
+                  "alt_pt": "Tesouras e pentes sobre uma toalha",
+                  "alt_en": "Scissors and combs on a towel"
+                }
+              ]
+            }
+          },
+          {
+            "type": "faq",
+            "variant": "accordion",
+            "data": {
+              "items": [
+                {
+                  "q_pt": "Aceitam clientes sem marcação?",
+                  "a_pt": "Sim, se houver uma cadeira livre. Com marcação online garante a hora.",
+                  "q_en": "Do you take walk-ins?",
+                  "a_en": "Yes, if a chair is free. Booking online guarantees your time."
+                },
+                {
+                  "q_pt": "Cortam cabelo a crianças?",
+                  "a_pt": "Sim, até aos 12 anos com o corte criança. Ao sábado de manhã é a melhor altura.",
+                  "q_en": "Do you cut children’s hair?",
+                  "a_en": "Yes, up to age 12 with the kids’ cut. Saturday morning is the best time."
+                },
+                {
+                  "q_pt": "Como pago?",
+                  "a_pt": "Pode deixar um sinal de 20% online ou pagar tudo no fim, em dinheiro, cartão ou MB WAY.",
+                  "q_en": "How do I pay?",
+                  "a_en": "Leave a 20% deposit online or pay everything at the end, in cash, by card or MB WAY."
+                }
+              ]
+            }
+          },
+          {
+            "type": "hours_location",
+            "variant": "compact",
+            "data": {
+              "note_pt": "Domingo e segunda: fechado.",
+              "note_en": "Closed Sunday and Monday."
+            }
+          }
+        ]
       }
     ]
   },

@@ -1,0 +1,14 @@
+/* Theme: spa. Calm and light: serif headings at light weights, soft surfaces,
+   the tide line under the hero. The shared base already is this look; this
+   file only shapes the sections the base keeps neutral. */
+
+/* The booking invitation sits on a soft band, like the treatment menu. */
+.sec-cta { max-width: none; background: var(--soft); }
+.sec-cta > * { max-width: calc(var(--wrap) - 2 * var(--gutter)); width: 100%; }
+.sec-cta.v-split > * { width: auto; }
+.sec-cta.v-split { justify-content: center; grid-template-columns: minmax(0, calc(var(--wrap) - 2 * var(--gutter) - 240px)) auto; }
+.sec-cta .section-title { font-weight: 300; }
+@media (max-width: 620px) { .sec-cta.v-split { grid-template-columns: 1fr; } }
+
+.timeline-body h3 { font-weight: 400; }
+.v-quote .quote-list blockquote { font-weight: 300; }

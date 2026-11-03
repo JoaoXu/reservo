@@ -1,6 +1,7 @@
 import { sql, type Tx } from '../db.ts';
 import { config } from '../config.ts';
-import type { Font, Template } from './design.ts';
+import type { Font, Theme } from './design.ts';
+import type { Section } from './sections.ts';
 
 export interface TenantContent {
   tagline_pt?: string; tagline_en?: string;
@@ -27,24 +28,24 @@ export interface TenantTheme {
   font?: Font;
 }
 
-export const BUSINESS_TYPES = ['massage', 'salon', 'barber', 'beauty'] as const;
+// 'beauty' is no longer offered; kept for businesses created with it.
+export const BUSINESS_TYPES = ['massage', 'salon', 'barber', 'nails', 'beauty'] as const;
 export type BusinessType = (typeof BUSINESS_TYPES)[number];
 
-// Default order; sections added later slot in at their position here.
-export const SECTION_TYPES = ['hero', 'services', 'about', 'team', 'gallery', 'testimonials', 'faq', 'visit'] as const;
-export type SectionType = (typeof SECTION_TYPES)[number];
+/** A page of the public site: the home page has slug '' and always comes first. */
+export interface Page {
+  id: string;
+  slug: string;
+  title_pt: string;
+  title_en: string;
+  show_in_nav: boolean;
+  sections: Section[];
+}
 
-export interface GalleryItem { file: string; alt_pt: string; alt_en: string }
-export interface Testimonial { quote_pt: string; quote_en: string; author: string }
-export interface FaqItem { q_pt: string; q_en: string; a_pt: string; a_en: string }
-
-/** Layout and section content of the public site. */
+/** The public site: a theme and its pages (see domain/sites.ts, domain/sections.ts). */
 export interface SiteConfig {
-  template: Template;
-  sections: { type: SectionType; enabled: boolean }[];
-  gallery: GalleryItem[];
-  testimonials: Testimonial[];
-  faq: FaqItem[];
+  theme: Theme;
+  pages: Page[];
 }
 
 export interface Tenant {
@@ -57,7 +58,8 @@ export interface Tenant {
   default_locale: 'pt' | 'en';
   content: TenantContent;
   theme: TenantTheme;
-  site: Partial<SiteConfig>;
+  /** As stored: the current shape, or the older one (read through siteOf in domain/sites.ts). */
+  site: Record<string, unknown>;
   slot_interval_min: number;
   min_lead_min: number;
   max_advance_days: number;

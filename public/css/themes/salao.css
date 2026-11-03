@@ -1,0 +1,80 @@
+/* Theme: salão. Light and airy for hair and nail salons: geometric type
+   (Jost) at light weights, generous space instead of rules between sections,
+   brighter palettes with the accent on buttons, and portrait photos cropped
+   in an arch, like a salon mirror. */
+:root { --r-panel: 26px; --r-field: 14px; --wrap: 1160px; }
+.home .section + .section, .page .section + .section { border-top: 0; }
+.section { padding-block: clamp(52px, 8vw, 112px); }
+h1, h2, h3 { font-weight: 400; letter-spacing: -0.01em; }
+.font-geometric h1, .font-geometric h2 { font-weight: 300; }
+
+.topbar { padding-block: 22px; }
+.wordmark { font: 500 1.55rem/1 var(--serif); letter-spacing: 0.01em; }
+.btn { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+.btn:hover { background: color-mix(in oklab, var(--accent) 86%, black); }
+.btn-quiet { background: transparent; border-color: color-mix(in oklab, var(--ink) 24%, var(--paper)); color: var(--ink); }
+.btn-quiet:hover { background: var(--soft); }
+.menu-book:hover { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+
+/* Hero: a centred headline over a wide arched window ("photo"), or text beside a tall arch ("split") */
+.tide { display: none; }
+.hero-title { font-weight: 300; font-size: clamp(2.6rem, 6.6vw, 5.4rem); line-height: 1.02; letter-spacing: -0.03em; }
+.sec-hero.v-photo .hero, .sec-hero.v-text .hero { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+.v-photo .hero-title, .v-text .hero-title { max-width: 16ch; margin-inline: auto; }
+.v-photo .hero-intro, .v-text .hero-intro { margin-inline: auto; }
+.v-photo .hero-actions, .v-text .hero-actions { justify-content: center; }
+.v-photo.has-photo .cover img { aspect-ratio: 16 / 7; border-radius: 50% 50% var(--r-panel) var(--r-panel) / 42% 42% var(--r-panel) var(--r-panel); }
+@media (max-width: 620px) { .v-photo.has-photo .cover img { aspect-ratio: 4 / 5; border-radius: 999px 999px var(--r-panel) var(--r-panel); } }
+.v-split.has-photo .cover img { border-radius: 999px 999px var(--r-panel) var(--r-panel); aspect-ratio: 3 / 4; }
+
+/* Next openings as a row of times rather than a table */
+.openings { background: transparent; border: 0; padding: 0; }
+.openings h2 { font-size: 1.15rem; font-weight: 500; }
+.openings-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.openings-list li { display: contents; }
+.openings-list a { border: 1px solid color-mix(in oklab, var(--ink) 18%, var(--paper)); border-radius: 999px; padding: 8px 16px; gap: 10px; background: var(--raised); }
+.openings-list a:hover { border-color: var(--accent); }
+.openings-time { font: 500 1.05rem/1 var(--sans); }
+.openings-day { font-size: 0.9rem; }
+.v-photo .openings, .v-text .openings { justify-self: center; }
+.v-photo .openings-list, .v-text .openings-list { justify-content: center; }
+.v-photo .openings h2, .v-text .openings h2, .v-photo .openings-service, .v-text .openings-service { text-align: center; }
+
+/* Services on a rounded soft panel set in from the page edges */
+#tratamentos { border-radius: var(--r-panel); margin-inline: var(--gutter); }
+.menu-category { font: 500 0.95rem/1.3 var(--sans); }
+.menu-item { border-top-color: color-mix(in oklab, var(--ink) 10%, var(--soft)); }
+.menu-item h3 { font-size: 1.3rem; }
+.menu-price { font-family: var(--sans); font-weight: 500; }
+.v-cards .menu-item { border: 0; background: var(--paper); border-radius: 20px; }
+
+.section-title { font-weight: 300; font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -0.02em; }
+.about { font: 300 clamp(1.25rem, 2.2vw, 1.55rem)/1.55 var(--sans); }
+.person h3 { font-weight: 500; }
+.v-grid .person-photo, .split-media img, .v-row .gallery-grid img { border-radius: 999px 999px var(--r-panel) var(--r-panel); }
+.v-grid .person { text-align: center; }
+.v-grid .person-photo { aspect-ratio: 3 / 4; }
+.gallery-grid img { border-radius: 18px; }
+.v-masonry .gallery-grid li:nth-child(4n+1) img { border-radius: 999px 999px 18px 18px; }
+
+.quote-list li { background: var(--soft); border-radius: 22px; padding: 26px 28px; }
+.quote-list blockquote { font: 300 1.3rem/1.45 var(--sans); }
+.v-quote .quote-list li { background: none; padding: 0; text-align: center; }
+.v-quote .quote-list blockquote { font-weight: 300; margin-inline: auto; }
+.v-quote figcaption { text-align: center; }
+.faq-item summary { font: 400 1.25rem/1.35 var(--sans); }
+.visit-address { font: 300 1.6rem/1.3 var(--sans); }
+.timeline-label { font: 500 1.35rem/1.1 var(--sans); }
+.timeline-body h3 { font-weight: 500; }
+
+/* The booking invitation: a rounded panel in the accent colour */
+.sec-cta { background: var(--accent); color: var(--paper); border-radius: var(--r-panel); max-width: calc(var(--wrap) - 2 * var(--gutter)); padding: clamp(36px, 6vw, 64px); margin-block: clamp(24px, 4vw, 48px); }
+@media (max-width: 1200px) { .sec-cta { margin-inline: var(--gutter); } }
+.sec-cta .btn { background: var(--paper); border-color: var(--paper); color: var(--ink); }
+.sec-cta .btn:hover { background: color-mix(in oklab, var(--paper) 88%, var(--ink)); }
+.sec-cta :focus-visible { outline-color: var(--paper); }
+
+.footer { background: var(--soft); color: var(--ink); }
+.footer a { color: var(--ink); }
+.footer-name { font: 500 1.4rem/1.1 var(--serif); }
+.footer-small { opacity: 0.8; }

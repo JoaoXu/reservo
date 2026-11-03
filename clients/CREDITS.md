@@ -17,3 +17,6 @@ Credited here anyway. Real clients' photos come from the clients themselves.
 | navalha/corte.jpg | https://unsplash.com/photos/m4Pd_e-4zKs |
 | navalha/ferramentas.jpg | https://unsplash.com/photos/MNu0n-3BIKs |
 | navalha/tesouras.jpg | https://unsplash.com/photos/pu20JkUx--A |
+
+Esmalte (the nail salon demo) uses illustrations drawn in code for this
+project, not photos: `clients/esmalte/*.jpg`. No people are shown.

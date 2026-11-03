@@ -1,14 +1,14 @@
 import { sql } from '../db.ts';
-import { html, paragraphs, raw, safeUrl, type SafeHtml } from '../lib/html.ts';
-import { mediaIndex, mediaSrcset, mediaUrl, type Media } from '../domain/media.ts';
-import { t, tb, loc, type Locale, type MsgKey } from '../lib/i18n.ts';
-import { formatMoney, formatTime, localDateStr, addDays, minutesToHHMM } from '../lib/time.ts';
-import { htmlReply, type Ctx, type Reply } from '../http/core.ts';
-import { listServices, listStaff, nextOpenings, type Service, type Staff } from '../domain/bookings.ts';
-import type { SectionType, Tenant } from '../domain/tenants.ts';
-import { draftVersion, normalizeSite, withVersion } from '../domain/sites.ts';
+import { html, paragraphs } from '../lib/html.ts';
+import { mediaIndex } from '../domain/media.ts';
+import { t, tb, loc } from '../lib/i18n.ts';
+import { HttpError, htmlReply, type Ctx, type Reply } from '../http/core.ts';
+import { listServices, listStaff, nextOpenings } from '../domain/bookings.ts';
+import type { Tenant } from '../domain/tenants.ts';
+import { draftVersion, findPage, siteOf, slugProblem, withVersion } from '../domain/sites.ts';
 import { loadSession } from '../http/guards.ts';
-import { sitePage, whatsappLink } from './layout.ts';
+import { sitePage } from './layout.ts';
+import { needsOpenings, photos, renderPage } from './sections.ts';
 
 /**
  * ?preview=1 from a signed-in user of this studio shows the draft instead of
@@ -21,27 +21,6 @@ export async function previewTenant(ctx: Ctx): Promise<Tenant | null> {
   return draft ? withVersion(ctx.tenant, draft) : null;
 }
 
-/**
- * Library photos for one page: an <img> offering every stored width (srcset),
- * and the photo's own colour shown while it loads (collected into the page's
- * nonce'd style block, since the CSP forbids style=""). Files that aren't in
- * this business's library render nothing.
- */
-function photos(media: Map<string, Media>) {
-  const colours = new Set<string>();
-  return {
-    img(file: string | null | undefined, o: { alt: string; sizes: string; cls?: string; eager?: boolean }): SafeHtml | '' {
-      const m = file ? media.get(file) : undefined;
-      if (!m) return '';
-      const ph = m.color ? `ph-${m.file.slice(0, 12)}` : '';
-      if (m.color) colours.add(`.${ph}{background-color:${m.color}}`);
-      return html`<img class="${[o.cls, ph].filter(Boolean).join(' ')}" src="${mediaUrl(m.tenant_id, m.file)}" srcset="${mediaSrcset(m)}" sizes="${o.sizes}" width="${m.width}" height="${m.height}" alt="${o.alt}" ${o.eager ? raw('fetchpriority="high"') : raw('loading="lazy" decoding="async"')}>`;
-    },
-    css: () => [...colours].join(''),
-  };
-}
-type Photos = ReturnType<typeof photos>;
-
 /** Studio opening hours per weekday: the union of all therapists' shifts. */
 export async function studioHours(tenantId: string): Promise<Map<number, { start: number; end: number }>> {
   const rows = await sql<{ weekday: number; start_min: number; end_min: number }[]>`
@@ -52,186 +31,52 @@ export async function studioHours(tenantId: string): Promise<Map<number, { start
   return new Map(rows.map((r) => [r.weekday, { start: r.start_min, end: r.end_min }]));
 }
 
-function dayLabel(date: string, tenant: Tenant, l: Locale, startUtc: Date): string {
-  const today = localDateStr(new Date(), tenant.timezone);
-  if (date === today) return t(l, 'hero.today');
-  if (date === addDays(today, 1)) return t(l, 'hero.tomorrow');
-  return new Intl.DateTimeFormat(l === 'en' ? 'en-GB' : 'pt-PT', { timeZone: tenant.timezone, weekday: 'long', day: 'numeric' }).format(startUtc);
-}
-
-function monogram(name: string): string {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-}
-
-function serviceRow(s: Service, l: Locale): SafeHtml {
-  const desc = loc(s as unknown as Record<string, unknown>, 'description', l);
-  return html`<li class="menu-item">
-    <div class="menu-text">
-      <h3>${loc(s as unknown as Record<string, unknown>, 'name', l)}</h3>
-      ${desc ? html`<p>${desc}</p>` : ''}
-    </div>
-    <div class="menu-meta">
-      <span class="menu-duration">${s.duration_min} ${t(l, 'services.min')}</span>
-      <span class="menu-price">${formatMoney(s.price_cents, l)}</span>
-      <a class="menu-book" href="/marcar?servico=${s.id}" aria-label="${t(l, 'services.book')}: ${loc(s as unknown as Record<string, unknown>, 'name', l)}">${t(l, 'services.book')}</a>
-    </div>
-  </li>`;
-}
-
-function staffCard(s: Staff, l: Locale, pics: Photos): SafeHtml {
-  const photo = pics.img(s.photo_file, { alt: '', sizes: '120px', cls: 'person-photo' });
-  const title = loc(s as unknown as Record<string, unknown>, 'title', l);
-  const bio = loc(s as unknown as Record<string, unknown>, 'bio', l);
-  return html`<li class="person">
-    ${photo || html`<span class="person-photo person-mono" aria-hidden="true">${monogram(s.name)}</span>`}
-    <div>
-      <h3>${s.name}</h3>
-      ${title ? html`<p class="person-title">${title}</p>` : ''}
-      ${bio ? html`<p>${bio}</p>` : ''}
-    </div>
-  </li>`;
-}
-
-export async function homePage(ctx: Ctx): Promise<Reply> {
+/** A page of the business's site: the home page, or one it added (/<address>). */
+async function sitePageFor(ctx: Ctx, slug: string): Promise<Reply> {
   const preview = await previewTenant(ctx);
   if (preview) ctx.tenant = preview;
   const tenant = ctx.tenant!;
-  const kind = tenant.business_type;
+  const site = siteOf(tenant);
+  const page = findPage(site, slug);
+  if (!page) throw new HttpError(404, ctx.locale === 'en' ? 'This page doesn’t exist.' : 'Esta página não existe.');
   const l = ctx.locale;
-  const c = tenant.content;
   const [services, staff, hours, media] = await Promise.all([listServices(tenant.id), listStaff(tenant.id), studioHours(tenant.id), mediaIndex(tenant.id)]);
-  const pics = photos(media);
   const featured = services[0];
-  const openings = featured ? await nextOpenings(tenant, featured.id, 6, 7) : [];
+  const openings = featured && needsOpenings(page) ? await nextOpenings(tenant, featured.id, 6, 7) : [];
+  const pics = photos(media);
+  const { body, topBanners } = renderPage(page, { tenant, site, l, services, staff, hours, openings, pics });
 
-  // Group by category, keeping the owner's order.
-  const groups: { name: string; label: string; items: Service[] }[] = [];
-  for (const s of services) {
-    const g = groups.find((x) => x.name === s.category);
-    if (g) g.items.push(s); else groups.push({ name: s.category, label: (l === 'en' && s.category_en) || s.category, items: [s] });
-  }
-  const site = normalizeSite(tenant.site);
-  const coverFile = tenant.theme.cover_file ? media.get(tenant.theme.cover_file) : undefined;
-  const cover = pics.img(coverFile?.file, { alt: (coverFile && loc(coverFile as unknown as Record<string, unknown>, 'alt', l)) || tenant.name, sizes: '100vw', eager: true });
-
-  const wa = whatsappLink(c.whatsapp, tb(l, kind, 'biz.whatsapp_text'));
-  const tagline = loc(c as Record<string, unknown>, 'tagline', l) || tenant.name;
-  const intro = loc(c as Record<string, unknown>, 'intro', l);
-  const about = loc(c as Record<string, unknown>, 'about', l);
-  const hoursNote = loc(c as Record<string, unknown>, 'hours_note', l);
-  const weekOrder = [1, 2, 3, 4, 5, 6, 0];
-
-  const sections: Record<SectionType, () => SafeHtml | ''> = {
-    hero: () => html`
-<section class="hero">
-  <div class="hero-copy">
-    <h1 class="hero-title">${tagline}</h1>
-    ${intro ? html`<p class="hero-intro">${intro}</p>` : ''}
-    <div class="hero-actions">
-      <a class="btn" href="/marcar">${tb(l, kind, 'hero.book_cta')}</a>
-      ${wa ? html`<a class="btn btn-quiet" href="${wa}" rel="noopener" target="_blank">${t(l, 'hero.whatsapp')}</a>` : ''}
-    </div>
-  </div>
-  <svg class="tide" viewBox="0 0 1200 120" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-    <path class="tide-a" d="M0 70 C150 40 300 100 450 70 S750 40 900 70 S1100 100 1200 70 V120 H0Z"/>
-    <path class="tide-b" d="M0 85 C200 60 350 110 550 85 S850 60 1000 85 S1150 105 1200 85 V120 H0Z"/>
-  </svg>
-  ${featured ? html`<aside class="openings" aria-labelledby="openings-title">
-    <h2 id="openings-title">${t(l, 'hero.next')}</h2>
-    <p class="openings-service">${loc(featured as unknown as Record<string, unknown>, 'name', l)}, ${featured.duration_min} ${t(l, 'services.min')}</p>
-    ${openings.length ? html`<ul class="openings-list">
-      ${openings.map((o) => html`<li><a href="/marcar?servico=${featured.id}&amp;data=${o.date}&amp;hora=${o.start.toISOString()}">
-        <span class="openings-day">${dayLabel(o.date, tenant, l, o.start)}</span>
-        <span class="openings-time">${formatTime(o.start, tenant.timezone, l)}</span></a></li>`)}
-    </ul>` : html`<p class="muted">${t(l, 'hero.next_none')}</p>`}
-  </aside>` : ''}
-</section>
-${cover ? html`<figure class="cover">${cover}</figure>` : ''}`,
-
-    services: () => html`
-<section class="section" id="tratamentos" aria-labelledby="services-title">
-  <h2 class="section-title" id="services-title">${tb(l, kind, 'services.title')}</h2>
-  ${groups.map((g) => html`<div class="menu-group">
-    ${g.label ? html`<h3 class="menu-category">${g.label}</h3>` : ''}
-    <ul class="menu">${g.items.map((s) => serviceRow(s, l))}</ul>
-  </div>`)}
-</section>`,
-
-    about: () => (about ? html`<section class="section about">${paragraphs(about)}</section>` : ''),
-
-    team: () => (staff.length ? html`<section class="section" id="equipa" aria-labelledby="team-title">
-  <h2 class="section-title" id="team-title">${tb(l, kind, 'team.title')}</h2>
-  <ul class="people">${staff.map((s) => staffCard(s, l, pics))}</ul>
-</section>` : ''),
-
-    gallery: () => {
-      const shown = site.gallery.filter((g) => media.has(g.file));
-      return shown.length ? html`<section class="section gallery" id="galeria" aria-labelledby="gallery-title">
-  <h2 class="section-title" id="gallery-title">${t(l, 'gallery.title')}</h2>
-  <ul class="gallery-grid">${shown.map((g) => html`<li>${pics.img(g.file, {
-    alt: loc(g as unknown as Record<string, unknown>, 'alt', l) || loc(media.get(g.file) as unknown as Record<string, unknown>, 'alt', l),
-    sizes: '(min-width: 1100px) 260px, (min-width: 760px) 33vw, (min-width: 500px) 50vw, 100vw',
-  })}</li>`)}</ul>
-</section>` : '';
-    },
-
-    testimonials: () => (site.testimonials.length ? html`<section class="section quotes" aria-labelledby="quotes-title">
-  <h2 class="section-title" id="quotes-title">${t(l, 'testimonials.title')}</h2>
-  <ul class="quote-list">${site.testimonials.map((q) => html`<li><figure>
-    <blockquote><p>${loc(q as unknown as Record<string, unknown>, 'quote', l)}</p></blockquote>
-    ${q.author ? html`<figcaption>${q.author}</figcaption>` : ''}
-  </figure></li>`)}</ul>
-</section>` : ''),
-
-    faq: () => {
-      const items = site.faq.map((f) => ({ q: loc(f as unknown as Record<string, unknown>, 'q', l), a: loc(f as unknown as Record<string, unknown>, 'a', l) })).filter((f) => f.q && f.a);
-      return items.length ? html`<section class="section faq" id="perguntas" aria-labelledby="faq-title">
-  <h2 class="section-title" id="faq-title">${t(l, 'faq.title')}</h2>
-  ${items.map((f) => html`<details class="faq-item"><summary>${f.q}</summary>${paragraphs(f.a)}</details>`)}
-</section>` : '';
-    },
-
-    visit: () => html`
-<section class="section visit" id="visite" aria-labelledby="visit-title">
-  <h2 class="section-title" id="visit-title">${t(l, 'visit.title')}</h2>
-  <div class="visit-grid">
-    <div>
-      ${c.address ? html`<p class="visit-address">${c.address}${c.postal_code ? html`<br>${c.postal_code} ${c.city ?? ''}` : ''}</p>` : ''}
-      <p class="visit-links">
-        ${safeUrl(c.map_url) ? html`<a href="${safeUrl(c.map_url)}" rel="noopener" target="_blank">${t(l, 'visit.map')}</a>` : ''}
-        ${c.phone ? html`<a href="tel:${c.phone.replace(/\s/g, '')}">${t(l, 'visit.call')} ${c.phone}</a>` : ''}
-        ${wa ? html`<a href="${wa}" rel="noopener" target="_blank">WhatsApp</a>` : ''}
-        ${c.email ? html`<a href="mailto:${c.email}">${c.email}</a>` : ''}
-        ${c.instagram ? html`<a href="https://instagram.com/${c.instagram.replace(/^@/, '')}" rel="noopener" target="_blank">Instagram</a>` : ''}
-      </p>
-    </div>
-    <div>
-      <h3 class="hours-title">${t(l, 'visit.hours')}</h3>
-      <table class="hours">
-        <tbody>
-        ${weekOrder.map((wd) => {
-          const h = hours.get(wd);
-          return html`<tr><th scope="row">${t(l, `weekday.${wd}` as MsgKey)}</th><td>${h ? `${minutesToHHMM(h.start)}–${minutesToHHMM(h.end)}` : t(l, 'visit.closed')}</td></tr>`;
-        })}
-        </tbody>
-      </table>
-      ${hoursNote ? html`<p class="muted">${hoursNote}</p>` : ''}
-    </div>
-  </div>
-</section>`,
-  };
-  const body = html`${site.sections.filter((s) => s.enabled).map((s) => sections[s.type]())}`;
+  const hero = page.sections.find((x) => x.type === 'hero' && x.visible);
+  const kind = tenant.business_type;
+  const c = tenant.content;
+  const tagline = (hero && loc(hero.data, 'headline', l)) || tenant.name;
+  const intro = hero ? loc(hero.data, 'intro', l) : '';
+  const pageTitle = loc(page as unknown as Record<string, unknown>, 'title', l);
   const where = c.city ? ` | ${tb(l, kind, 'biz.category')} ${l === 'en' ? 'in' : 'em'} ${c.city}` : '';
+  // A page without a hero still needs a main heading.
+  const main = page.slug && !hero ? html`<header class="section page-head"><h1 class="page-title">${pageTitle}</h1></header>${body}` : body;
 
   return htmlReply(sitePage(ctx, {
-    title: `${tenant.name}${where}`,
+    title: page.slug ? `${pageTitle} | ${tenant.name}` : `${tenant.name}${where}`,
     description: intro || tagline,
-    body,
-    bodyClass: 'home',
+    body: main,
+    bodyClass: page.slug ? 'page' : 'home',
     css: pics.css(),
+    banner: topBanners,
     preview: !!preview,
     noindex: !!preview,
   }), 200, { 'cache-control': preview ? 'private, no-store' : 'private, max-age=60' });
+}
+
+export function homePage(ctx: Ctx): Promise<Reply> {
+  return sitePageFor(ctx, '');
+}
+
+/** A page the business added, at /<address>. Unknown addresses are a 404. */
+export function customPage(ctx: Ctx): Promise<Reply> {
+  const slug = ctx.params.page;
+  if (!slug || slugProblem(slug)) throw new HttpError(404, ctx.locale === 'en' ? 'This page doesn’t exist.' : 'Esta página não existe.');
+  return sitePageFor(ctx, slug);
 }
 
 export function privacyPage(ctx: Ctx): Reply {

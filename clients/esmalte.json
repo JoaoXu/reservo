@@ -1,0 +1,390 @@
+{
+  "slug": "esmalte",
+  "name": "Esmalte",
+  "business_type": "nails",
+  "status": "demo",
+  "default_locale": "pt",
+  "timezone": "Europe/Lisbon",
+  "owner": {
+    "email": "demo@esmalte.example",
+    "name": "Carolina Sousa",
+    "password": "esmalte-demo-2026"
+  },
+  "notify_owner_email": "owner@esmalte.example",
+  "booking": {
+    "slot_interval_min": 15,
+    "min_lead_hours": 2,
+    "max_advance_days": 45,
+    "cancel_window_hours": 24
+  },
+  "payments": {
+    "mode": "deposit",
+    "deposit_percent": 30,
+    "pay_at_studio_allowed": true,
+    "provider": "mock"
+  },
+  "site": {
+    "theme": "salao",
+    "look": {
+      "palette": "lilas",
+      "font": "geometric"
+    },
+    "content": {
+      "address": "Rua Ferreira Borges 41, Coimbra",
+      "postal_code": "3000-180",
+      "city": "Coimbra",
+      "map_url": "https://maps.google.com/?q=Rua+Ferreira+Borges+Coimbra",
+      "phone": "+351 239 000 000",
+      "whatsapp": "+351930000111",
+      "email": "ola@esmalte.example",
+      "instagram": "@esmalte.coimbra",
+      "legal_name": "Esmalte Unhas, Lda. (demonstração)"
+    },
+    "pages": [
+      {
+        "slug": "",
+        "title_pt": "Início",
+        "title_en": "Home",
+        "sections": [
+          {
+            "type": "banner",
+            "variant": "bar",
+            "data": {
+              "text_pt": "Novidade: verniz gel com acabamento mate. Peça na marcação.",
+              "text_en": "New: matte-finish gel polish. Ask for it when you book.",
+              "link": "booking"
+            }
+          },
+          {
+            "type": "hero",
+            "variant": "split",
+            "data": {
+              "headline_pt": "Unhas cuidadas, ao seu ritmo.",
+              "headline_en": "Well-kept nails, at your pace.",
+              "intro_pt": "Manicure, pedicure e unhas de gel na Baixa de Coimbra. Escolha a cor, a hora e a técnica em dois minutos.",
+              "intro_en": "Manicures, pedicures and gel nails in downtown Coimbra. Pick the colour, the time and your technician in two minutes.",
+              "photo": "esmalte/vernizes.jpg",
+              "openings": true
+            }
+          },
+          {
+            "type": "services",
+            "variant": "cards",
+            "data": {
+              "note_pt": "O tempo indicado inclui a preparação. A remoção de gel feita noutro salão marca-se à parte.",
+              "note_en": "Times include preparation. Removing gel done at another salon is booked separately."
+            }
+          },
+          {
+            "type": "team",
+            "variant": "grid",
+            "data": {}
+          },
+          {
+            "type": "gallery",
+            "variant": "masonry",
+            "data": {
+              "photos": [
+                {
+                  "file": "esmalte/paleta.jpg",
+                  "alt_pt": "Amostras de cor em forma de unha, de rosa claro a verde escuro",
+                  "alt_en": "Colour swatches shaped like nails, from pale pink to dark green"
+                },
+                {
+                  "file": "esmalte/bancada.jpg",
+                  "alt_pt": "Mesa de manicure com candeeiro, toalha e vernizes",
+                  "alt_en": "Manicure table with a lamp, a towel and polishes"
+                },
+                {
+                  "file": "esmalte/sala.jpg",
+                  "alt_pt": "Sala com três espelhos em arco e cadeiras lilás",
+                  "alt_en": "Room with three arched mirrors and lilac chairs"
+                },
+                {
+                  "file": "esmalte/pedicure.jpg",
+                  "alt_pt": "Taça de pedicure com água, pétalas e pedras",
+                  "alt_en": "Pedicure bowl with water, petals and stones"
+                },
+                {
+                  "file": "esmalte/limas.jpg",
+                  "alt_pt": "Limas de unhas cruzadas sobre fundo rosa",
+                  "alt_en": "Nail files crossed on a pink background"
+                }
+              ]
+            }
+          },
+          {
+            "type": "reviews",
+            "variant": "quote",
+            "data": {
+              "items": [
+                {
+                  "quote_pt": "O gel aguentou três semanas certinhas e a Carolina acertou na cor à primeira.",
+                  "quote_en": "The gel lasted exactly three weeks and Carolina got the colour right first time.",
+                  "name": "Mariana, Santa Clara"
+                },
+                {
+                  "quote_pt": "Marquei à hora de almoço, foi pontual e saí com as unhas impecáveis.",
+                  "quote_en": "Booked on my lunch break, they were on time and I left with perfect nails.",
+                  "name": "Joana, Baixa"
+                }
+              ]
+            }
+          },
+          {
+            "type": "faq",
+            "variant": "accordion",
+            "data": {
+              "items": [
+                {
+                  "q_pt": "Quanto tempo dura o verniz gel?",
+                  "a_pt": "Duas a três semanas, conforme o crescimento da unha.",
+                  "q_en": "How long does gel polish last?",
+                  "a_en": "Two to three weeks, depending on how fast your nails grow."
+                },
+                {
+                  "q_pt": "Posso trazer o meu verniz?",
+                  "a_pt": "Pode, claro. Diga-nos na marcação para prepararmos a mesa.",
+                  "q_en": "Can I bring my own polish?",
+                  "a_en": "Of course. Mention it when you book so we can set up the table."
+                },
+                {
+                  "q_pt": "Tiram gel feito noutro salão?",
+                  "a_pt": "Sim. Marque a remoção de gel antes do serviço novo.",
+                  "q_en": "Do you remove gel done elsewhere?",
+                  "a_en": "Yes. Book a gel removal before your new service."
+                }
+              ]
+            }
+          },
+          {
+            "type": "hours_location",
+            "variant": "columns",
+            "data": {
+              "note_pt": "Ao sábado só com marcação.",
+              "note_en": "Saturdays by appointment only."
+            }
+          },
+          {
+            "type": "cta",
+            "variant": "centred",
+            "data": {
+              "title_pt": "Unhas novas esta semana?",
+              "title_en": "New nails this week?",
+              "text_pt": "Escolha o serviço e a hora que lhe dá jeito.",
+              "text_en": "Pick the service and a time that suits you."
+            }
+          }
+        ]
+      },
+      {
+        "slug": "historia",
+        "title_pt": "A nossa história",
+        "title_en": "Our story",
+        "sections": [
+          {
+            "type": "history",
+            "variant": "alternating",
+            "data": {
+              "entries": [
+                {
+                  "label": "2019",
+                  "title_pt": "Uma cadeira emprestada",
+                  "title_en": "A borrowed chair",
+                  "text_pt": "A Carolina começou a fazer unhas ao fim do dia, numa cadeira emprestada num cabeleireiro da Solum.",
+                  "text_en": "Carolina started doing nails after hours, in a chair borrowed from a hair salon in Solum."
+                },
+                {
+                  "label": "2021",
+                  "title_pt": "A loja na Ferreira Borges",
+                  "title_en": "The shop on Ferreira Borges",
+                  "text_pt": "Uma sala pequena com três espelhos em arco, que ainda hoje são a nossa imagem.",
+                  "text_en": "A small room with three arched mirrors, still our signature today.",
+                  "photo": "esmalte/sala.jpg"
+                },
+                {
+                  "label": "2023",
+                  "title_pt": "Chegou a Rita",
+                  "title_en": "Rita joined",
+                  "text_pt": "Com a Rita vieram a pedicure e a nail art mais detalhada.",
+                  "text_en": "Rita brought pedicures and more detailed nail art."
+                },
+                {
+                  "label": "2025",
+                  "title_pt": "Marcação online",
+                  "title_en": "Online booking",
+                  "text_pt": "Deixámos de marcar por mensagem: agora escolhe a hora e a técnica no site.",
+                  "text_en": "No more booking by message: you now pick the time and the technician on the site."
+                }
+              ]
+            }
+          },
+          {
+            "type": "text_image",
+            "variant": "image_right",
+            "data": {
+              "title_pt": "Higiene antes de tudo",
+              "title_en": "Hygiene first",
+              "body_pt": "Os alicates e empurradores são esterilizados depois de cada cliente, e as limas são individuais: a sua fica consigo.",
+              "body_en": "Clippers and pushers are sterilised after every client, and files are single-use: yours goes home with you.",
+              "photo": "esmalte/limas.jpg",
+              "button_pt": "Ver serviços e preços",
+              "button_en": "See services and prices",
+              "link": "booking"
+            }
+          },
+          {
+            "type": "cta",
+            "variant": "split",
+            "data": {
+              "title_pt": "Venha conhecer-nos",
+              "title_en": "Come and meet us",
+              "text_pt": "Na Rua Ferreira Borges, a dois minutos do Largo da Portagem.",
+              "text_en": "On Rua Ferreira Borges, two minutes from Largo da Portagem."
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "services": [
+    {
+      "category": "Mãos",
+      "category_en": "Hands",
+      "name_pt": "Manicure simples",
+      "name_en": "Classic manicure",
+      "description_pt": "Limar, cutículas e verniz normal.",
+      "description_en": "Shaping, cuticles and regular polish.",
+      "duration_min": 30,
+      "buffer_min": 10,
+      "price_eur": 12
+    },
+    {
+      "category": "Mãos",
+      "category_en": "Hands",
+      "name_pt": "Verniz gel mãos",
+      "name_en": "Gel polish, hands",
+      "description_pt": "Dura duas a três semanas sem lascar.",
+      "description_en": "Lasts two to three weeks without chipping.",
+      "duration_min": 45,
+      "buffer_min": 10,
+      "price_eur": 20
+    },
+    {
+      "category": "Mãos",
+      "category_en": "Hands",
+      "name_pt": "Unhas de gel (construção)",
+      "name_en": "Gel nail extensions",
+      "description_pt": "Alongamento com gel, forma à escolha.",
+      "description_en": "Gel extensions in the shape you choose.",
+      "duration_min": 90,
+      "buffer_min": 10,
+      "price_eur": 35
+    },
+    {
+      "category": "Mãos",
+      "category_en": "Hands",
+      "name_pt": "Manutenção de gel",
+      "name_en": "Gel maintenance",
+      "description_pt": "Preencher o crescimento e mudar a cor.",
+      "description_en": "Fill the regrowth and change the colour.",
+      "duration_min": 75,
+      "buffer_min": 10,
+      "price_eur": 28
+    },
+    {
+      "category": "Mãos",
+      "category_en": "Hands",
+      "name_pt": "Remoção de gel",
+      "name_en": "Gel removal",
+      "description_pt": "Sem limar a unha natural.",
+      "description_en": "Without filing down your natural nail.",
+      "duration_min": 20,
+      "buffer_min": 10,
+      "price_eur": 8
+    },
+    {
+      "category": "Pés",
+      "category_en": "Feet",
+      "name_pt": "Pedicure simples",
+      "name_en": "Classic pedicure",
+      "description_pt": "Banho morno, cutículas, calos e verniz.",
+      "description_en": "Warm soak, cuticles, calluses and polish.",
+      "duration_min": 45,
+      "buffer_min": 10,
+      "price_eur": 20
+    },
+    {
+      "category": "Pés",
+      "category_en": "Feet",
+      "name_pt": "Pedicure com verniz gel",
+      "name_en": "Pedicure with gel polish",
+      "description_pt": "A pedicure completa, acabada a gel.",
+      "description_en": "The full pedicure, finished in gel.",
+      "duration_min": 60,
+      "buffer_min": 10,
+      "price_eur": 28
+    }
+  ],
+  "staff": [
+    {
+      "name": "Carolina Sousa",
+      "title_pt": "Fundadora, gel e nail art",
+      "title_en": "Founder, gel and nail art",
+      "bio_pt": "Faz unhas desde 2019 e escolhe cores como quem escolhe música.",
+      "bio_en": "Doing nails since 2019; picks colours the way others pick music.",
+      "services": "all",
+      "hours": {
+        "mon": [
+          "10:00-13:00",
+          "14:00-19:00"
+        ],
+        "tue": [
+          "10:00-13:00",
+          "14:00-19:00"
+        ],
+        "wed": [
+          "10:00-13:00",
+          "14:00-19:00"
+        ],
+        "thu": [
+          "10:00-13:00",
+          "14:00-19:00"
+        ],
+        "fri": [
+          "10:00-13:00",
+          "14:00-19:00"
+        ]
+      }
+    },
+    {
+      "name": "Rita Fernandes",
+      "title_pt": "Pedicure e manicure",
+      "title_en": "Pedicure and manicure",
+      "bio_pt": "Paciente, meticulosa e sempre pontual.",
+      "bio_en": "Patient, meticulous and always on time.",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-13:00",
+          "14:00-19:00"
+        ],
+        "wed": [
+          "10:00-13:00",
+          "14:00-19:00"
+        ],
+        "thu": [
+          "10:00-13:00",
+          "14:00-19:00"
+        ],
+        "fri": [
+          "10:00-13:00",
+          "14:00-19:00"
+        ],
+        "sat": [
+          "10:00-17:00"
+        ]
+      }
+    }
+  ]
+}

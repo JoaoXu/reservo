@@ -13,9 +13,10 @@ import { sniffImage } from '../lib/images.ts';
 import { addMedia, contentFileName } from './media.ts';
 import { config } from '../config.ts';
 import { hashPassword, randomToken } from '../lib/crypto.ts';
-import { BUSINESS_TYPES, SECTION_TYPES, invalidateTenantCache, type BusinessType, type SiteConfig, type TenantContent, type TenantTheme } from './tenants.ts';
-import { LIMITS, draftVersion, normalizeSite, publishFields, publishedVersion, sameFields, type SiteFields } from './sites.ts';
-import { DEFAULT_PALETTE, FONTS, PALETTES, TEMPLATES, TEMPLATE_INFO, contrastProblems } from './design.ts';
+import { BUSINESS_TYPES, invalidateTenantCache, type BusinessType, type SiteConfig, type TenantContent, type TenantTheme } from './tenants.ts';
+import { checkSite, draftVersion, fontFor, normalizeSite, publishFields, publishedVersion, sameFields, type SiteFields } from './sites.ts';
+import { mapSectionPhotos, sectionPhotos } from './sections.ts';
+import { FONTS, PALETTES, THEMES, THEME_INFO, contrastProblems, type Theme } from './design.ts';
 
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 type Weekday = (typeof WEEKDAYS)[number];
@@ -54,9 +55,11 @@ export interface ClientSpec {
     payment_provider: 'none' | 'mock' | 'stripe';
   };
   site: {
-    content: TenantContent; theme: TenantTheme; layout: SiteConfig;
+    content: TenantContent; theme: TenantTheme;
+    /** Pages and sections; photo fields hold image paths until applied. */
+    layout: SiteConfig;
     /** Image paths relative to the client file, uploaded on apply. */
-    images: { logo: string | null; cover: string | null; gallery: { path: string; alt_pt: string; alt_en: string }[] };
+    images: { logo: string | null; paths: string[] };
   };
   services: ServiceSpec[];
   staff: StaffSpec[];
@@ -135,11 +138,11 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HEX = /^#[0-9a-f]{6}$/i;
 const SHIFT = /^([01]\d|2[0-4]):([0-5]\d)-([01]\d|2[0-4]):([0-5]\d)$/;
 
+// Business details. Texts shown on the site (headline, about...) live in the pages' sections.
 const CONTENT_FIELDS: [keyof TenantContent, number, RegExp?, string?][] = [
-  ['tagline_pt', 90], ['tagline_en', 90], ['intro_pt', 300], ['intro_en', 300], ['about_pt', 2000], ['about_en', 2000],
   ['policy_pt', 2000], ['policy_en', 2000], ['address', 120], ['postal_code', 12], ['city', 60],
   ['map_url', 500, HTTPS, 'must be an https link'], ['phone', 30], ['whatsapp', 30, /^\+\d{8,15}$/, 'must be +<country code><number>, digits only'],
-  ['email', 120, EMAIL, 'must be an email address'], ['instagram', 40], ['hours_note_pt', 120], ['hours_note_en', 120],
+  ['email', 120, EMAIL, 'must be an email address'], ['instagram', 40],
   ['legal_name', 120], ['nif', 12, /^\d{9}$/, 'must be 9 digits'],
 ];
 
@@ -194,64 +197,48 @@ export function parseClientSpec(raw: unknown): ClientSpec {
     if (v) content[key] = v;
   }
   for (const k of Object.keys(c)) if (!CONTENT_FIELDS.some(([f]) => f === k)) r.problems.push(`site.content.${k}: unknown field`);
-  const template = s.template === undefined ? 'classic' : r.oneOf(s, 'template', 'site.', TEMPLATES);
-  const t = r.obj(s, 'theme', 'site.', false);
-  // A preset palette, optionally with colours overridden; any custom colours must stay readable.
-  const palette = r.oneOf(t, 'palette', 'site.theme.', [...Object.keys(PALETTES), 'custom'], DEFAULT_PALETTE);
-  const base = PALETTES[palette] ?? PALETTES[DEFAULT_PALETTE];
+  const themeKey: Theme = r.oneOf(s, 'theme', 'site.', THEMES, business_type === 'barber' ? 'barbearia' : business_type === 'massage' ? 'spa' : 'salao');
+  const t = r.obj(s, 'look', 'site.', false);
+  // A preset palette (the theme's first by default), optionally with colours overridden; custom colours must stay readable.
+  const palette = r.oneOf(t, 'palette', 'site.look.', [...Object.keys(PALETTES), 'custom'], THEME_INFO[themeKey].palettes[0]);
+  const base = PALETTES[palette] ?? PALETTES[THEME_INFO[themeKey].palettes[0]];
   const colours = { ink: base.ink, paper: base.paper, accent: base.accent, soft: base.soft };
   let customised = false;
   for (const k of ['ink', 'paper', 'accent', 'soft'] as const) {
-    const v = r.str(t, k, 'site.theme.', { pattern: HEX, hint: 'must be a colour like #1d3a35' });
+    const v = r.str(t, k, 'site.look.', { pattern: HEX, hint: 'must be a colour like #1d3a35' });
     if (v && HEX.test(v) && v.toLowerCase() !== colours[k]) { colours[k] = v.toLowerCase(); customised = true; }
   }
   for (const { rule, ratio } of contrastProblems(colours)) {
-    r.problems.push(`site.theme: ${rule.en} has contrast ${ratio.toFixed(1)}:1, needs at least 4.5:1 (${rule.a} ${colours[rule.a]} vs ${rule.b} ${colours[rule.b]})`);
+    r.problems.push(`site.look: ${rule.en} has contrast ${ratio.toFixed(1)}:1, needs at least 4.5:1 (${rule.a} ${colours[rule.a]} vs ${rule.b} ${colours[rule.b]})`);
   }
-  const theme: TenantTheme = {
-    ...colours,
-    palette: customised ? 'custom' : palette,
-    font: t.font === undefined ? TEMPLATE_INFO[template].font : r.oneOf(t, 'font', 'site.theme.', FONTS),
-  };
-  const logo = r.str(t, 'logo', 'site.theme.', { pattern: IMAGE_PATH, hint: IMAGE_HINT }) || null;
-  const cover = r.str(t, 'cover', 'site.theme.', { pattern: IMAGE_PATH, hint: IMAGE_HINT }) || null;
+  const font = t.font === undefined ? fontFor(themeKey, undefined) : r.oneOf(t, 'font', 'site.look.', FONTS);
+  if (!THEME_INFO[themeKey].fonts.includes(font)) r.problems.push(`site.look.font: the ${themeKey} theme uses ${THEME_INFO[themeKey].fonts.join(' or ')}`);
+  const theme: TenantTheme = { ...colours, palette: customised ? 'custom' : palette, font };
+  const logo = r.str(t, 'logo', 'site.look.', { pattern: IMAGE_PATH, hint: IMAGE_HINT }) || null;
 
-  if (s.sections !== undefined) {
-    for (const [i, x] of r.arr(s, 'sections', 'site.').entries()) {
-      if (!isObj(x) || typeof x.type !== 'string' || !(SECTION_TYPES as readonly string[]).includes(x.type)) r.problems.push(`site.sections[${i}].type: must be one of ${SECTION_TYPES.join(', ')}`);
+  // Pages and sections, checked by the same rules as the dashboard; photo fields are image paths here.
+  if (!Array.isArray(s.pages)) r.problems.push('site.pages: must be a list of pages, the home page first');
+  // Sections without an id get one from their page, type and position, so
+  // applying the same file again finds the same site (and publishes nothing).
+  const pagesIn = (Array.isArray(s.pages) ? s.pages : []).map((p, i) => {
+    if (!isObj(p) || !Array.isArray(p.sections)) return p;
+    const n = new Map<string, number>();
+    return { id: i ? `p${i}` : 'home', ...p, sections: p.sections.map((x) => {
+      if (!isObj(x) || typeof x.id === 'string' || typeof x.type !== 'string') return x;
+      const base = `${i ? `p${i}-` : ''}${x.type.replace(/_/g, '-')}`.slice(0, 20);
+      n.set(base, (n.get(base) ?? 0) + 1);
+      return { ...x, id: n.get(base)! > 1 ? `${base}-${n.get(base)}` : base };
+    }) };
+  });
+  const checked = checkSite({ theme: themeKey, pages: pagesIn }, { isPhoto: (v) => IMAGE_PATH.test(v) });
+  for (const p of checked.problems) r.problems.push(`site.${p}${/not a photo/.test(p) ? ` (${IMAGE_HINT})` : ''}`);
+  const layout = checked.site;
+  for (const [i, page] of layout.pages.entries()) {
+    for (const [j, sec] of page.sections.entries()) {
+      if (sec.type === 'team' && (sec.data.staff as string[] | undefined)?.length) r.problems.push(`site.pages[${i}].sections[${j}].data.staff: not supported in client files (the section shows the whole team)`);
     }
   }
-  // Lists: report bad rows here; normalizeSite would silently drop them.
-  const rows = (key: 'gallery' | 'testimonials' | 'faq', check: (o: Obj, at: string) => void): void => {
-    if (s[key] === undefined) return;
-    const items = r.arr(s, key, 'site.');
-    if (items.length > LIMITS[key]) r.problems.push(`site.${key}: at most ${LIMITS[key]} items`);
-    for (const [i, x] of items.entries()) {
-      if (!isObj(x)) r.problems.push(`site.${key}[${i}]: must be an object`);
-      else check(x, `site.${key}[${i}].`);
-    }
-  };
-  const gallery: ClientSpec['site']['images']['gallery'] = [];
-  rows('gallery', (o, at) => {
-    gallery.push({
-      path: r.str(o, 'image', at, { required: true, pattern: IMAGE_PATH, hint: IMAGE_HINT }),
-      alt_pt: r.str(o, 'alt_pt', at, { required: true, max: 140 }),
-      alt_en: r.str(o, 'alt_en', at, { max: 140 }),
-    });
-  });
-  rows('testimonials', (o, at) => {
-    r.str(o, 'quote_pt', at, { required: true, max: 400 });
-    r.str(o, 'quote_en', at, { max: 400 });
-    r.str(o, 'author', at, { max: 60 });
-  });
-  rows('faq', (o, at) => {
-    r.str(o, 'q_pt', at, { required: true, max: 160 });
-    r.str(o, 'a_pt', at, { required: true, max: 800 });
-    r.str(o, 'q_en', at, { max: 160 });
-    r.str(o, 'a_en', at, { max: 800 });
-  });
-  // The gallery is filled with library file names once the images are uploaded.
-  const layout = normalizeSite({ template, sections: s.sections, testimonials: s.testimonials, faq: s.faq });
+  const paths = [...new Set(layout.pages.flatMap((p) => p.sections.flatMap(sectionPhotos)))];
 
   const services: ServiceSpec[] = r.arr(raw, 'services', '').map((x, i) => {
     const at = `services[${i}].`;
@@ -317,7 +304,7 @@ export function parseClientSpec(raw: unknown): ClientSpec {
   });
 
   if (r.problems.length) throw new SpecError(r.problems);
-  return { slug, name, business_type, status, default_locale, timezone, owner, notify_owner_email, booking, payments, site: { content, theme, layout, images: { logo, cover, gallery } }, services, staff };
+  return { slug, name, business_type, status, default_locale, timezone, owner, notify_owner_email, booking, payments, site: { content, theme, layout, images: { logo, paths } }, services, staff };
 }
 
 // --- Applying -------------------------------------------------------------------
@@ -416,8 +403,8 @@ async function ensureDomains(tx: Tx, spec: ClientSpec, res: ApplyResult, extra: 
  * content hash so re-applying never duplicates. Returns path -> file name.
  */
 async function uploadImages(tx: Tx, spec: ClientSpec, res: ApplyResult, baseDir: string, dryRun: boolean): Promise<Map<string, string>> {
-  const { logo, cover, gallery } = spec.site.images;
-  const paths = [...new Set([logo, cover, ...gallery.map((g) => g.path), ...spec.staff.map((s) => s.photo)].filter((p): p is string => !!p))];
+  const { logo, paths: sitePaths } = spec.site.images;
+  const paths = [...new Set([logo, ...sitePaths, ...spec.staff.map((s) => s.photo)].filter((p): p is string => !!p))];
   const files = new Map<string, string>();
   for (const path of paths) {
     let data: Buffer;
@@ -439,13 +426,16 @@ async function uploadImages(tx: Tx, spec: ClientSpec, res: ApplyResult, baseDir:
 }
 
 async function applySite(tx: Tx, spec: ClientSpec, res: ApplyResult, overwrite: boolean, files: Map<string, string>): Promise<void> {
-  const { logo, cover, gallery } = spec.site.images;
-  const theme: TenantTheme = { ...spec.site.theme, ...(logo ? { logo_file: files.get(logo) } : {}), ...(cover ? { cover_file: files.get(cover) } : {}) };
-  const layout = { ...spec.site.layout, gallery: gallery.map((g) => ({ file: files.get(g.path)!, alt_pt: g.alt_pt, alt_en: g.alt_en })) };
+  const { logo } = spec.site.images;
+  const theme: TenantTheme = { ...spec.site.theme, ...(logo ? { logo_file: files.get(logo) } : {}) };
+  const layout: SiteConfig = {
+    ...spec.site.layout,
+    pages: spec.site.layout.pages.map((p) => ({ ...p, sections: p.sections.map((sec) => mapSectionPhotos(sec, (path) => files.get(path) ?? path)) })),
+  };
   const fields: SiteFields = { name: spec.name, content: spec.site.content, theme, site: layout };
   const current = await publishedVersion(res.tenantId, tx);
   if (current && !TOOLING.has(current.created_by) && !overwrite
-    && !sameFields({ name: current.name, content: current.content, theme: current.theme, site: normalizeSite(current.site) }, { ...fields, site: normalizeSite(fields.site) })) {
+    && !sameFields({ name: current.name, content: current.content, theme: current.theme, site: normalizeSite(current.site, current) }, fields)) {
     res.warnings.push(`site not changed: ${current.created_by} published version ${current.number} from the dashboard. Use --overwrite-site to replace it.`);
     return;
   }

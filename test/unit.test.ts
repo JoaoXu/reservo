@@ -6,8 +6,9 @@ import { html, raw, safeUrl } from '../src/lib/html.ts';
 import { normalizePhone, FieldErrors, euros } from '../src/lib/validate.ts';
 import { SignatureError, formEncode, methodFromStripe, readCheckout, signWebhook, verifyWebhook, type CheckoutSession } from '../src/domain/payments/stripe.ts';
 import { encryptJson, decryptJson, hashPassword, verifyPassword } from '../src/lib/crypto.ts';
-import { LIMITS, normalizeSite, sameFields } from '../src/domain/sites.ts';
-import { PALETTES, contrast, contrastProblems } from '../src/domain/design.ts';
+import { RESERVED_SLUGS, checkSite, normalizeSite, sameFields } from '../src/domain/sites.ts';
+import { SECTION_SPECS, SECTION_TYPES, checkSection, mapSectionPhotos, youtubeId } from '../src/domain/sections.ts';
+import { PALETTES, THEMES, THEME_INFO, contrast, contrastProblems } from '../src/domain/design.ts';
 import { ImageError, processImage, sniffImage } from '../src/lib/images.ts';
 import { signRequest } from '../src/lib/sigv4.ts';
 import sharp from 'sharp';
@@ -143,35 +144,92 @@ test('password hashing', async () => {
   assert.ok(!(await verifyPassword('wrong', h)));
 });
 
-test('site sections: known types once, services always on, missing types slot in at their default place', () => {
-  const s = normalizeSite({ sections: [
-    { type: 'visit', enabled: true }, { type: 'services', enabled: false }, { type: 'bogus' }, { type: 'visit', enabled: false }, { type: 'team', enabled: false },
-  ] });
-  // Each missing type goes before the first present section that comes later by default (here: visit).
-  assert.deepEqual(s.sections.map((x) => x.type), ['hero', 'about', 'gallery', 'testimonials', 'faq', 'visit', 'services', 'team']);
-  assert.equal(s.sections.find((x) => x.type === 'services')!.enabled, true, 'services cannot be hidden');
-  assert.equal(s.sections.find((x) => x.type === 'team')!.enabled, false);
-  assert.ok(normalizeSite(null).sections.every((x) => x.enabled));
-
-  // A site saved before gallery/testimonials/faq existed gets them before "visit".
-  const old = normalizeSite({ sections: ['hero', 'services', 'about', 'team', 'visit'].map((type) => ({ type, enabled: true })) });
-  assert.deepEqual(old.sections.map((x) => x.type), ['hero', 'services', 'about', 'team', 'gallery', 'testimonials', 'faq', 'visit']);
-});
-
-test('site lists: library images only, complete rows only, capped', () => {
+test('sites in the older shape are read as a home page of sections, with the texts moved in', () => {
   const file = '0123456789abcdef0123456789abcdef.jpg';
   const s = normalizeSite({
-    template: 'nope',
-    gallery: [{ url: 'https://x.example/a.jpg', alt_pt: 'a' }, { file: '../../etc/passwd.jpg' }, { file: 'https://x.example/b.jpg' }, { file, alt_pt: '  b  ' }],
-    testimonials: [{ quote_pt: '', author: 'nobody' }, { quote_pt: 'Ótimo', author: 'Ana' }],
-    faq: [{ q_pt: 'Só pergunta' }, { q_pt: 'P?', a_pt: 'R.' }, { q_en: 'Q?', a_en: 'A.' }],
-  });
-  assert.equal(s.template, 'classic', 'unknown template falls back');
-  assert.deepEqual(s.gallery, [{ file, alt_pt: 'b', alt_en: '' }], 'external links and paths are dropped');
-  assert.deepEqual(s.testimonials.map((q) => q.author), ['Ana']);
-  assert.equal(s.faq.length, 2);
-  const many = normalizeSite({ faq: Array.from({ length: 40 }, () => ({ q_pt: 'P', a_pt: 'R' })) });
-  assert.equal(many.faq.length, LIMITS.faq);
+    template: 'studio',
+    sections: [{ type: 'visit', enabled: true }, { type: 'services', enabled: false }, { type: 'bogus' }, { type: 'visit', enabled: false }, { type: 'team', enabled: false }],
+    gallery: [{ file, alt_pt: 'Sala' }, { file: '../../etc/passwd.jpg' }], testimonials: [{ quote_pt: 'Ótimo', author: 'Ana' }], faq: [{ q_pt: 'P?', a_pt: 'R.' }],
+  }, { content: { tagline_pt: 'Corte clássico', intro_pt: 'Desde 2016.', about_pt: 'Sobre.', hours_note_pt: 'Fechado ao domingo.' }, theme: { cover_file: file } });
+  assert.equal(s.theme, 'barbearia', 'Studio became the barbershop theme');
+  assert.equal(s.pages.length, 1);
+  const home = s.pages[0];
+  assert.equal(home.slug, '');
+  // Each missing type goes before the first present section that comes later by default (here: visit).
+  assert.deepEqual(home.sections.map((x) => x.type), ['hero', 'about', 'gallery', 'reviews', 'faq', 'hours_location', 'services', 'team']);
+  assert.deepEqual(home.sections.map((x) => x.id), ['hero', 'about', 'gallery', 'reviews', 'faq', 'visit', 'services', 'team'], 'stable ids');
+  const by = (t: string) => home.sections.find((x) => x.type === t)!;
+  assert.equal(by('services').visible, true, 'services could never be hidden');
+  assert.equal(by('team').visible, false);
+  assert.deepEqual(by('hero').data, { headline_pt: 'Corte clássico', intro_pt: 'Desde 2016.', photo: file, openings: true });
+  assert.equal(by('hero').variant, 'photo');
+  assert.deepEqual(by('gallery').data.photos, [{ file, alt_pt: 'Sala' }], 'paths that are not library photos are dropped');
+  assert.deepEqual(by('reviews').data.items, [{ quote_pt: 'Ótimo', name: 'Ana' }]);
+  assert.equal(by('hours_location').data.note_pt, 'Fechado ao domingo.');
+  assert.equal(normalizeSite(null).theme, 'spa');
+  assert.ok(normalizeSite(null).pages[0].sections.every((x) => x.visible));
+});
+
+test('sections: content is checked against its type; problems are named, the result is always safe', () => {
+  const file = '0123456789abcdef0123456789abcdef.webp';
+  assert.deepEqual(checkSection({ type: 'slider' }).problems, ['type: unknown section type']);
+  const r = checkSection({ id: 'g1', type: 'gallery', variant: 'carousel', data: { title_pt: 'x'.repeat(81), photos: [{ file }, { file: 'https://x.example/a.jpg' }, { file: '../a.jpg' }], extra: '<b>' } });
+  assert.equal(r.section!.variant, 'grid', 'an unknown variant falls back');
+  assert.deepEqual(r.section!.data, { title_pt: 'x'.repeat(80), photos: [{ file }] }, 'trimmed, unknown keys dropped, only library photos');
+  assert.deepEqual(r.problems, ['variant: must be one of grid, masonry, row', 'data.title_pt: at most 80 characters', 'data.photos[1].file: not a photo from the library', 'data.photos[2].file: not a photo from the library']);
+  const reviews = checkSection({ type: 'reviews', data: { items: [{ quote_pt: 'Muito bom' }, { name: 'Só nome' }, ...Array.from({ length: 12 }, () => ({ quote_pt: 'q' }))] } });
+  assert.deepEqual(reviews.problems, ['data.items: at most 12 items', 'data.items[1].quote_pt: required']);
+  assert.equal((reviews.section!.data.items as unknown[]).length, 12);
+  const link = (v: string) => checkSection({ type: 'text_image', data: { title_pt: 'T', link: v } }).problems;
+  for (const ok of ['booking', 'page:historia', 'https://example.pt/x']) assert.deepEqual(link(ok), [], ok);
+  for (const bad of ['javascript:alert(1)', 'http://example.pt', 'page:Bad Slug', '/admin']) assert.equal(link(bad).length, 1, bad);
+  assert.deepEqual(checkSection({ type: 'banner', data: { text_pt: 'Fechado', until: '2026-13-45' } }).problems, ['data.until: must be a date (YYYY-MM-DD)']);
+  assert.deepEqual(checkSection({ type: 'video', data: {} }).problems, ['data.url: required']);
+  assert.equal(youtubeId('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10'), 'dQw4w9WgXcQ');
+  assert.equal(youtubeId('https://youtu.be/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(youtubeId('https://www.youtube.com/shorts/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(youtubeId('https://vimeo.com/123'), null);
+  assert.equal(youtubeId('http://youtu.be/dQw4w9WgXcQ'), null, 'https only');
+  // Text is plain: control characters go, markup stays as text (escaped when rendered).
+  assert.equal(checkSection({ type: 'cta', data: { title_pt: ' <b>Olá</b>\u0007 ' } }).section!.data.title_pt, '<b>Olá</b>');
+  // Every type has at least one variant, and a blank section of each type is valid.
+  for (const t of SECTION_TYPES) {
+    assert.ok(SECTION_SPECS[t].variants.length >= 1, t);
+    const required = ['banner', 'cta', 'video'].includes(t);
+    assert.equal(checkSection({ type: t }).problems.length > 0, required, t);
+  }
+  // Client files swap image paths for library names.
+  const mapped = mapSectionPhotos(checkSection({ type: 'history', data: { entries: [{ title_pt: 'A', photo: file }] } }).section!, () => 'mapped.webp');
+  assert.equal((mapped.data.entries as { photo: string }[])[0].photo, 'mapped.webp');
+});
+
+test('pages: the home page first, addresses unique and not taken by the app, limits', () => {
+  const ok = checkSite({ theme: 'salao', pages: [{ slug: '', sections: [] }, { slug: 'historia', title_pt: 'História', sections: [{ type: 'history', data: {} }] }] });
+  assert.deepEqual(ok.problems, []);
+  assert.equal(ok.site.pages[1].show_in_nav, true);
+  const bad = checkSite({ theme: 'disco', pages: [
+    { slug: 'inicio', sections: [] }, { slug: 'marcar', title_pt: 'X' }, { slug: 'Nossa Casa', title_pt: 'X' }, { slug: 'x', title_pt: 'X' },
+    { slug: 'equipa', title_pt: 'A' }, { slug: 'equipa', title_pt: 'B' }, { slug: 'sem-titulo' },
+  ] });
+  assert.deepEqual(bad.problems, [
+    'theme: must be one of spa, salao, barbearia',
+    'pages[0].slug: the first page is the home page and has no address',
+    'pages[1].slug: this address is used by the site itself',
+    'pages[2].slug: use 2 to 40 lowercase letters, digits and hyphens',
+    'pages[3].slug: use 2 to 40 lowercase letters, digits and hyphens',
+    'pages[5].slug: "equipa" is used twice',
+    'pages[6].title_pt: required',
+  ]);
+  for (const slug of ['admin', 'api', 'reserva', 'pay', 'criar', 'ops']) assert.ok(RESERVED_SLUGS.has(slug), slug);
+  assert.deepEqual(checkSite({ pages: Array.from({ length: 11 }, (_, i) => ({ slug: i ? `p${i}x` : '', title_pt: 'P' })) }).problems, ['pages: at most 10']);
+});
+
+test('themes: three, each with its own fonts and readable palettes', () => {
+  assert.deepEqual([...THEMES], ['spa', 'salao', 'barbearia']);
+  for (const k of THEMES) {
+    assert.ok(THEME_INFO[k].fonts.length >= 2 && THEME_INFO[k].palettes.length >= 3, k);
+    for (const p of THEME_INFO[k].palettes) assert.ok(PALETTES[p], `${k}: ${p}`);
+  }
 });
 
 test('colour contrast follows WCAG, and every preset palette is readable', () => {
@@ -208,13 +266,23 @@ test('client files: the Maré template is valid', () => {
   assert.ok(!ines.services.includes('Massagem pré-natal'));
 });
 
-test('client files: the Navalha barbershop demo is valid and uses the studio template', () => {
+test('client files: the Navalha barbershop demo is valid and uses the barbershop theme', () => {
   const spec = parseClientSpec(JSON.parse(readFileSync(join(import.meta.dirname, '..', 'clients', 'navalha.json'), 'utf8')));
   assert.equal(spec.business_type, 'barber');
-  assert.equal(spec.site.layout.template, 'studio');
-  assert.deepEqual([spec.site.theme.palette, spec.site.theme.font, spec.site.theme.accent], ['carvao', 'sans', PALETTES.carvao.accent]);
+  assert.equal(spec.site.layout.theme, 'barbearia');
+  assert.equal(spec.site.layout.pages[0].sections.find((x) => x.type === 'services')!.variant, 'board');
+  assert.deepEqual([spec.site.theme.palette, spec.site.theme.font, spec.site.theme.accent], ['carvao', 'condensed', PALETTES.carvao.accent]);
   assert.equal(spec.owner.password, 'navalha-demo-2026');
   assert.ok(spec.services.every((s) => s.category_en));
+});
+
+test('client files: the Esmalte nail salon demo is valid, with two pages', () => {
+  const spec = parseClientSpec(JSON.parse(readFileSync(join(import.meta.dirname, '..', 'clients', 'esmalte.json'), 'utf8')));
+  assert.equal(spec.business_type, 'nails');
+  assert.equal(spec.site.layout.theme, 'salao');
+  assert.deepEqual(spec.site.layout.pages.map((p) => p.slug), ['', 'historia']);
+  assert.ok(spec.site.images.paths.every((p) => p.startsWith('esmalte/')));
+  assert.equal(spec.services.length, 7);
 });
 
 test('client files: every problem is reported with where it is', () => {
@@ -223,8 +291,8 @@ test('client files: every problem is reported with where it is', () => {
     owner: { email: 'nope', name: 'Ana', password: 'secret-password-1' },
     payments: { provider: 'mock' },
     site: {
-      content: { whatsapp: '912 345 678', colour: 'x' }, theme: { ink: 'blue', paper: '#6f7a75' }, sections: [{ type: 'slider' }],
-      template: 'magazine', gallery: [{ image: '../../etc/passwd.jpg' }], faq: [{ q_pt: 'Só pergunta' }],
+      theme: 'magazine', content: { whatsapp: '912 345 678', colour: 'x' }, look: { ink: 'blue', paper: '#6f7a75' },
+      pages: [{ slug: '', sections: [{ type: 'slider' }, { type: 'gallery', data: { photos: [{ file: '../../etc/passwd.jpg' }] } }, { type: 'faq', data: { items: [{ q_pt: 'Só pergunta' }] } }] }],
     },
     services: [{ name_pt: 'Corte', duration_min: 30, price_eur: 12.345 }, { name_pt: 'Corte', duration_min: 2, price_eur: 10 }],
     staff: [{ name: 'Rui', services: ['Barba'], hours: { mon: ['9-13'], funday: [] } }],
@@ -233,8 +301,8 @@ test('client files: every problem is reported with where it is', () => {
   try { parseClientSpec(bad); } catch (e) { err = e as SpecError; }
   assert.ok(err instanceof SpecError);
   const expected = ['slug:', 'business_type:', 'owner.email:', 'payments.provider:', 'site.content.whatsapp:', 'site.content.colour:',
-    'site.theme.ink:', 'site.theme: text on the background has contrast', 'site.sections[0].type:', 'site.template:',
-    'site.gallery[0].image:', 'site.gallery[0].alt_pt:', 'site.faq[0].a_pt:', 'owner.password:', 'services[0].price_eur:', 'services[1].name_pt:', 'services[1].duration_min:',
+    'site.look.ink:', 'site.look: text on the background has contrast', 'site.pages[0].sections[0].type:', 'site.theme:',
+    'site.pages[0].sections[1].data.photos[0].file:', 'site.pages[0].sections[2].data.items[0].a_pt:', 'owner.password:', 'services[0].price_eur:', 'services[1].name_pt:', 'services[1].duration_min:',
     'staff[0].services:', 'staff[0].hours.mon:', 'staff[0].hours.funday:'];
   for (const p of expected) assert.ok(err.problems.some((x) => x.startsWith(p)), `expected a problem for ${p}\n${err.problems.join('\n')}`);
 });

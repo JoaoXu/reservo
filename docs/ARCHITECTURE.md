@@ -29,11 +29,23 @@ EventBridge, all in Terraform (`deploy/aws/`).
   business; only then can it become primary. Public pages on a business's
   other hosts redirect to the primary; the dashboard stays reachable on the
   platform address.
-- **One template system, many businesses.** A business is rows plus a client
-  file (`clients/<slug>.json`): business type (wording), template, curated
-  palette and fonts, sections, services, team, hours. Site content is
+- **One codebase, many businesses.** A business is data: rows plus a client
+  file (`clients/<slug>.json`): business type (wording), theme, curated
+  palette and fonts, pages of sections, services, team, hours. Site content is
   versioned: edits are drafts, publishing copies a version into the tenant
   row, any earlier version can be restored.
+- **Pages, sections, themes.** A site is a theme and up to 10 pages, each up
+  to 30 sections of 13 types with layout variants. Each type is declared once
+  as data (fields, limits, variants) in `src/domain/sections.ts`; the same
+  declaration cleans stored content, validates saves and will build the
+  editor forms. The markup is shared and escaped; three themes (spa, salão,
+  barbearia) are separate stylesheets over a shared base, with self-hosted
+  fonts. Pages live inside the versioned site JSON rather than their own
+  tables, so draft, publish and restore cover them for free and they can't
+  leak between businesses. Sites saved before this shape are converted when
+  read. Page addresses can't take the app's own paths; a section that fails
+  its rules is refused on save and skipped (and logged) on render. Video
+  sections embed only `youtube-nocookie.com` (the CSP's only `frame-src`).
 - **Images stay inside their business.** Files live at `t/<tenant_id>/<file>`;
   pages store only file names and build URLs with the tenant's own id, so a
   name copied from another business points at nothing. Team photos also have a

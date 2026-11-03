@@ -147,6 +147,16 @@ const pt = {
   'gallery.title': 'Galeria',
   'testimonials.title': 'O que dizem os clientes',
   'faq.title': 'Perguntas frequentes',
+  'history.title': 'A nossa história',
+  'biz.category@nails': 'Unhas',
+  'biz.whatsapp_text@nails': 'Olá! Gostaria de marcar um horário.',
+  'team.title@nails': 'A equipa',
+  'nav.services@nails': 'Serviços',
+  'services.title@nails': 'Serviços',
+  'hero.book_cta@nails': 'Marcar horário',
+  'book.title@nails': 'Marcar horário',
+  'book.step_service@nails': 'Serviço',
+  'book.step_staff@nails': 'Técnica',
   'site.preview_back': 'Voltar ao painel',
 } as const;
 
@@ -291,6 +301,16 @@ const en: Record<MsgKey, string> = {
   'gallery.title': 'Gallery',
   'testimonials.title': 'What clients say',
   'faq.title': 'Questions',
+  'history.title': 'Our story',
+  'biz.category@nails': 'Nail salon',
+  'biz.whatsapp_text@nails': 'Hello! I would like to book an appointment.',
+  'team.title@nails': 'The team',
+  'nav.services@nails': 'Services',
+  'services.title@nails': 'Services',
+  'hero.book_cta@nails': 'Book an appointment',
+  'book.title@nails': 'Book an appointment',
+  'book.step_service@nails': 'Service',
+  'book.step_staff@nails': 'Nail technician',
   'site.preview_back': 'Back to dashboard',
 };
 

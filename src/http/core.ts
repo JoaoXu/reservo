@@ -217,6 +217,8 @@ export function securityHeaders(ctx: Ctx, secure: boolean): Record<string, strin
     `img-src 'self' data:${MEDIA_ORIGIN ? ` ${MEDIA_ORIGIN}` : ''}`,
     "font-src 'self'",
     "connect-src 'self'",
+    // Video sections embed YouTube's no-cookie player, and nothing else.
+    'frame-src https://www.youtube-nocookie.com',
     "form-action 'self'",
     "frame-ancestors 'none'",
     "base-uri 'none'",
