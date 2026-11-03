@@ -176,7 +176,14 @@ domain (registrar Namecheap, DNS delegated to Route 53), used only for testing
 until the product name and domain are decided.
 
 Not yet done / not verified:
-- **Sites spec: phase 5 built 3 Nov 2026, awaiting approval, not released**:
+- **Sites spec complete: phase 6 committed 3 Nov 2026, not released**:
+  the platform home page (`src/web/home.ts`, `public/css/home.css`, demo
+  screenshots in `public/img/home/`), prices in `src/domain/plans.ts`
+  (**proposed**, confirm before launch), contact form → `contact_requests`
+  → `/ops/contactos` and an email to the founders. Migration `012`;
+  Terraform adds the bare-domain record and `contact_whatsapp` /
+  `contact_email`.
+- **Phase 5 committed (`58e958c`), not released**:
   the founder admin on `app.<domain>/ops` (`src/web/ops.ts`,
   `src/domain/ops.ts`, `src/lib/totp.ts`): founders from `FOUNDER_EMAILS`
   (Terraform `founder_emails`), password + TOTP, set up with
@@ -330,7 +337,7 @@ studio's Stripe Dashboard).
 ## Open business decisions (ask, don't assume)
 
 - Final product name and domain.
-- Pricing: two plans (€29 / €39) or one at €35. The business plan lives in
+- Pricing: the home page shows the proposed Solo €19 / Equipa €39 / Salão €59 (`src/domain/plans.ts`); confirm amounts, team sizes and VAT before launch. The business plan lives in
   the Claude Docs document "Reservo Business Plan"; the pitch deck is
   "Reservo Pitch".
 - Founding partner terms: 1 month free, €25/month for life, first 5 studios.

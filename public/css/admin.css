@@ -358,6 +358,11 @@ form.panel { margin-top: 24px; }
 .ops-steps { padding-left: 1.3em; display: grid; gap: 12px; }
 .ops-key { display: block; margin: 8px 0; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 1.05rem; letter-spacing: 0.04em; overflow-wrap: anywhere; user-select: all; }
 
+.ops-contacts { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 10px; }
+.ops-contacts p { margin: 0 0 6px; }
+.ops-contacts .msg { white-space: pre-line; }
+.ops-contacts .is-handled { opacity: 0.7; }
+
 /* "Log in as owner": always visible while it lasts */
 .adm-impersonating { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
   margin: 0 0 16px; padding: 10px 14px; border-radius: 10px; background: #2b2118; color: #fff7e8; font-size: 0.92rem; }

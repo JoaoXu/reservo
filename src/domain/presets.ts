@@ -5,6 +5,7 @@
 // invent nothing (no founding year, awards or client counts).
 import type { BusinessType } from './tenants.ts';
 import type { Theme } from './design.ts';
+import { inTown } from '../lib/i18n.ts';
 
 export const TRADES = ['massagem', 'cabeleireiro', 'barbearia', 'unhas'] as const;
 export type Trade = (typeof TRADES)[number];
@@ -90,7 +91,8 @@ export const STARTER = {
 };
 
 export function fill(template: string, vars: { name: string; town: string }): string {
-  return template.replace(/\{name\}/g, vars.name).replace(/\{town\}/g, vars.town || 'Portugal');
+  const town = vars.town || 'Portugal';
+  return template.replace(/\{name\}/g, vars.name).replace(/\bem \{town\}/g, inTown(town)).replace(/\{town\}/g, town);
 }
 
 /**

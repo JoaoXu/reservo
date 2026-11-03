@@ -338,3 +338,15 @@ export function loc(obj: Record<string, unknown>, field: string, locale: Locale)
   const p = obj[`${field}_pt`];
   return typeof p === 'string' ? p : '';
 }
+
+// Towns that take an article in Portuguese: "no Porto", "na Maia".
+const TOWN_ARTICLE: Record<string, 'no' | 'na'> = Object.fromEntries([
+  ...['Porto', 'Funchal', 'Barreiro', 'Seixal', 'Montijo', 'Cartaxo', 'Entroncamento', 'Fundão', 'Bombarral', 'Sabugal', 'Cadaval', 'Crato', 'Redondo', 'Alandroal'].map((t) => [t.toLowerCase(), 'no' as const]),
+  ...['Maia', 'Amadora', 'Covilhã', 'Figueira da Foz', 'Nazaré', 'Guarda', 'Lourinhã', 'Moita', 'Ericeira', 'Batalha', 'Trofa', 'Póvoa de Varzim', 'Marinha Grande', 'Golegã', 'Mealhada', 'Lousã', 'Murtosa', 'Chamusca', 'Sertã', 'Horta', 'Ribeira Grande', 'Praia da Vitória', 'Calheta'].map((t) => [t.toLowerCase(), 'na' as const]),
+]);
+
+/** "em Lisboa", "no Porto", "na Maia" (pt); "in Porto" (en). */
+export function inTown(town: string, l: Locale = 'pt'): string {
+  if (l === 'en') return `in ${town}`;
+  return `${TOWN_ARTICLE[town.trim().toLowerCase()] ?? 'em'} ${town}`;
+}

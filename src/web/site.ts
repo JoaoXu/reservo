@@ -2,7 +2,7 @@ import { sql } from '../db.ts';
 import { config } from '../config.ts';
 import { html, paragraphs } from '../lib/html.ts';
 import { mediaIndex } from '../domain/media.ts';
-import { t, tb, loc } from '../lib/i18n.ts';
+import { inTown, t, tb, loc } from '../lib/i18n.ts';
 import { HttpError, htmlReply, type Ctx, type Reply } from '../http/core.ts';
 import { listServices, listStaff, nextOpenings } from '../domain/bookings.ts';
 import type { Tenant } from '../domain/tenants.ts';
@@ -60,7 +60,7 @@ async function sitePageFor(ctx: Ctx, slug: string): Promise<Reply> {
   const tagline = (hero && loc(hero.data, 'headline', l)) || tenant.name;
   const intro = hero ? loc(hero.data, 'intro', l) : '';
   const pageTitle = loc(page as unknown as Record<string, unknown>, 'title', l);
-  const where = c.city ? ` | ${tb(l, kind, 'biz.category')} ${l === 'en' ? 'in' : 'em'} ${c.city}` : '';
+  const where = c.city ? ` | ${tb(l, kind, 'biz.category')} ${inTown(c.city, l)}` : '';
   // A page without a hero still needs a main heading.
   const main = page.slug && !hero ? html`<header class="section page-head"><h1 class="page-title">${pageTitle}</h1></header>${body}` : body;
 

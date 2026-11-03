@@ -10,8 +10,8 @@ the founder's approval before starting the next.
 | 2 Themes, pages and sections | Approved and committed 3 Nov 2026 (`02b8cbe`); not released |
 | 3 Site editor | Approved and committed 3 Nov 2026 (`8d3c4f0`); not released |
 | 4 Sign-up wizard | Approved and committed 3 Nov 2026 (`9938535`); not released |
-| 5 Founder admin `/ops` | Approved 3 Nov 2026; not released |
-| 6 Platform home page | Not started |
+| 5 Founder admin `/ops` | Approved and committed 3 Nov 2026 (`58e958c`); not released |
+| 6 Platform home page | Approved and committed 3 Nov 2026; not released |
 
 ## Decisions made with the founder (2 Nov 2026)
 
@@ -61,6 +61,18 @@ These change the original spec text below; where they conflict, these win.
    record why: confirming the email lifts only a suspension for not
    confirming, never a founder's; reactivating an unconfirmed business gives
    it 14 more days.
+10. **Phase 6 adjustments:** the home page is on every platform root host
+    (bare domain, `www.`, `app.`); Terraform adds the bare-domain DNS
+    record. Prices live in `src/domain/plans.ts` and stay **proposed** until
+    the founder confirms them (team sizes Solo 1 / Equipa up to 4 / Salão
+    5+, and VAT, are also proposals). Contact requests go to
+    `contact_requests`, are emailed to every address in `FOUNDER_EMAILS`
+    (not a separate `FOUNDER_EMAIL`) and listed in `/ops/contactos`;
+    handled ones are deleted after 12 months. WhatsApp number and email come
+    from `CONTACT_WHATSAPP` / `CONTACT_EMAIL` and are hidden while empty. The
+    hero shows screenshots of the three demos (`public/img/home/`), linked
+    to the live demos. Fixed on the way: "em Porto" is now "no Porto" in
+    site titles and starter texts (`inTown` in `src/lib/i18n.ts`).
 
 ## Goal
 

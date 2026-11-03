@@ -235,3 +235,16 @@ export async function founderEmailById(id: string): Promise<string | null> {
   const [f] = await sql<{ email: string }[]>`select email from founders where id = ${id}`;
   return f && isFounderEmail(f.email) ? f.email : null;
 }
+
+// --- Contact requests (home page form) ---------------------------------------------------
+export interface ContactRequest { id: string; name: string; business: string; contact: string; message: string; locale: string; created_at: Date; handled_at: Date | null; handled_by: string | null }
+
+export async function contactRequests(): Promise<ContactRequest[]> {
+  return sql<ContactRequest[]>`select id, name, business, contact, message, locale, created_at, handled_at, handled_by from contact_requests
+    order by handled_at is not null, created_at desc limit 200`;
+}
+
+export async function markContactHandled(f: Founder, id: string): Promise<void> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return;
+  await sql`update contact_requests set handled_at = now(), handled_by = ${f.email} where id = ${id} and handled_at is null`;
+}

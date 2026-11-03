@@ -22,15 +22,16 @@ import {
   tokenSignIn, tokenSignInPage,
 } from './web/admin/auth.ts';
 import {
-  dpaPage, platformHome, signInPage, signInSubmit, signupPreview, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
+  dpaPage, signInPage, signInSubmit, signupPreview, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
 } from './web/signup.ts';
 import { adminSlots, agenda, bookingAction, bookingDetail, bookingList, bookingPay, newBookingForm, newBookingSubmit } from './web/admin/bookings.ts';
 import { serviceForm, serviceSave, servicesPage, staffForm, staffSave, teamPage, timeOffAdd, timeOffDelete, timeOffPage } from './web/admin/catalog.ts';
 import { settingsPage, settingsSave, stripeOnboard, stripeReturn } from './web/admin/settings.ts';
 import { pageAdd, pageDelete, pageDeleteConfirm, pageMove, siteAdminPage, siteDiscard, sitePublish, siteRestore, siteSave } from './web/admin/site.ts';
 import { hideOnboarding } from './web/admin/onboarding.ts';
+import { contactSubmit, homePage as platformHomePage } from './web/home.ts';
 import {
-  opsAssisted, opsBusiness, opsExtend, opsHome, opsImpersonate, opsLoginPage, opsLoginSubmit, opsLogout, opsReactivate, opsSetupPage, opsSetupSubmit, opsSuspend,
+  opsAssisted, opsBusiness, opsContactHandled, opsContacts, opsExtend, opsHome, opsImpersonate, opsLoginPage, opsLoginSubmit, opsLogout, opsReactivate, opsSetupPage, opsSetupSubmit, opsSuspend,
   requireFounder,
 } from './web/ops.ts';
 import {
@@ -51,7 +52,8 @@ const platform = new Router()
 
 /** The platform's own pages, on its domain (bare, www. or app.) when no business uses that host. */
 const signup = new Router()
-  .get('/', platformHome)
+  .get('/', (ctx) => platformHomePage(ctx))
+  .post('/contacto', contactSubmit)
   .get('/criar', signupStart)
   .get('/criar/endereco', signupSlugCheck)
   .get('/criar/previa', signupPreview)
@@ -73,6 +75,8 @@ const ops = new Router()
   .get('/ops/configurar/:token', (ctx) => opsSetupPage(ctx))
   .post('/ops/configurar/:token', opsSetupSubmit)
   .post('/ops/criar', f(opsAssisted))
+  .get('/ops/contactos', f(opsContacts))
+  .post('/ops/contactos/:id/tratado', f(opsContactHandled))
   .get('/ops/negocios/:id', f(opsBusiness))
   .post('/ops/negocios/:id/suspender', f(opsSuspend))
   .post('/ops/negocios/:id/reativar', f(opsReactivate))

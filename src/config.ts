@@ -38,6 +38,10 @@ export const config = {
   // The product's name, shown on the sign-up pages and in emails. The brand
   // isn't decided yet; never hard-code it.
   platformName: env('PLATFORM_NAME', 'Marca-me'),
+  // How businesses reach the founder, shown on the platform home page (hidden
+  // when empty): a WhatsApp number (international, e.g. +351912345678) and an email.
+  contactWhatsapp: optional('CONTACT_WHATSAPP'),
+  contactEmail: optional('CONTACT_EMAIL'),
   // Who may sign in to the founder admin (/ops), comma-separated. Empty turns
   // /ops off; removing an address revokes its access.
   founderEmails: env('FOUNDER_EMAILS', isProd ? 'unset' : 'ops@localhost')

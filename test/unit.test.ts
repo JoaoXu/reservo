@@ -384,3 +384,14 @@ test('TOTP: RFC 6238 test vectors, base32 round trip, clock drift and one use pe
   assert.equal(verifyTotp(secret, '12345', 0, now), null);
   assert.match(otpauthUrl('Marca-me', 'ops@localhost', secret), /^otpauth:\/\/totp\/Marca-me%3Aops%40localhost\?secret=GEZD.*&issuer=Marca-me&/);
 });
+
+test('towns take the right preposition in Portuguese', async () => {
+  const { inTown } = await import('../src/lib/i18n.ts');
+  const { fill } = await import('../src/domain/presets.ts');
+  assert.equal(inTown('Lisboa'), 'em Lisboa');
+  assert.equal(inTown('Porto'), 'no Porto');
+  assert.equal(inTown('maia'), 'na maia');
+  assert.equal(inTown('Porto', 'en'), 'in Porto');
+  assert.equal(fill('Corte e barba em {town}. {name} fica em {town}.', { name: 'Navalha', town: 'Porto' }), 'Corte e barba no Porto. Navalha fica no Porto.');
+  assert.equal(fill('Haircuts in {town}.', { name: 'X', town: 'Porto' }), 'Haircuts in Porto.');
+});

@@ -76,6 +76,8 @@ export async function jobReconcilePayments(): Promise<number> {
 export async function jobHousekeeping(): Promise<void> {
   await sql`delete from sessions where expires_at < now()`;
   await sql`delete from login_tokens where expires_at < now() - interval '1 day'`;
+  await sql`delete from contact_requests where handled_at < now() - interval '12 months'`;
+  await sql`delete from founder_sessions where expires_at < now()`;
   const signups = await jobSignupHousekeeping();
   if (signups.drafts || signups.warned || signups.suspended) log.info('signup housekeeping', signups);
   await sql`delete from rate_limits where window_start < now() - interval '1 day'`;

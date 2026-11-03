@@ -10,7 +10,7 @@ import { otpauthUrl } from '../lib/totp.ts';
 import { formatDateShort, formatTime } from '../lib/time.ts';
 import {
   IMPERSONATE_MIN, businessDetail, completeSetup, createFounderSession, destroyFounderSession, extendTrial, founderLogin, impersonationUrl,
-  listBusinesses, loadFounder, opsHistory, reactivateBusiness, setupFor, suspendBusiness, type BusinessRow, type Founder,
+  contactRequests, listBusinesses, loadFounder, markContactHandled, opsHistory, reactivateBusiness, setupFor, suspendBusiness, type BusinessRow, type Founder,
 } from '../domain/ops.ts';
 import { THEME_INFO, type Theme } from '../domain/design.ts';
 import { tenantBaseUrl } from '../domain/tenants.ts';
@@ -38,7 +38,7 @@ const csrf = (f: Founder) => html`<input type="hidden" name="_csrf" value="${f.c
 function opsPage(ctx: Ctx, f: Founder | null, o: { title: string; body: SafeHtml; status?: number }): Reply {
   const l = ctx.locale;
   const nav = f
-    ? html`<a href="/ops">${tr(l, 'Negócios', 'Businesses')}</a>
+    ? html`<a href="/ops">${tr(l, 'Negócios', 'Businesses')}</a> <a href="/ops/contactos">${tr(l, 'Contactos', 'Contacts')}</a>
       <form method="post" action="/ops/sair" class="inline">${csrf(f)}<button class="linklike" type="submit" title="${f.email}">${tr(l, 'Sair', 'Sign out')}</button></form>`
     : html``;
   return platformPage(ctx, { ...o, nav, noindex: true, home: '/ops' });
@@ -290,4 +290,25 @@ export async function opsImpersonate(ctx: Ctx, f: Founder): Promise<Reply> {
 
 export async function opsAssisted(ctx: Ctx, f: Founder): Promise<Reply> {
   return startAssisted(ctx, f.email);
+}
+
+/** Requests from the home page's contact form, open ones first. */
+export async function opsContacts(ctx: Ctx, f: Founder): Promise<Reply> {
+  const l = ctx.locale;
+  const rows = await contactRequests();
+  const open = rows.filter((r) => !r.handled_at).length;
+  return opsPage(ctx, f, { title: tr(l, 'Contactos', 'Contacts'), body: html`
+    <h1>${tr(l, 'Pedidos de contacto', 'Contact requests')} <small class="muted">${tr(l, `${open} por tratar`, `${open} open`)}</small></h1>
+    ${rows.length ? html`<ul class="ops-contacts">${rows.map((r) => html`<li class="panel ${r.handled_at ? 'is-handled' : ''}">
+      <p><strong>${r.name}</strong>${r.business ? html`, ${r.business}` : ''} <small class="muted">${day(ctx, r.created_at)} ${formatTime(r.created_at, TZ, l)}${r.locale === 'en' ? ' (EN)' : ''}</small></p>
+      <p>${/@/.test(r.contact) ? html`<a href="mailto:${r.contact}">${r.contact}</a>` : html`<a href="tel:${r.contact.replace(/[^\d+]/g, '')}">${r.contact}</a>`}</p>
+      ${r.message ? html`<p class="msg">${r.message}</p>` : ''}
+      ${r.handled_at ? html`<p class="muted">${tr(l, 'Tratado', 'Handled')} ${day(ctx, r.handled_at)}, ${r.handled_by ?? ''}</p>`
+        : html`<form method="post" action="/ops/contactos/${r.id}/tratado" class="inline">${csrf(f)}<button class="btn btn-quiet" type="submit">${tr(l, 'Marcar como tratado', 'Mark as handled')}</button></form>`}
+    </li>`)}</ul>` : html`<p class="muted">${tr(l, 'Ainda não há pedidos.', 'No requests yet.')}</p>`}` });
+}
+
+export async function opsContactHandled(ctx: Ctx, f: Founder): Promise<Reply> {
+  await markContactHandled(f, ctx.params.id);
+  return redirect('/ops/contactos');
 }

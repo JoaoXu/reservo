@@ -55,6 +55,10 @@ EventBridge, all in Terraform (`deploy/aws/`).
   assisted owner choose a password, and sign in from `/entrar` (which never
   says whether an address has a business). Sites of owners who never confirm
   are suspended after 14 days.
+- **Platform home page** (`src/web/home.ts`, `public/css/home.css`): its own
+  stylesheet under the same CSP; prices from `src/domain/plans.ts`; the
+  contact form writes `contact_requests` (platform table, no `tenant_id`,
+  handled rows deleted after 12 months) and emails the founders.
 - **Founder admin** (`/ops`, only on `app.<domain>`): founders are a
   platform table (no `tenant_id`) gated by `FOUNDER_EMAILS`; password
   (scrypt) plus TOTP (`src/lib/totp.ts`, secret encrypted with

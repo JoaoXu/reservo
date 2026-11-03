@@ -473,7 +473,7 @@ test('client files: a second business gets its own site, wording and data', asyn
 
   const home = await call('GET', '/', { host: BARBER_HOST });
   assert.equal(home.status, 200);
-  assert.match(home.text, /<title>Corte Fino \| Barbearia em Porto<\/title>/);
+  assert.match(home.text, /<title>Corte Fino \| Barbearia no Porto<\/title>/);
   assert.match(home.text, /Cortes clássicos no Bonfim/);
   assert.match(home.text, /Corte de cabelo/);
   assert.doesNotMatch(home.text, /Massagem de relaxamento|Maré/, 'nothing from the other business');
@@ -1055,7 +1055,6 @@ const businessForm = (trade: string, name: string, email: string) => ({
 
 test('sign-up: the platform host serves the wizard; a business for each trade, resumed after a refresh, with its presets', async () => {
   await sql`delete from rate_limits`;
-  assert.equal((await call('GET', '/', { host: APP })).headers.location, '/criar');
   assert.equal((await call('GET', '/criar', { host: APP })).headers.location, '/criar/1');
   assert.match((await call('GET', '/criar/1', { host: APP })).text, /O negócio \| Marca-me/, 'the platform name comes from config');
   assert.equal((await call('GET', '/criar/3', { host: APP })).headers.location, '/criar/1', 'no skipping ahead without a draft');
@@ -1226,6 +1225,32 @@ test('sign-up: addresses, limits, email confirmation, sign-in links, assisted si
   assert.equal((await call('GET', '/', { host: 'limite-2.localhost' })).status, 200);
 });
 
+test('platform home page: demos, prices, contact form saved for /ops', async () => {
+  await sql`delete from rate_limits`;
+  const { PLANS } = await import('../src/domain/plans.ts');
+  const r = await call('GET', '/', { host: APP });
+  assert.equal(r.status, 200);
+  assert.match(String(r.headers['content-security-policy']), /script-src 'self'/);
+  assert.match(r.text, /href="\/criar"/);
+  for (const demo of ['Navalha', 'Esmalte', 'Maré']) assert.match(r.text, new RegExp(`<strong>${demo}</strong>`));
+  assert.match(r.text, /barbearia no Porto/, 'Porto takes an article');
+  for (const p of PLANS) assert.match(r.text, new RegExp(`${p.price_cents / 100}\\s€`));
+  assert.doesNotMatch(r.text, /name="robots"/, 'the home page is indexed');
+  assert.match((await call('GET', '/?lang=en', { host: 'www.localhost' })).text, /Create my site/);
+
+  const bad = await call('POST', '/contacto', { host: APP, form: { name: '', contact: '12', message: 'Olá' } });
+  assert.equal(bad.status, 422);
+  assert.match(bad.text, /Diga-nos o seu nome/);
+  assert.match(bad.text, /Olá<\/textarea>/, 'what was typed is kept');
+  assert.equal((await call('POST', '/contacto', { host: APP, form: { name: 'Bot', contact: 'bot@x.pt', website: 'spam' } })).headers.location, '/?enviado=1#contacto');
+  const ok = await call('POST', '/contacto', { host: APP, form: { name: 'Rui Tavares', business: 'Barbearia Central', contact: '912 111 222', message: 'Liguem depois das 19h.' } });
+  assert.equal(ok.headers.location, '/?enviado=1#contacto');
+  const rows = await sql<{ name: string; contact: string }[]>`select name, contact from contact_requests`;
+  assert.deepEqual(rows.map((x) => x.name), ['Rui Tavares'], 'the honeypot saved nothing');
+  assert.match((await call('GET', '/?enviado=1', { host: APP })).text, /Pedido enviado/);
+  assert.equal((await call('POST', '/contacto', { host: APP, form: { name: 'X', contact: 'x@x.pt' }, headers: { origin: 'https://evil.example' } })).status, 403);
+});
+
 test('ops: founder setup and sign-in with a code, the business list, suspend/reactivate, trial, log in as owner, assisted sign-up', async () => {
   await sql`delete from rate_limits`;
   const { startFounderSetup } = await import('../src/domain/ops.ts');
@@ -1331,6 +1356,15 @@ test('ops: founder setup and sign-in with a code, the business list, suspend/rea
   } finally {
     emails.push('ops@localhost');
   }
+
+  // Contact requests from the home page, open ones first; marking one handled records who.
+  const contacts = await call('GET', '/ops/contactos', { host: APP, cookie });
+  assert.match(contacts.text, /Rui Tavares/);
+  assert.match(contacts.text, /1 por tratar/);
+  const [req] = await sql<{ id: string }[]>`select id from contact_requests where name = 'Rui Tavares'`;
+  await ops(`/ops/contactos/${req.id}/tratado`);
+  const [handled] = await sql<{ handled_by: string }[]>`select handled_by from contact_requests where id = ${req.id}`;
+  assert.equal(handled.handled_by, 'ops@localhost');
 
   // Assisted sign-up: the wizard starts with a draft marked as the founder's.
   const started = await ops('/ops/criar');

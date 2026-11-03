@@ -50,6 +50,16 @@ variable "founder_emails" {
   default     = ""
   description = "Who may sign in to the founder admin (/ops), comma-separated. Empty turns /ops off."
 }
+variable "contact_whatsapp" {
+  type        = string
+  default     = ""
+  description = "WhatsApp number on the platform home page (international format); empty hides it"
+}
+variable "contact_email" {
+  type        = string
+  default     = ""
+  description = "Email on the platform home page; empty hides it"
+}
 variable "desired_count" {
   type    = number
   default = 1

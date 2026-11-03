@@ -94,6 +94,19 @@ resource "aws_route53_record" "wildcard" {
   }
 }
 
+# The bare domain serves the platform home page (the certificate already covers it).
+resource "aws_route53_record" "apex" {
+  count   = local.route53 ? 1 : 0
+  zone_id = aws_route53_zone.main[0].zone_id
+  name    = var.domain_name
+  type    = "A"
+  alias {
+    name                   = aws_lb.main.dns_name
+    zone_id                = aws_lb.main.zone_id
+    evaluate_target_health = false
+  }
+}
+
 resource "aws_vpc_security_group_ingress_rule" "alb_https" {
   count             = local.https ? 1 : 0
   security_group_id = aws_security_group.alb.id

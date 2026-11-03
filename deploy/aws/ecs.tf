@@ -64,6 +64,8 @@ locals {
     MEDIA_BASE_URL    = local.media_base_url
     AWS_REGION        = var.region
     FOUNDER_EMAILS    = var.founder_emails == "" ? "unset" : var.founder_emails
+    CONTACT_WHATSAPP  = var.contact_whatsapp == "" ? "unset" : var.contact_whatsapp
+    CONTACT_EMAIL     = var.contact_email == "" ? "unset" : var.contact_email
   }
   container_env     = [for k, v in local.plain_env : { name = k, value = v }]
   container_secrets = [for k, s in merge(aws_secretsmanager_secret.s, aws_secretsmanager_secret.external) : { name = k, valueFrom = s.arn }]

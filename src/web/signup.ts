@@ -46,7 +46,7 @@ ${o.noindex ? html`<meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 </head>
 <body class="admin platform">
-<header class="platform-bar"><a class="platform-name" href="${o.home ?? '/criar'}">${config.platformName}</a>
+<header class="platform-bar"><a class="platform-name" href="${o.home ?? '/'}">${config.platformName}</a>
   <nav>${o.nav ?? html`<a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>`} <a href="?lang=${other}" hreflang="${other}">${other === 'en' ? 'English' : 'Português'}</a></nav></header>
 <main class="platform-main" id="main">${o.body}</main>
 ${(o.scripts ?? []).map((src) => html`<script src="${src}?v=${ASSET_VERSION}" defer></script>`)}
@@ -95,10 +95,6 @@ function stepPage(ctx: Ctx, d: Draft | null, step: number, inner: SafeHtml, opts
 }
 
 // --- Entry points --------------------------------------------------------------------
-export function platformHome(): Reply {
-  return redirect('/criar', 302);
-}
-
 export async function signupStart(ctx: Ctx): Promise<Reply> {
   const d = await findDraft(ctx.cookies[COOKIE]);
   return redirect(`/criar/${Math.min(d?.step ?? 1, 5)}`, 302);

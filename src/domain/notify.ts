@@ -50,6 +50,23 @@ export async function emailAccount(t: { id: string }, to: string, template: stri
   await deliver({ tenant: sender, bookingId: null, template, channel: 'email', to, subject, text });
 }
 
+/**
+ * Emails to the founders (contact requests from the home page). Not about a
+ * business, so they aren't in `notifications`; the request itself is stored.
+ * Returns false if sending failed.
+ */
+export async function emailFounders(template: string, subject: string, text: string): Promise<boolean> {
+  const sender = { id: '', slug: '', name: config.platformName, content: {} } as unknown as Tenant;
+  let ok = true;
+  for (const to of config.founderEmails) {
+    try { await sendEmail({ tenant: sender, bookingId: null, template, channel: 'email', to, subject, text }); } catch (err) {
+      ok = false;
+      log.warn('founder email failed', { template, err });
+    }
+  }
+  return ok;
+}
+
 function maskRecipient(to: string): string {
   if (to.includes('@')) return to.replace(/^(.).*(@.*)$/, '$1***$2');
   return to.replace(/^(\+\d{3})\d+(\d{3})$/, '$1•••$2');

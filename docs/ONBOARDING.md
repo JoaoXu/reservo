@@ -36,6 +36,19 @@ Limits: rate limits on every step, a honeypot field, three businesses per
 email per day. Assisted sign-ups (the founder runs the wizard with the
 owner, who then gets a "choose your password" email) start from `/ops`.
 
+## Platform home page
+
+`<platform domain>/` (also `www.` and `app.`): the four trades, the three
+demos, how it works, prices and a contact form. Prices are in
+`src/domain/plans.ts` (proposed until confirmed). The WhatsApp number and
+email shown come from the Terraform variables `contact_whatsapp` and
+`contact_email` (hidden while empty). Contact requests appear in
+`/ops/contactos` and are emailed to `FOUNDER_EMAILS` once Brevo is set up.
+
+The phone pictures are screenshots of the demos' home pages at 390×760
+(`public/img/home/<slug>.webp`, WebP, 390 px wide). Retake them when a
+demo's look changes, and bump `ASSET_VERSION` in `src/web/layout.ts`.
+
 ## Founder admin (`/ops`)
 
 `app.<platform domain>/ops`, for addresses in `FOUNDER_EMAILS` (Terraform
@@ -61,6 +74,8 @@ asks for email, password and a current code.
   **Suspender** (site, booking and dashboard offline; confirming the email
   doesn't undo it) and **Reativar**. Each action is in the business's
   history (`audit_log`, with the founder's email).
+- **Contactos**: requests from the home page's form, open ones first;
+  "Marcar como tratado" records who handled it.
 
 ## Before the visit: write their client file
 
