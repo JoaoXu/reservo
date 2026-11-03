@@ -499,13 +499,13 @@ test('site edits go to a draft: only the signed-in owner previews it, then publi
   const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
   const token = await csrf('localhost', cookie);
   const oldTagline = 'Uma hora só para si, a dois passos do rio.';
-  // The form as the editor shows it, with the headline changed.
-  const form = formValues((await call('GET', '/admin/site?s=texts', { cookie })).text);
-  assert.equal(form.tagline_pt, oldTagline, 'the editor shows the hero headline');
-  assert.match(form.about_pt, /casa de pescadores/, 'and the about text, now in its section');
-  form.tagline_pt = 'Frase nova, ainda em rascunho';
+  // The hero's form as the editor shows it, with the headline changed.
+  const form = formValues((await call('GET', '/admin/site/pages/home/sections/hero', { cookie })).text, '/sections/hero');
+  assert.equal(form['f.headline_pt'], oldTagline, 'the editor shows the hero headline');
+  assert.equal(form.variant, 'photo');
+  form['f.headline_pt'] = 'Frase nova, ainda em rascunho';
 
-  const save = await call('POST', '/admin/site?s=texts', { cookie, form });
+  const save = await call('POST', '/admin/site/pages/home/sections/hero', { cookie, form });
   assert.equal(save.status, 303);
   assert.match(String(save.headers.location), /ok=draft/);
 
@@ -560,10 +560,12 @@ test('only the owner can change the website', async () => {
 test('sections can be hidden and reordered', async () => {
   const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
   const token = await csrf('localhost', cookie);
-  await call('POST', '/admin/site?s=sections', { cookie, form: {
-    _csrf: token, show_hero: 'on', show_about: 'on', show_visit: 'on', // team hidden
-    order_hero: '2', order_services: '3', order_about: '4', order_team: '5', order_visit: '1',
-  } });
+  // Hours and address to the top (one step at a time), the team hidden.
+  for (let i = 0; i < 8; i++) assert.equal((await call('POST', '/admin/site/pages/home/sections/hours-location/move', { cookie, form: { _csrf: token, dir: 'up' } })).status, 303);
+  assert.equal((await call('POST', '/admin/site/pages/home/sections/team/toggle', { cookie, form: { _csrf: token } })).status, 303);
+  const editor = (await call('GET', '/admin/site/pages/home', { cookie })).text;
+  assert.ok(editor.indexOf('/sections/hours-location"') < editor.indexOf('/sections/hero"'), 'the editor lists the new order');
+  assert.match(editor, /<strong>Equipa<\/strong> <span class="badge">escondida<\/span>/);
   await call('POST', '/admin/site/publish', { cookie, form: { _csrf: token } });
   const home = (await call('GET', '/')).text;
   assert.doesNotMatch(home, /id="equipa"/);
@@ -633,11 +635,13 @@ test('the editor: unreadable colours are refused; look and lists go to the draft
   assert.match(bad.text, /value="custom" checked/, 'the rejected custom colours stay selected');
 
   assert.equal((await post('look', { theme: 'barbearia', font: 'sans', palette: 'oceano' })).status, 303);
-  assert.equal((await post('testimonials', { quote_pt_0: '<script>alert(1)</script>', name_0: 'Eva <i>' })).status, 303);
-  const incomplete = await post('testimonials', { name_0: 'Só o nome' });
+  const section = (id: string, form: Record<string, string>) => call('POST', `/admin/site/pages/home/sections/${id}`, { cookie, form: { _csrf: token, visible: 'on', ...form } });
+  assert.equal((await section('reviews', { variant: 'cards', 'f.items.0.quote_pt': '<script>alert(1)</script>', 'f.items.0.name': 'Eva <i>' })).status, 303);
+  const incomplete = await section('reviews', { variant: 'cards', 'f.items.0.name': 'Só o nome' });
   assert.equal(incomplete.status, 422, 'a review without its text is refused, not silently dropped');
-  assert.match(incomplete.text, /items\[0\]\.quote_pt: required/);
-  assert.equal((await post('faq', { q_pt_0: 'Há estacionamento?', a_pt_0: 'Sim.\n\nA dois minutos.' })).status, 303);
+  assert.match(incomplete.text, /Opiniões 1, opinião \(português\): falta preencher/);
+  assert.match(incomplete.text, /name="f\.items\.0\.name" value="Só o nome"/, 'what was typed is kept');
+  assert.equal((await section('faq', { variant: 'accordion', 'f.items.0.q_pt': 'Há estacionamento?', 'f.items.0.a_pt': 'Sim.\n\nA dois minutos.' })).status, 303);
 
   const preview = (await call('GET', '/?preview=1', { cookie })).text;
   assert.match(preview, /theme-barbearia font-sans/);
@@ -669,9 +673,9 @@ function multipart(parts: { name: string; value?: string; file?: { filename: str
   return { body: Buffer.concat(chunks), type: `multipart/form-data; boundary=${boundary}` };
 }
 
-/** The values a page's first form would submit: inputs (text, hidden, checked boxes and radios) and textareas. */
-function formValues(page: string): Record<string, string> {
-  const form = /<form[^>]*method="post"[\s\S]*?<\/form>/.exec(page.replace(/<form method="post" action="\/admin\/logout"[\s\S]*?<\/form>/, ''))![0];
+/** The values a form would submit (the one whose action ends with `action`): inputs (text, hidden, checked boxes and radios), selects and textareas. */
+function formValues(page: string, action: string): Record<string, string> {
+  const form = [...page.matchAll(/<form method="post" action="([^"]*)"[\s\S]*?<\/form>/g)].find((m) => m[1].endsWith(action))![0];
   const out: Record<string, string> = {};
   const unescape = (v: string) => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   for (const m of form.matchAll(/<input([^>]*)>/g)) {
@@ -681,6 +685,7 @@ function formValues(page: string): Record<string, string> {
     out[name] = unescape(/value="([^"]*)"/.exec(m[1])?.[1] ?? (/type="checkbox"/.test(m[1]) ? 'on' : ''));
   }
   for (const m of form.matchAll(/<textarea[^>]*name="([^"]+)"[^>]*>([\s\S]*?)<\/textarea>/g)) out[m[1]] = unescape(m[2]);
+  for (const m of form.matchAll(/<select name="([^"]+)">([\s\S]*?)<\/select>/g)) out[m[1]] = unescape(/<option value="([^"]*)" selected>/.exec(m[2])?.[1] ?? '');
   return out;
 }
 
@@ -743,7 +748,9 @@ test('photos: upload checks, processing, use on the site, isolation between busi
   // A description for the cover, then logo and cover on the live site.
   const [jpgMedia] = await sql<{ id: string }[]>`select id from media where file = ${jpg.file}`;
   assert.equal((await call('POST', `/admin/media/${jpgMedia.id}`, { cookie, form: { _csrf: token, alt_pt: 'Sala com  luz <natural>', alt_en: 'Room' } })).status, 303);
-  await call('POST', '/admin/site?s=look', { cookie, form: { _csrf: token, theme: 'spa', font: 'serif', palette: 'salvia', logo_file: file, cover_file: jpg.file } });
+  await call('POST', '/admin/site?s=look', { cookie, form: { _csrf: token, theme: 'spa', font: 'serif', palette: 'salvia', logo_file: file } });
+  const heroForm = formValues((await call('GET', '/admin/site/pages/home/sections/hero', { cookie })).text, '/sections/hero');
+  assert.equal((await call('POST', '/admin/site/pages/home/sections/hero', { cookie, form: { ...heroForm, 'f.photo': jpg.file } })).status, 303);
   await call('POST', '/admin/site/publish', { cookie, form: { _csrf: token } });
   const home = await call('GET', '/');
   assert.match(home.text, new RegExp(`<a class="wordmark" href="/"><img src="/media/t/${tenantId}/${file}" alt="Maré">`));
@@ -795,10 +802,13 @@ test('photos: team photos come from the library; the gallery shows chosen photos
   const form = (await call('GET', `/admin/team/${ines.id}`, { cookie })).text;
   assert.match(form, new RegExp(`name="photo_file" value="${a.file}"`));
 
-  await call('POST', '/admin/site?s=gallery', { cookie, form: {
-    _csrf: token, [`show_${a.file}`]: 'on', [`order_${a.file}`]: '2', [`alt_pt_${a.file}`]: 'Sala <grande>',
-    [`show_${b.file}`]: 'on', [`order_${b.file}`]: '1', [`alt_pt_${b.file}`]: 'Óleos',
-    show_ffffffffffffffffffffffffffffffff_jpg: 'on',
+  const galleryPage = (await call('GET', '/admin/site/pages/home/sections/gallery', { cookie })).text;
+  assert.match(galleryPage, new RegExp(`name="f\\.photos\\.show\\.${a.file.replace('.', '\\.')}"`), 'the gallery form lists the library');
+  await call('POST', '/admin/site/pages/home/sections/gallery', { cookie, form: {
+    _csrf: token, variant: 'grid', visible: 'on',
+    [`f.photos.show.${a.file}`]: 'on', [`f.photos.order.${a.file}`]: '2', [`f.photos.alt_pt.${a.file}`]: 'Sala <grande>',
+    [`f.photos.show.${b.file}`]: 'on', [`f.photos.order.${b.file}`]: '1', [`f.photos.alt_pt.${b.file}`]: 'Óleos',
+    'f.photos.show.ffffffffffffffffffffffffffffffff.jpg': 'on',
   } });
   await call('POST', '/admin/site/publish', { cookie, form: { _csrf: token } });
   const home = (await call('GET', '/')).text;
@@ -817,6 +827,110 @@ test('photos: team photos come from the library; the gallery shows chosen photos
   const after = (await call('GET', '/')).text;
   assert.ok(!after.includes(a.file) && after.includes(b.file), 'gone from the gallery, the other photo stays');
 
+  await applyClient(parseClientSpec(JSON.parse(await readFile(DEMO_FILE, 'utf8'))), { overwriteSite: true, baseDir: CLIENTS_DIR });
+});
+
+test('site editor: pages, sections, undo, the draft bar; owner only, CSRF on every change, each business only its own', async () => {
+  await sql`delete from rate_limits`; // earlier tests signed in many times from the same address
+  const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
+  const token = await csrf('localhost', cookie);
+  const post = (path: string, form: Record<string, string> = {}) => call('POST', path, { cookie, form: { _csrf: token, ...form } });
+  await post('/admin/site/discard');
+
+  // A new page from the "our story" template: in the draft, previewable, not public until published.
+  const added = await post('/admin/site/pages', { title_pt: 'A nossa história', title_en: 'Our story', template: 'historia' });
+  assert.equal(added.status, 303);
+  const pid = /\/admin\/site\/pages\/([a-z0-9-]+)\?ok=page_added/.exec(String(added.headers.location))![1];
+  const pageEditor = (await call('GET', `/admin/site/pages/${pid}`, { cookie })).text;
+  assert.match(pageEditor, /<strong>A nossa história<\/strong>|A nossa história/);
+  assert.equal((pageEditor.match(/class="section-card /g) ?? []).length, 3, 'the template comes with its sections');
+  assert.match(pageEditor, /1 alteração por publicar/, 'the draft bar counts changes');
+  // Empty sections don't show (the template invents no facts); the page and its heading do.
+  assert.match((await call('GET', '/a-nossa-historia?preview=1', { cookie })).text, /<h1 class="page-title">A nossa história<\/h1>/);
+  assert.equal((await call('GET', '/a-nossa-historia')).status, 404, 'not public before publishing');
+  // Addresses the app uses, or already taken, are refused with a plain explanation.
+  const reserved = await post('/admin/site/pages', { title_pt: 'Marcar' });
+  assert.equal(reserved.status, 422);
+  assert.match(reserved.text, /Esse endereço é usado pelo próprio site/);
+  assert.match((await post('/admin/site/pages', { title_pt: 'Outra', slug: 'a-nossa-historia' })).text, /Já há uma página com esse endereço/);
+
+  // A button on the home page that leads to the new page follows it when its address changes.
+  const ti = await post(`/admin/site/pages/home/sections`, { kind: 'text_image:image_left' });
+  const tid = /sections\/([a-z0-9-]+)\?ok=section_added/.exec(String(ti.headers.location))![1];
+  assert.equal((await post(`/admin/site/pages/home/sections/${tid}`, { variant: 'image_left', visible: 'on', 'f.title_pt': 'Conheça-nos', 'f.button_pt': 'Ler', 'f.link': 'page:a-nossa-historia' })).status, 303);
+  assert.equal((await post(`/admin/site/pages/${pid}`, { title_pt: 'História', title_en: 'Story', slug: 'historia', show_in_nav: 'on' })).status, 303);
+  const preview = (await call('GET', '/?preview=1', { cookie })).text;
+  assert.match(preview, /<a class="btn btn-quiet" href="\/historia">Ler<\/a>/);
+  assert.match(preview, /<a href="\/historia">História<\/a>/, 'in the menu');
+
+  // A section's own rules, in the owner's words, with what they typed kept.
+  const video = await post(`/admin/site/pages/${pid}/sections`, { kind: 'video:embed' });
+  const vid = /sections\/([a-z0-9-]+)\?/.exec(String(video.headers.location))![1];
+  const badVideo = await post(`/admin/site/pages/${pid}/sections/${vid}`, { variant: 'embed', visible: 'on', 'f.url': 'https://vimeo.com/1' });
+  assert.equal(badVideo.status, 422);
+  assert.match(badVideo.text, /Link do YouTube: tem de ser um link do YouTube/);
+  assert.match(badVideo.text, /value="https:\/\/vimeo\.com\/1"/);
+
+  // Undo, one step at a time, back to where it started.
+  const edit = (text: string) => post(`/admin/site/pages/home/sections/${tid}`, { variant: 'image_left', visible: 'on', 'f.title_pt': text });
+  await edit('Segunda versão');
+  await edit('Terceira versão');
+  const title = async () => /name="f\.title_pt" value="([^"]*)"/.exec((await call('GET', `/admin/site/pages/home/sections/${tid}`, { cookie })).text)![1];
+  assert.equal(await title(), 'Terceira versão');
+  assert.match(String((await post(`/admin/site/pages/home/sections/${tid}/undo`)).headers.location), /ok=undone/);
+  assert.equal(await title(), 'Segunda versão');
+  await post(`/admin/site/pages/home/sections/${tid}/undo`);
+  assert.equal(await title(), 'Conheça-nos');
+  await post(`/admin/site/pages/home/sections/${tid}/undo`);
+  assert.equal(await title(), '', 'back to the blank section it was added as');
+  assert.match(String((await post(`/admin/site/pages/home/sections/${tid}/undo`)).headers.location), /ok=nothing_to_undo/);
+
+  // Reorder pages and sections; delete only after confirming; the home page stays.
+  const second = await post('/admin/site/pages', { title_pt: 'Preços' });
+  const pid2 = /pages\/([a-z0-9-]+)\?/.exec(String(second.headers.location))![1];
+  await post(`/admin/site/pages/${pid2}/move`, { dir: 'up' });
+  const list = (await call('GET', '/admin/site', { cookie })).text;
+  assert.ok(list.indexOf(`/admin/site/pages/${pid2}"`) < list.indexOf(`/admin/site/pages/${pid}"`), 'moved before the story page');
+  assert.ok(list.indexOf('/admin/site/pages/home"') < list.indexOf(`/admin/site/pages/${pid2}"`), 'the home page stays first');
+  assert.equal((await post(`/admin/site/pages/home/move`, { dir: 'down' })).status, 303);
+  assert.equal((await post(`/admin/site/pages/home/delete`, { confirm: '1' })).status, 404, 'the home page can’t be deleted');
+  const unconfirmed = await post(`/admin/site/pages/${pid2}/delete`);
+  assert.match(String(unconfirmed.headers.location), new RegExp(`/admin/site/pages/${pid2}/delete$`), 'asks first');
+  assert.match((await call('GET', `/admin/site/pages/${pid2}/delete`, { cookie })).text, /Apagar a página “Preços”/);
+  await post(`/admin/site/pages/${pid2}/delete`, { confirm: '1' });
+  assert.equal((await call('GET', `/admin/site/pages/${pid2}`, { cookie })).status, 404);
+  await post(`/admin/site/pages/${pid}/sections/${vid}/delete`, { confirm: '1' });
+
+  // Another business can't see or change Maré's pages and sections (same ids, other site).
+  const barber = await login(BARBER_HOST, BARBER.owner.email, barberPassword);
+  const barberToken = await csrf(BARBER_HOST, barber);
+  assert.equal((await call('GET', `/admin/site/pages/${pid}`, { host: BARBER_HOST, cookie: barber })).status, 404);
+  assert.equal((await call('POST', `/admin/site/pages/home/sections/${tid}`, { host: BARBER_HOST, cookie: barber, form: { _csrf: barberToken, variant: 'image_left', 'f.title_pt': 'x' } })).status, 404);
+  assert.equal((await call('POST', `/admin/site/pages/${pid}/delete`, { host: BARBER_HOST, cookie: barber, form: { _csrf: barberToken, confirm: '1' } })).status, 404);
+  assert.match((await call('GET', `/admin/site/pages/${pid}`, { cookie })).text, /História/, 'still there for Maré');
+
+  // Staff can't use the editor; and every change needs the form token.
+  const staffCookie = await login('localhost', 'staff@mare.example', 'staff-pass-123');
+  assert.equal((await call('GET', '/admin/site/pages/home', { cookie: staffCookie })).status, 403);
+  for (const path of ['/admin/site/pages', `/admin/site/pages/${pid}`, `/admin/site/pages/${pid}/move`, `/admin/site/pages/${pid}/delete`, `/admin/site/pages/${pid}/sections`,
+    `/admin/site/pages/home/sections/${tid}`, `/admin/site/pages/home/sections/${tid}/move`, `/admin/site/pages/home/sections/${tid}/toggle`,
+    `/admin/site/pages/home/sections/${tid}/undo`, `/admin/site/pages/home/sections/${tid}/delete`, '/admin/site?s=look', '/admin/site?s=business', '/admin/site/publish']) {
+    assert.equal((await call('POST', path, { cookie, form: { title_pt: 'x', confirm: '1' } })).status, 403, `${path} needs the form token`);
+  }
+
+  // Previewing another theme is for signed-in users only, and saves nothing.
+  assert.match((await call('GET', '/?preview=1&theme=barbearia', { cookie })).text, /theme-barbearia/);
+  assert.match((await call('GET', '/?preview=1&theme=barbearia')).text, /theme-spa/);
+
+  // A draft left for more than a day is mentioned on the agenda.
+  assert.doesNotMatch((await call('GET', '/admin', { cookie })).text, /flash-reminder/);
+  await sql`update site_versions set started_at = now() - interval '2 days' where tenant_id = ${tenantId} and status = 'draft'`;
+  assert.match((await call('GET', '/admin', { cookie })).text, /Tem alterações no site por publicar desde/);
+  assert.doesNotMatch((await call('GET', '/admin', { cookie: staffCookie })).text, /flash-reminder/, 'only the owner is reminded');
+
+  // Publishing makes the page public.
+  await post('/admin/site/publish');
+  assert.equal((await call('GET', '/historia')).status, 200);
   await applyClient(parseClientSpec(JSON.parse(await readFile(DEMO_FILE, 'utf8'))), { overwriteSite: true, baseDir: CLIENTS_DIR });
 });
 
@@ -892,7 +1006,7 @@ test('every section type and variant renders in every theme: no inline styles, b
   assert.match(skipped.text, /sec-hero v-split/, 'the other sections are not');
   // Saving the same thing through the dashboard's rules is refused.
   const { saveDraft, SiteError } = await import('../src/domain/sites.ts');
-  await assert.rejects(saveDraft(tenantId, (cur) => ({ ...cur, site: { ...cur.site, pages: [{ ...cur.site.pages[0], sections: [{ id: 'bad', type: 'cta', variant: 'centred', visible: true, data: {} }] }] } }), 'test'), SiteError);
+  await assert.rejects(saveDraft(tenantId, (cur) => ({ ...cur, site: { ...cur.site, pages: [{ ...cur.site.pages[0], sections: [{ id: 'bad', type: 'cta', variant: 'centred', visible: true, data: { title_pt: 'x'.repeat(101) } }] }] } }), 'test'), SiteError);
 
   // Another business can't show a photo from this library, even with its file name in the site.
   const [barber] = await sql<{ id: string }[]>`select id from tenants where slug = 'corte-fino'`;

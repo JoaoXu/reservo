@@ -27,6 +27,9 @@ export interface SiteVersion {
   created_by: string;
   created_at: Date;
   published_at: Date | null;
+  /** Drafts: saved changes so far, and when the first one was made. */
+  changes: number;
+  started_at: Date | null;
 }
 
 /** What a version holds. */
@@ -125,7 +128,7 @@ function convertOldSite(raw: Obj, content: TenantContent, theme: TenantTheme, fo
  * the home page first), limits, and every section's own rules. The returned
  * site is cleaned either way; problems mean it shouldn't be saved.
  */
-export function checkSite(raw: unknown, opts: { isPhoto?: (v: string) => boolean; dropInvalid?: boolean } = {}): { site: SiteConfig; problems: string[] } {
+export function checkSite(raw: unknown, opts: { isPhoto?: (v: string) => boolean; dropInvalid?: boolean; strict?: boolean } = {}): { site: SiteConfig; problems: string[] } {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Obj;
   const problems: string[] = [];
   if (o.theme !== undefined && !(THEMES as readonly string[]).includes(o.theme as string)) problems.push(`theme: must be one of ${THEMES.join(', ')}`);
@@ -238,31 +241,39 @@ async function lockTenant(tx: Tx, tenantId: string): Promise<void> {
 
 /**
  * Applies a change to the draft, creating the draft from the published
- * version first if there is none.
+ * version first if there is none. `after` runs in the same transaction with
+ * the fields before and after (the editor records section undo history there).
+ * Throws SiteError if the result breaks the site rules.
  */
-export async function saveDraft(tenantId: string, change: (current: SiteFields) => SiteFields, by: string): Promise<SiteVersion> {
+export async function saveDraft(
+  tenantId: string, change: (current: SiteFields) => SiteFields, by: string,
+  after?: (tx: Tx, before: SiteFields, next: SiteFields) => Promise<void>,
+): Promise<SiteVersion> {
   return sql.begin(async (tx) => {
     await lockTenant(tx, tenantId);
     const draft = await draftVersion(tenantId, tx);
     const base = draft ?? (await publishedVersion(tenantId, tx));
     // A tenant created before it had any version starts from its live fields.
     const [live] = base ? [base] : await tx<SiteVersion[]>`select name, content, theme, site from tenants where id = ${tenantId}`;
-    const next = change(fieldsOf(live));
+    const before = fieldsOf(live);
+    const next = change(structuredClone(before));
     const checked = checkSite(next.site);
     if (checked.problems.length) throw new SiteError(checked.problems);
     next.site = checked.site;
+    let v: SiteVersion;
     if (draft) {
-      const [v] = await tx<SiteVersion[]>`
+      [v] = await tx<SiteVersion[]>`
         update site_versions set name = ${next.name}, content = ${tx.json(next.content as never)}, theme = ${tx.json(next.theme as never)},
-          site = ${tx.json(next.site as never)}, created_by = ${by}, created_at = now()
+          site = ${tx.json(next.site as never)}, created_by = ${by}, created_at = now(), changes = changes + 1
         where id = ${draft.id} returning *`;
-      return v;
+    } else {
+      [v] = await tx<SiteVersion[]>`
+        insert into site_versions (tenant_id, number, status, name, content, theme, site, created_by, changes, started_at)
+        values (${tenantId}, ${await nextNumber(tx, tenantId)}, 'draft', ${next.name}, ${tx.json(next.content as never)},
+          ${tx.json(next.theme as never)}, ${tx.json(next.site as never)}, ${by}, 1, now())
+        returning *`;
     }
-    const [v] = await tx<SiteVersion[]>`
-      insert into site_versions (tenant_id, number, status, name, content, theme, site, created_by)
-      values (${tenantId}, ${await nextNumber(tx, tenantId)}, 'draft', ${next.name}, ${tx.json(next.content as never)},
-        ${tx.json(next.theme as never)}, ${tx.json(next.site as never)}, ${by})
-      returning *`;
+    if (after) await after(tx, before, next);
     return v;
   });
 }

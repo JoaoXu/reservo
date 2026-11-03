@@ -177,7 +177,7 @@ function plain(v: unknown): string {
  * "items[2].quote_pt" and the value is trimmed or dropped so the result is
  * always safe to render.
  */
-function cleanFields(fields: Field[], raw: Obj, at: string, problems: string[], isPhoto: (v: string) => boolean): Obj {
+function cleanFields(fields: Field[], raw: Obj, at: string, problems: string[], isPhoto: (v: string) => boolean, required: boolean): Obj {
   const out: Obj = {};
   for (const f of fields) {
     if (f.kind === 'text') {
@@ -187,7 +187,7 @@ function cleanFields(fields: Field[], raw: Obj, at: string, problems: string[], 
         if (v.length > f.max) problems.push(`${at}${k}: at most ${f.max} characters`);
         if (v) out[k] = v.slice(0, f.max);
       }
-      if (f.required && !out[keys[0]] && !(f.i18n && out[keys[1]])) problems.push(`${at}${keys[0]}: required`);
+      if (required && f.required && !out[keys[0]] && !(f.i18n && out[keys[1]])) problems.push(`${at}${keys[0]}: required`);
     } else if (f.kind === 'bool') {
       out[f.key] = typeof raw[f.key] === 'boolean' ? raw[f.key] : f.default;
     } else if (f.kind === 'photo') {
@@ -212,11 +212,12 @@ function cleanFields(fields: Field[], raw: Obj, at: string, problems: string[], 
       const ok = f.kind === 'link' ? validLink(v) : f.kind === 'date' ? DATE_RE.test(v) && !Number.isNaN(Date.parse(v)) : !!youtubeId(v);
       if (v && !ok) problems.push(`${at}${f.key}: ${f.kind === 'link' ? 'must be the booking page, a page of the site or an https address' : f.kind === 'date' ? 'must be a date (YYYY-MM-DD)' : 'must be a YouTube link'}`);
       if (v && ok) out[f.key] = v;
-      if (f.kind === 'youtube' && f.required && !out[f.key] && !v) problems.push(`${at}${f.key}: required`);
+      if (required && f.kind === 'youtube' && f.required && !out[f.key] && !v) problems.push(`${at}${f.key}: required`);
     } else {
       const list = Array.isArray(raw[f.key]) ? (raw[f.key] as unknown[]) : [];
       if (list.length > f.max) problems.push(`${at}${f.key}: at most ${f.max} items`);
-      out[f.key] = list.slice(0, f.max).map((x, i) => cleanFields(f.fields, (x && typeof x === 'object' ? x : {}) as Obj, `${at}${f.key}[${i}].`, problems, isPhoto));
+      // A row someone added must be complete, whatever the mode.
+      out[f.key] = list.slice(0, f.max).map((x, i) => cleanFields(f.fields, (x && typeof x === 'object' ? x : {}) as Obj, `${at}${f.key}[${i}].`, problems, isPhoto, true));
     }
   }
   return out;
@@ -239,8 +240,12 @@ export function newSectionId(): string {
 /**
  * Cleans a section and lists what's wrong with it. A section with problems is
  * refused when saved and skipped (and logged) when a page is rendered.
+ * `strict` also requires the section's own required fields (a call to action
+ * needs its title): used when an owner saves that section's form, and for
+ * client files. Otherwise a newly added, still empty section is fine; it just
+ * doesn't show until filled in.
  */
-export function checkSection(raw: unknown, at = '', opts: { isPhoto?: (v: string) => boolean } = {}): { section: Section | null; problems: string[] } {
+export function checkSection(raw: unknown, at = '', opts: { isPhoto?: (v: string) => boolean; strict?: boolean } = {}): { section: Section | null; problems: string[] } {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Obj;
   const type = o.type as SectionType;
   if (!(SECTION_TYPES as readonly string[]).includes(type)) return { section: null, problems: [`${at}type: unknown section type`] };
@@ -249,7 +254,7 @@ export function checkSection(raw: unknown, at = '', opts: { isPhoto?: (v: string
   const id = typeof o.id === 'string' && SECTION_ID_RE.test(o.id) ? o.id : newSectionId();
   let variant = typeof o.variant === 'string' ? o.variant : spec.variants[0];
   if (!spec.variants.includes(variant)) { problems.push(`${at}variant: must be one of ${spec.variants.join(', ')}`); variant = spec.variants[0]; }
-  const data = cleanFields(spec.fields, (o.data && typeof o.data === 'object' ? o.data : {}) as Obj, `${at}data.`, problems, opts.isPhoto ?? ((v) => FILE_RE.test(v)));
+  const data = cleanFields(spec.fields, (o.data && typeof o.data === 'object' ? o.data : {}) as Obj, `${at}data.`, problems, opts.isPhoto ?? ((v) => FILE_RE.test(v)), opts.strict ?? false);
   return { section: { id, type, variant, visible: o.visible !== false, data }, problems };
 }
 

@@ -15,6 +15,7 @@ import { notifyConfirmed } from '../../domain/notify.ts';
 import { whatsappLink } from '../layout.ts';
 import { adminPage, csrfField, fieldError, flashFrom, staffWord, tr } from './layout.ts';
 import { studioHours } from '../site.ts';
+import { draftReminder } from './site.ts';
 
 const STATUS: Record<string, [string, string]> = {
   pending_payment: ['A aguardar pagamento', 'Awaiting payment'],
@@ -85,7 +86,8 @@ export async function agenda(ctx: Ctx): Promise<Reply> {
   }
 
   const dayTotal = rows.filter((b) => b.status !== 'no_show').reduce((s, b) => s + b.price_cents, 0);
-  const body = html`
+  const reminder = await draftReminder(ctx);
+  const body = html`${reminder}
 <header class="adm-head">
   <h1>${formatDateLong(from, tz, l)}</h1>
   <form class="day-nav" method="get" action="/admin">

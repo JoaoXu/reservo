@@ -6,7 +6,7 @@ import { fontFor, homeHas, siteOf } from '../domain/sites.ts';
 import type { Font } from '../domain/design.ts';
 import { mediaUrl } from '../domain/media.ts';
 
-export const ASSET_VERSION = '10';
+export const ASSET_VERSION = '12';
 
 const DEFAULT_THEME = { ink: '#1d3a35', paper: '#eef2ee', accent: '#7a4e63', soft: '#dfe7e1' };
 

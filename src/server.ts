@@ -21,7 +21,10 @@ import { accountPage, changeLanguage, changePassword, loginPage, loginSubmit, lo
 import { adminSlots, agenda, bookingAction, bookingDetail, bookingList, bookingPay, newBookingForm, newBookingSubmit } from './web/admin/bookings.ts';
 import { serviceForm, serviceSave, servicesPage, staffForm, staffSave, teamPage, timeOffAdd, timeOffDelete, timeOffPage } from './web/admin/catalog.ts';
 import { settingsPage, settingsSave, stripeOnboard, stripeReturn } from './web/admin/settings.ts';
-import { siteAdminPage, siteDiscard, sitePublish, siteRestore, siteSave } from './web/admin/site.ts';
+import { pageAdd, pageDelete, pageDeleteConfirm, pageMove, siteAdminPage, siteDiscard, sitePublish, siteRestore, siteSave } from './web/admin/site.ts';
+import {
+  pageEditor, pageSave, sectionAdd, sectionChooser, sectionDelete, sectionDeleteConfirm, sectionEditor, sectionMove, sectionSave, sectionToggle, sectionUndo,
+} from './web/admin/pages.ts';
 import { localMedia, mediaDelete, mediaPage, mediaSave, mediaUpload, ownerUpload } from './web/admin/media.ts';
 import { customerErase, customersCsv, customersPage } from './web/admin/customers.ts';
 import { sitePage } from './web/layout.ts';
@@ -100,6 +103,21 @@ const site = new Router()
   .post('/admin/site/publish', o(sitePublish))
   .post('/admin/site/discard', o(siteDiscard))
   .post('/admin/site/versions/:id/restore', o(siteRestore))
+  .post('/admin/site/pages', o(pageAdd))
+  .get('/admin/site/pages/:pid', o((ctx) => pageEditor(ctx)))
+  .post('/admin/site/pages/:pid', o(pageSave))
+  .post('/admin/site/pages/:pid/move', o(pageMove))
+  .get('/admin/site/pages/:pid/delete', o(pageDeleteConfirm))
+  .post('/admin/site/pages/:pid/delete', o(pageDelete))
+  .get('/admin/site/pages/:pid/add', o(sectionChooser))
+  .post('/admin/site/pages/:pid/sections', o(sectionAdd))
+  .get('/admin/site/pages/:pid/sections/:sid', o((ctx) => sectionEditor(ctx)))
+  .post('/admin/site/pages/:pid/sections/:sid', o(sectionSave))
+  .post('/admin/site/pages/:pid/sections/:sid/move', o(sectionMove))
+  .post('/admin/site/pages/:pid/sections/:sid/toggle', o(sectionToggle))
+  .post('/admin/site/pages/:pid/sections/:sid/undo', o(sectionUndo))
+  .get('/admin/site/pages/:pid/sections/:sid/delete', o(sectionDeleteConfirm))
+  .post('/admin/site/pages/:pid/sections/:sid/delete', o(sectionDelete))
   .get('/admin/settings', o((ctx) => settingsPage(ctx)))
   .post('/admin/settings', o(settingsSave))
   .get('/admin/settings/stripe', o(stripeOnboard))

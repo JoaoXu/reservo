@@ -176,8 +176,14 @@ domain (registrar Namecheap, DNS delegated to Route 53), used only for testing
 until the product name and domain are decided.
 
 Not yet done / not verified:
-- **Sites spec (`docs/specs/sites-and-wizard.md`): phase 2 built 3 Nov 2026,
-  awaiting approval, not released**: pages of sections (13 types with
+- **Sites spec: phase 3 built 3 Nov 2026, awaiting approval, not released**:
+  the site editor (`src/web/admin/site.ts` tabs and draft bar, `pages.ts`
+  pages and sections, `fields.ts` forms generated from `SECTION_SPECS`,
+  `src/domain/site-edit.ts` pure page/section edits and undo). Migration
+  `009` (draft change counter, `section_revisions`). Section forms validate
+  strictly (`checkSection(..., { strict: true })`); whole-site saves allow
+  empty new sections.
+- **Phase 2 committed (`02b8cbe`), not released**: pages of sections (13 types with
   variants), three themes (spa, salão, barbearia) as stylesheets over a
   shared base, Oswald and Jost fonts, `nails` business type (migration
   `008`), custom pages at `/<address>`, top-bar announcements, YouTube

@@ -184,7 +184,8 @@ test('sections: content is checked against its type; problems are named, the res
   for (const ok of ['booking', 'page:historia', 'https://example.pt/x']) assert.deepEqual(link(ok), [], ok);
   for (const bad of ['javascript:alert(1)', 'http://example.pt', 'page:Bad Slug', '/admin']) assert.equal(link(bad).length, 1, bad);
   assert.deepEqual(checkSection({ type: 'banner', data: { text_pt: 'Fechado', until: '2026-13-45' } }).problems, ['data.until: must be a date (YYYY-MM-DD)']);
-  assert.deepEqual(checkSection({ type: 'video', data: {} }).problems, ['data.url: required']);
+  assert.deepEqual(checkSection({ type: 'video', data: {} }, '', { strict: true }).problems, ['data.url: required']);
+  assert.deepEqual(checkSection({ type: 'video', data: {} }).problems, [], 'a new, still empty section is allowed (it just doesn’t show)');
   assert.equal(youtubeId('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10'), 'dQw4w9WgXcQ');
   assert.equal(youtubeId('https://youtu.be/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
   assert.equal(youtubeId('https://www.youtube.com/shorts/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
@@ -196,7 +197,8 @@ test('sections: content is checked against its type; problems are named, the res
   for (const t of SECTION_TYPES) {
     assert.ok(SECTION_SPECS[t].variants.length >= 1, t);
     const required = ['banner', 'cta', 'video'].includes(t);
-    assert.equal(checkSection({ type: t }).problems.length > 0, required, t);
+    assert.equal(checkSection({ type: t }, '', { strict: true }).problems.length > 0, required, t);
+    assert.deepEqual(checkSection({ type: t }).problems, [], `${t}: a blank section can be added`);
   }
   // Client files swap image paths for library names.
   const mapped = mapSectionPhotos(checkSection({ type: 'history', data: { entries: [{ title_pt: 'A', photo: file }] } }).section!, () => 'mapped.webp');

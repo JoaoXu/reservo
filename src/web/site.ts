@@ -6,19 +6,26 @@ import { HttpError, htmlReply, type Ctx, type Reply } from '../http/core.ts';
 import { listServices, listStaff, nextOpenings } from '../domain/bookings.ts';
 import type { Tenant } from '../domain/tenants.ts';
 import { draftVersion, findPage, siteOf, slugProblem, withVersion } from '../domain/sites.ts';
+import { THEMES } from '../domain/design.ts';
 import { loadSession } from '../http/guards.ts';
 import { sitePage } from './layout.ts';
 import { needsOpenings, photos, renderPage } from './sections.ts';
 
 /**
  * ?preview=1 from a signed-in user of this studio shows the draft instead of
- * the published site. Anyone else gets the published site.
+ * the published site; &theme=<theme> shows it in another theme without saving
+ * anything (the editor's theme cards link there). Anyone else gets the
+ * published site.
  */
 export async function previewTenant(ctx: Ctx): Promise<Tenant | null> {
   if (ctx.query.get('preview') !== '1' || !ctx.tenant) return null;
   if (!(await loadSession(ctx))) return null;
   const draft = await draftVersion(ctx.tenant.id);
-  return draft ? withVersion(ctx.tenant, draft) : null;
+  const theme = ctx.query.get('theme');
+  const base = draft ? withVersion(ctx.tenant, draft) : null;
+  if (!theme || !(THEMES as readonly string[]).includes(theme)) return base;
+  const t = base ?? ctx.tenant;
+  return { ...t, site: { ...siteOf(t), theme } as unknown as Record<string, unknown> };
 }
 
 /** Studio opening hours per weekday: the union of all therapists' shifts. */

@@ -88,9 +88,26 @@ owner manages those themselves.
 
 In the dashboard, **Fotos** is the photo library (uploads are resized on the
 owner's phone and stripped of GPS location before they leave it), and
-**Site** holds the texts, look (theme, colours, font, logo, cover photo),
-section order, gallery, testimonials and FAQ. Changes go into a draft; **Preview** shows it on their real site to signed-in users only;
-**Publish** makes it live; **History** can restore any earlier version.
+**Site** ("O meu site") is the website editor, built for a phone:
+
+- **Páginas**: the home page and up to 9 more. Add one blank or from the
+  "A nossa história" template, rename it or change its address (buttons that
+  led to it follow), move it in the menu, hide it from the menu, delete it.
+- A page lists its **sections** with a sketch of their layout and a line
+  about their content: edit, move up or down, hide or show, undo the last
+  changes (up to 20 per section), delete. **Adicionar secção** picks a type
+  and a layout. Each section's form has the Portuguese and English texts
+  side by side, with "copy from Portuguese".
+- **Aspeto**: the theme (cards show the business's own name and headline in
+  each one, with a link to preview the whole site in it), font, colours and
+  logo. **Negócio**: name, address, contacts, legal details and the
+  cancellation policy. **Histórico**: every published version, restorable.
+
+Every change goes into a draft. A bar on every editor page says how many
+changes are waiting, with **Pré-visualizar** (their real site, visible only
+to them) and **Publicar**. If a draft waits more than a day, the agenda
+reminds the owner. Services, prices, team and hours are not part of the
+draft: they change the site and the booking page straight away.
 
 ## Payments (Stripe)
 

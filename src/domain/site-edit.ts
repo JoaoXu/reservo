@@ -1,0 +1,146 @@
+// Edits to a site's pages and sections, as pure functions over the site JSON
+// (the editor saves each result to the draft with saveDraft, which validates
+// it), plus section undo: every change to a section first records its
+// previous state in section_revisions.
+import { sql, type Tx } from '../db.ts';
+import type { Page, SiteConfig } from './tenants.ts';
+import { SiteError, saveDraft, slugProblem, type SiteFields } from './sites.ts';
+import { SECTION_SPECS, blankSection, checkSection, newSectionId, type Obj, type Section, type SectionType } from './sections.ts';
+
+const KEEP_REVISIONS = 20;
+
+/** A page address from a title: "A nossa história" -> "a-nossa-historia". */
+export function slugify(title: string): string {
+  return title.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+}
+
+/** Starting points for a new page. */
+export const PAGE_TEMPLATES: Record<'blank' | 'historia', { pt: string; en: string; sections: [SectionType, string][] }> = {
+  blank: { pt: 'Página em branco', en: 'Blank page', sections: [] },
+  historia: { pt: 'A nossa história', en: 'Our story', sections: [['history', 'timeline'], ['text_image', 'image_right'], ['cta', 'centred']] },
+};
+
+function pageIndex(site: SiteConfig, pageId: string): number {
+  const i = site.pages.findIndex((p) => p.id === pageId);
+  if (i < 0) throw new SiteError(['page not found']);
+  return i;
+}
+
+function withPage(site: SiteConfig, pageId: string, change: (p: Page) => Page): SiteConfig {
+  const i = pageIndex(site, pageId);
+  return { ...site, pages: site.pages.map((p, j) => (j === i ? change(p) : p)) };
+}
+
+export function findSection(site: SiteConfig, pageId: string, sectionId: string): Section | null {
+  return site.pages.find((p) => p.id === pageId)?.sections.find((s) => s.id === sectionId) ?? null;
+}
+
+function move<T>(list: T[], i: number, dir: 'up' | 'down', min = 0): T[] {
+  const j = dir === 'up' ? i - 1 : i + 1;
+  if (i < min || j < min || j >= list.length) return list;
+  const out = [...list];
+  [out[i], out[j]] = [out[j], out[i]];
+  return out;
+}
+
+// --- Pages -------------------------------------------------------------------------
+export function addPage(site: SiteConfig, p: { title_pt: string; title_en: string; slug: string; template: keyof typeof PAGE_TEMPLATES }): { site: SiteConfig; page: Page } {
+  const slug = p.slug || slugify(p.title_pt);
+  const bad = slugProblem(slug);
+  if (bad) throw new SiteError([`slug: ${bad}`]);
+  if (site.pages.some((x) => x.slug === slug)) throw new SiteError([`slug: "${slug}" is already used by another page`]);
+  const page: Page = {
+    id: newSectionId(), slug, title_pt: p.title_pt, title_en: p.title_en, show_in_nav: true,
+    sections: PAGE_TEMPLATES[p.template].sections.map(([type, variant]) => blankSection(type, variant)),
+  };
+  return { site: { ...site, pages: [...site.pages, page] }, page };
+}
+
+/** Renames a page; if its address changes, links to it elsewhere on the site follow. */
+export function updatePage(site: SiteConfig, pageId: string, p: { title_pt: string; title_en: string; slug: string; show_in_nav: boolean }): SiteConfig {
+  const old = site.pages[pageIndex(site, pageId)];
+  if (old.slug === '') return withPage(site, pageId, (x) => ({ ...x, title_pt: p.title_pt || x.title_pt, title_en: p.title_en }));
+  const slug = p.slug || slugify(p.title_pt);
+  const bad = slugProblem(slug);
+  if (bad) throw new SiteError([`slug: ${bad}`]);
+  if (site.pages.some((x) => x.id !== pageId && x.slug === slug)) throw new SiteError([`slug: "${slug}" is already used by another page`]);
+  const relink = (s: Section): Section => (slug !== old.slug && s.data.link === `page:${old.slug}` ? { ...s, data: { ...s.data, link: `page:${slug}` } } : s);
+  return {
+    ...site,
+    pages: site.pages.map((x) => ({
+      ...(x.id === pageId ? { ...x, slug, title_pt: p.title_pt, title_en: p.title_en, show_in_nav: p.show_in_nav } : x),
+      sections: x.sections.map(relink),
+    })),
+  };
+}
+
+/** Moves a page in the menu order; the home page stays first. */
+export function movePage(site: SiteConfig, pageId: string, dir: 'up' | 'down'): SiteConfig {
+  return { ...site, pages: move(site.pages, pageIndex(site, pageId), dir, 1) };
+}
+
+export function deletePage(site: SiteConfig, pageId: string): SiteConfig {
+  const i = pageIndex(site, pageId);
+  if (i === 0) throw new SiteError(['the home page can’t be deleted']);
+  return { ...site, pages: site.pages.filter((_, j) => j !== i) };
+}
+
+// --- Sections ----------------------------------------------------------------------
+export function addSection(site: SiteConfig, pageId: string, type: SectionType, variant: string): { site: SiteConfig; section: Section } {
+  if (!SECTION_SPECS[type]?.variants.includes(variant)) throw new SiteError(['unknown section type or variant']);
+  const section = blankSection(type, variant);
+  return { site: withPage(site, pageId, (p) => ({ ...p, sections: [...p.sections, section] })), section };
+}
+
+export function moveSection(site: SiteConfig, pageId: string, sectionId: string, dir: 'up' | 'down'): SiteConfig {
+  return withPage(site, pageId, (p) => ({ ...p, sections: move(p.sections, p.sections.findIndex((s) => s.id === sectionId), dir) }));
+}
+
+export function deleteSection(site: SiteConfig, pageId: string, sectionId: string): SiteConfig {
+  return withPage(site, pageId, (p) => ({ ...p, sections: p.sections.filter((s) => s.id !== sectionId) }));
+}
+
+function replaceSection(site: SiteConfig, pageId: string, section: Section): SiteConfig {
+  return withPage(site, pageId, (p) => ({ ...p, sections: p.sections.map((s) => (s.id === section.id ? section : s)) }));
+}
+
+/**
+ * Changes one section in the draft (content, variant, visibility) and keeps
+ * its previous state for undo. The change is checked against the section's
+ * rules first; problems are thrown as a SiteError.
+ */
+export async function saveSection(tenantId: string, pageId: string, sectionId: string, change: (s: Section) => { variant?: string; visible?: boolean; data?: Obj }, by: string): Promise<void> {
+  await saveDraft(tenantId, (cur) => {
+    const s = findSection(cur.site, pageId, sectionId);
+    if (!s) throw new SiteError(['section not found']);
+    const r = checkSection({ ...s, ...change(s), id: s.id, type: s.type }, '', { strict: true });
+    if (r.problems.length) throw new SiteError(r.problems);
+    return { ...cur, site: replaceSection(cur.site, pageId, r.section!) };
+  }, by, (tx, before) => recordRevision(tx, tenantId, findSection(before.site, pageId, sectionId)!, by));
+}
+
+async function recordRevision(tx: Tx, tenantId: string, section: Section, by: string): Promise<void> {
+  await tx`insert into section_revisions (tenant_id, section_id, section, saved_by) values (${tenantId}, ${section.id}, ${tx.json(section as never)}, ${by})`;
+  await tx`delete from section_revisions where id in (
+    select id from section_revisions where tenant_id = ${tenantId} and section_id = ${section.id} order by saved_at desc offset ${KEEP_REVISIONS})`;
+}
+
+/** Which of these sections have an earlier state to go back to. */
+export async function undoable(tenantId: string, sectionIds: string[]): Promise<Set<string>> {
+  if (!sectionIds.length) return new Set();
+  const rows = await sql<{ section_id: string }[]>`select distinct section_id from section_revisions where tenant_id = ${tenantId} and section_id in ${sql(sectionIds)}`;
+  return new Set(rows.map((r) => r.section_id));
+}
+
+/** Puts a section back as it was before its last change. Returns false if there is nothing to undo. */
+export async function undoSection(tenantId: string, pageId: string, sectionId: string, by: string): Promise<boolean> {
+  const [rev] = await sql<{ id: string; section: Section }[]>`
+    select id, section from section_revisions where tenant_id = ${tenantId} and section_id = ${sectionId} order by saved_at desc limit 1`;
+  if (!rev) return false;
+  await saveDraft(tenantId, (cur: SiteFields) => {
+    if (!findSection(cur.site, pageId, sectionId)) throw new SiteError(['section not found']);
+    return { ...cur, site: replaceSection(cur.site, pageId, { ...rev.section, id: sectionId }) };
+  }, by, async (tx) => { await tx`delete from section_revisions where id = ${rev.id}`; });
+  return true;
+}

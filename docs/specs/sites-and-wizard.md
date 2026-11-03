@@ -7,8 +7,8 @@ the founder's approval before starting the next.
 | Phase | State |
 |---|---|
 | 1 Photo and logo upload | Approved and committed 2 Nov 2026 (`30302ac`); not released |
-| 2 Themes, pages and sections | Built 3 Nov 2026, awaiting approval; not released |
-| 3 Site editor | Not started |
+| 2 Themes, pages and sections | Approved and committed 3 Nov 2026 (`02b8cbe`); not released |
+| 3 Site editor | Built 3 Nov 2026, awaiting approval; not released |
 | 4 Sign-up wizard | Not started |
 | 5 Founder admin `/ops` | Not started |
 | 6 Platform home page | Not started |

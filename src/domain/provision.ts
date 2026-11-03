@@ -230,7 +230,7 @@ export function parseClientSpec(raw: unknown): ClientSpec {
       return { ...x, id: n.get(base)! > 1 ? `${base}-${n.get(base)}` : base };
     }) };
   });
-  const checked = checkSite({ theme: themeKey, pages: pagesIn }, { isPhoto: (v) => IMAGE_PATH.test(v) });
+  const checked = checkSite({ theme: themeKey, pages: pagesIn }, { isPhoto: (v) => IMAGE_PATH.test(v), strict: true });
   for (const p of checked.problems) r.problems.push(`site.${p}${/not a photo/.test(p) ? ` (${IMAGE_HINT})` : ''}`);
   const layout = checked.site;
   for (const [i, page] of layout.pages.entries()) {

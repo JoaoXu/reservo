@@ -46,6 +46,13 @@ EventBridge, all in Terraform (`deploy/aws/`).
   read. Page addresses can't take the app's own paths; a section that fails
   its rules is refused on save and skipped (and logged) on render. Video
   sections embed only `youtube-nocookie.com` (the CSP's only `frame-src`).
+- **The editor builds its forms from the same declarations**, so a new
+  section type needs no editor code. Page and section edits are pure
+  functions over the site JSON (`src/domain/site-edit.ts`), saved to the
+  draft; ids are looked up inside the business's own site, so another
+  business's ids simply don't exist. Each section change first records the
+  previous state (`section_revisions`, last 20) for undo, in the same
+  transaction as the save.
 - **Images stay inside their business.** Files live at `t/<tenant_id>/<file>`;
   pages store only file names and build URLs with the tenant's own id, so a
   name copied from another business points at nothing. Team photos also have a
