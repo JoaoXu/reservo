@@ -92,7 +92,8 @@ deploy/aws/            Terraform: ECS Fargate + ALB + RDS + S3/CloudFront + Rout
 docs/                  architecture, deployment, onboarding
 ```
 
-Only one runtime dependency: the `postgres` driver. Node runs the TypeScript
-sources directly, so there is no build step.
+Three runtime dependencies: the `postgres` driver, `sharp` for image
+processing and `busboy` for uploads. Node runs the TypeScript sources
+directly, so there is no build step.
 
 More: [Architecture and security](docs/ARCHITECTURE.md) · [Deployment](docs/DEPLOY.md) · [Onboarding a studio](docs/ONBOARDING.md)

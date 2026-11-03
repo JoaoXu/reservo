@@ -6,7 +6,7 @@ import { normalizeSite, sectionEnabled } from '../domain/sites.ts';
 import { TEMPLATE_INFO, type Font } from '../domain/design.ts';
 import { mediaUrl } from '../domain/media.ts';
 
-export const ASSET_VERSION = '5';
+export const ASSET_VERSION = '7';
 
 const DEFAULT_THEME = { ink: '#1d3a35', paper: '#eef2ee', accent: '#7a4e63', soft: '#dfe7e1' };
 
@@ -17,12 +17,12 @@ export function siteFont(tenant: Tenant): Font {
 }
 
 /** Theme colours as CSS custom properties; values are validated hex at save time. */
-export function themeStyle(tenant: Tenant, nonce: string): SafeHtml {
+export function themeStyle(tenant: Tenant, nonce: string, extra = ''): SafeHtml {
   const th = { ...DEFAULT_THEME, ...tenant.theme };
   const hex = (v: string | undefined, d: string) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
   // Headings use --serif; the sans pairing points it at the body font.
   const font = siteFont(tenant) === 'sans' ? ';--serif:var(--sans)' : '';
-  return raw(`<style nonce="${nonce}">:root{--ink:${hex(th.ink, DEFAULT_THEME.ink)};--paper:${hex(th.paper, DEFAULT_THEME.paper)};--accent:${hex(th.accent, DEFAULT_THEME.accent)};--soft:${hex(th.soft, DEFAULT_THEME.soft)}${font}}</style>`);
+  return raw(`<style nonce="${nonce}">:root{--ink:${hex(th.ink, DEFAULT_THEME.ink)};--paper:${hex(th.paper, DEFAULT_THEME.paper)};--accent:${hex(th.accent, DEFAULT_THEME.accent)};--soft:${hex(th.soft, DEFAULT_THEME.soft)}${font}}${extra}</style>`);
 }
 
 export function langHref(ctx: Ctx): string {
@@ -47,6 +47,8 @@ interface PageOpts {
   noindex?: boolean;
   /** Showing an unpublished draft to its owner. */
   preview?: boolean;
+  /** Extra CSS for this page, built only from validated values (photo colours). */
+  css?: string;
 }
 
 export function sitePage(ctx: Ctx, opts: PageOpts): SafeHtml {
@@ -65,7 +67,7 @@ ${opts.noindex ? html`<meta name="robots" content="noindex">` : ''}
 ${siteFont(tenant) === 'serif' ? html`<link rel="preload" href="/static/fonts/newsreader.woff" as="font" type="font/woff" crossorigin>` : ''}
 <link rel="stylesheet" href="/static/css/site.css?v=${ASSET_VERSION}">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-${themeStyle(tenant, ctx.nonce)}
+${themeStyle(tenant, ctx.nonce, opts.css)}
 </head>
 <body class="${opts.bodyClass ?? ''} tpl-${normalizeSite(tenant.site).template} font-${siteFont(tenant)}">
 <a class="skip" href="#main">${l === 'en' ? 'Skip to content' : 'Saltar para o conteúdo'}</a>

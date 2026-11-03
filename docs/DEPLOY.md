@@ -24,7 +24,7 @@ worker (`node src/worker.ts`) and migrations (`node scripts/migrate.ts`).
 | `MEDIA_BASE_URL` | Where browsers load images from, e.g. `https://media.reservo.pt` (CloudFront). Also added to the CSP. |
 
 Optional: `MEDIA_DIR` (local storage folder, default `data/media`),
-`MEDIA_MAX_BYTES` (default 5 MB), `MEDIA_MAX_PER_TENANT` (default 200).
+`MEDIA_MAX_BYTES` (default 15 MB), `MEDIA_MAX_PER_TENANT` (default 60).
 
 Messages: `EMAIL_PROVIDER=brevo`, `SMS_PROVIDER=brevo`, `BREVO_API_KEY`,
 `EMAIL_FROM` (a domain verified in Brevo); `WHATSAPP_PROVIDER=meta`,

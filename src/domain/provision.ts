@@ -9,8 +9,8 @@
 import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { sql, type Tx } from '../db.ts';
-import { checkImage } from '../lib/images.ts';
-import { addMedia, hashedFileName } from './media.ts';
+import { sniffImage } from '../lib/images.ts';
+import { addMedia, contentFileName } from './media.ts';
 import { config } from '../config.ts';
 import { hashPassword, randomToken } from '../lib/crypto.ts';
 import { BUSINESS_TYPES, SECTION_TYPES, invalidateTenantCache, type BusinessType, type SiteConfig, type TenantContent, type TenantTheme } from './tenants.ts';
@@ -426,7 +426,8 @@ async function uploadImages(tx: Tx, spec: ClientSpec, res: ApplyResult, baseDir:
     } catch {
       throw new Error(`Image not found: ${path} (relative to ${baseDir})`);
     }
-    const file = hashedFileName(checkImage(data));
+    if (!sniffImage(data)) throw new Error(`Not a JPEG, PNG or WebP image: ${path}`);
+    const file = contentFileName(data);
     const [have] = await tx`select 1 from media where tenant_id = ${res.tenantId} and file = ${file}`;
     if (!have) {
       res.changes.push(`upload image ${path}`);

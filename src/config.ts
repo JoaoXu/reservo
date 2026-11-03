@@ -84,8 +84,8 @@ export const config = {
     region: env('AWS_REGION', 'eu-west-1'),
     // Where browsers load images from. Local: a path on the same host.
     baseUrl: env('MEDIA_BASE_URL', '/media').replace(/\/$/, ''),
-    maxBytes: Number(env('MEDIA_MAX_BYTES', String(5 * 1024 * 1024))),
-    maxPerTenant: Number(env('MEDIA_MAX_PER_TENANT', '200')),
+    maxBytes: Number(env('MEDIA_MAX_BYTES', String(15 * 1024 * 1024))),
+    maxPerTenant: Number(env('MEDIA_MAX_PER_TENANT', '60')),
   },
 } as const;
 

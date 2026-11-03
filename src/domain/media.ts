@@ -2,6 +2,8 @@
 // locally under MEDIA_DIR (served by the app at /media), in production in S3
 // behind CloudFront. Pages refer to images by file name only and build the URL
 // with the business's own tenant id, so one business can't show another's.
+// Each upload is processed on the server (src/lib/images.ts): the main file is
+// a WebP at most 1600px wide, with smaller copies at <name>.w<width>.webp.
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -9,18 +11,26 @@ import { sql, type Tx } from '../db.ts';
 import { config } from '../config.ts';
 import { log } from '../lib/log.ts';
 import { signRequest, type AwsCredentials } from '../lib/sigv4.ts';
-import { IMAGE_EXT, checkImage, type ImageType } from '../lib/images.ts';
+import { processImage } from '../lib/images.ts';
+import { invalidateTenantCache } from './tenants.ts';
 
 export const FILE_RE = /^[0-9a-f-]{16,36}\.(jpg|png|webp)$/;
+/** A main file or one of its smaller copies. */
+export const STORED_RE = /^[0-9a-f-]{16,36}(\.w\d{2,4})?\.(jpg|png|webp)$/;
 
 export interface Media {
   id: string;
   tenant_id: string;
   file: string;
-  content_type: ImageType;
+  content_type: 'image/jpeg' | 'image/png' | 'image/webp';
   bytes: number;
   width: number;
   height: number;
+  /** Widths of the smaller copies stored next to the main file. */
+  variants: number[];
+  color: string | null;
+  alt_pt: string;
+  alt_en: string;
   name: string;
   created_by: string;
   created_at: Date;
@@ -40,14 +50,30 @@ export function mediaKey(tenantId: string, file: string): string {
   return `t/${tenantId}/${file}`;
 }
 
+function variantFile(file: string, width: number): string {
+  return `${file.replace(/\.[a-z]+$/, '')}.w${width}.webp`;
+}
+
 /** URL browsers load the image from, always under this business's own prefix. */
 export function mediaUrl(tenantId: string, file: string | null | undefined): string {
   return file && FILE_RE.test(file) ? `${config.media.baseUrl}/${mediaKey(tenantId, file)}` : '';
 }
 
+/** srcset for an image: the smaller copies, then the main file at its own width. */
+export function mediaSrcset(m: Pick<Media, 'tenant_id' | 'file' | 'width' | 'variants'>): string {
+  const base = `${config.media.baseUrl}/t/${m.tenant_id}/`;
+  return [...[...m.variants].sort((a, b) => a - b).map((w) => `${base}${variantFile(m.file, w)} ${w}w`), `${base}${m.file} ${m.width}w`].join(', ');
+}
+
+/** The smallest stored copy, for thumbnails in the dashboard. */
+export function mediaThumbUrl(m: Pick<Media, 'tenant_id' | 'file' | 'variants'>): string {
+  if (!m.variants.length) return mediaUrl(m.tenant_id, m.file);
+  return `${config.media.baseUrl}/${mediaKey(m.tenant_id, variantFile(m.file, Math.min(...m.variants)))}`;
+}
+
 // --- Storage --------------------------------------------------------------------
 interface Storage {
-  put(key: string, data: Buffer, type: ImageType): Promise<void>;
+  put(key: string, data: Buffer, type: string): Promise<void>;
   remove(key: string): Promise<void>;
 }
 
@@ -106,9 +132,21 @@ function storage(): Storage {
   return config.media.storage === 's3' ? s3Storage : local;
 }
 
+/** Reads a stored image back: from disk locally, through the public media URL (CloudFront) in production. */
+async function readStored(key: string): Promise<Buffer | null> {
+  if (config.media.storage !== 's3') return readLocal(key);
+  const r = await fetch(`${config.media.baseUrl}/${key}`, { signal: AbortSignal.timeout(20_000) });
+  return r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+}
+
 // --- Library --------------------------------------------------------------------
 export async function listMedia(tenantId: string): Promise<Media[]> {
   return sql<Media[]>`select * from media where tenant_id = ${tenantId} order by created_at desc, file`;
+}
+
+/** This business's images by file name, for rendering pages (sizes, copies, colours, descriptions). */
+export async function mediaIndex(tenantId: string): Promise<Map<string, Media>> {
+  return new Map((await listMedia(tenantId)).map((m) => [m.file, m]));
 }
 
 /** Which of these file names belong to this business. */
@@ -119,59 +157,122 @@ export async function ownFiles(tenantId: string, files: string[]): Promise<Set<s
   return new Set(rows.map((r) => r.file));
 }
 
-/** The file name a content-hashed image gets (after cleaning), for plans and dedupe. */
-export function hashedFileName(img: { data: Buffer; type: ImageType }): string {
-  return `${createHash('sha256').update(img.data).digest('hex').slice(0, 32)}.${IMAGE_EXT[img.type]}`;
+/** The file name an image gets when named by content (client files), so storing it twice finds the first. */
+export function contentFileName(input: Buffer): string {
+  return `${createHash('sha256').update(input).digest('hex').slice(0, 32)}.webp`;
 }
 
 /**
- * Checks, cleans and stores an image. With contentHash the file name comes
- * from the bytes, so storing the same image twice returns the existing one
- * (client files rely on this); otherwise it's a fresh uuid.
+ * Processes and stores an image. With contentHash the file name comes from
+ * the bytes, so storing the same image twice returns the existing one (client
+ * files rely on this); otherwise it's a fresh uuid. Throws ImageError for
+ * anything that isn't a readable JPEG, PNG or WebP.
  */
 export async function addMedia(tenantId: string, input: Buffer, opts: { name?: string; by?: string; contentHash?: boolean; tx?: Tx } = {}): Promise<Media> {
   const tx = opts.tx ?? sql;
-  const img = checkImage(input); // throws ImageError
-  const file = opts.contentHash ? hashedFileName(img) : `${randomUUID()}.${IMAGE_EXT[img.type]}`;
+  const file = opts.contentHash ? contentFileName(input) : `${randomUUID()}.webp`;
   if (opts.contentHash) {
     const [existing] = await tx<Media[]>`select * from media where tenant_id = ${tenantId} and file = ${file}`;
     if (existing) return existing;
   }
   const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from media where tenant_id = ${tenantId}`;
   if (n >= config.media.maxPerTenant) throw new MediaError('too_many');
-  await storage().put(mediaKey(tenantId, file), img.data, img.type);
+  const img = await processImage(input);
+  const [main, ...smaller] = img.copies;
+  await storage().put(mediaKey(tenantId, file), main.data, 'image/webp');
+  for (const c of smaller) await storage().put(mediaKey(tenantId, variantFile(file, c.width)), c.data, 'image/webp');
   const [row] = await tx<Media[]>`
-    insert into media (tenant_id, file, content_type, bytes, width, height, name, created_by)
-    values (${tenantId}, ${file}, ${img.type}, ${img.data.length}, ${img.width}, ${img.height},
+    insert into media (tenant_id, file, content_type, bytes, width, height, variants, color, name, created_by)
+    values (${tenantId}, ${file}, 'image/webp', ${main.data.length}, ${main.width}, ${main.height}, ${smaller.map((c) => c.width)}, ${img.color},
       ${(opts.name ?? '').replace(/[^\p{L}\p{N} ._()-]/gu, '').slice(0, 120)}, ${opts.by ?? ''})
     on conflict (tenant_id, file) do update set name = media.name
     returning *`;
   return row;
 }
 
+export async function setMediaAlt(tenantId: string, id: string, alt: { pt: string; en: string }): Promise<boolean> {
+  const r = await sql`update media set alt_pt = ${alt.pt.slice(0, 200)}, alt_en = ${alt.en.slice(0, 200)} where tenant_id = ${tenantId} and id = ${id}`;
+  return r.count > 0;
+}
+
 /** Where a file is used on the live site, in the draft, or as a team photo. */
-export async function mediaInUse(tenantId: string, file: string): Promise<string[]> {
-  const rows = await sql<{ status: string }[]>`
+export async function mediaInUse(tenantId: string, file: string, tx: Tx = sql): Promise<string[]> {
+  const rows = await tx<{ status: string }[]>`
     select status from site_versions
     where tenant_id = ${tenantId} and status in ('published', 'draft')
       and (theme::text like ${'%' + file + '%'} or site::text like ${'%' + file + '%'})`;
-  const staff = await sql<{ name: string }[]>`select name from staff where tenant_id = ${tenantId} and photo_file = ${file}`;
+  const staff = await tx<{ name: string }[]>`select name from staff where tenant_id = ${tenantId} and photo_file = ${file}`;
   return [...rows.map((r) => r.status), ...staff.map((s) => `staff:${s.name}`)];
 }
 
+type Json = Record<string, unknown>;
+
+/** The site's theme and layout without any reference to this file. */
+function withoutFile(theme: Json, site: Json, file: string): { theme: Json; site: Json } {
+  const t = { ...theme };
+  if (t.logo_file === file) delete t.logo_file;
+  if (t.cover_file === file) delete t.cover_file;
+  const gallery = Array.isArray(site.gallery) ? (site.gallery as Json[]).filter((g) => g?.file !== file) : site.gallery;
+  return { theme: t, site: { ...site, ...(gallery !== undefined ? { gallery } : {}) } };
+}
+
 /**
- * Deletes an image that nothing current uses. Older site versions that showed
- * it simply show the page without it if restored.
+ * Deletes an image and its stored copies. If the live site, the draft or a
+ * team member uses it, that needs `force` (the owner confirmed), and the image
+ * is removed from there too. Older site versions keep the name; pages skip
+ * images that no longer exist.
  */
-export async function deleteMedia(tenantId: string, id: string): Promise<void> {
-  const [m] = await sql<Media[]>`select * from media where tenant_id = ${tenantId} and id = ${id}`;
-  if (!m) throw new MediaError('not_found');
-  const where = await mediaInUse(tenantId, m.file);
-  if (where.length) throw new MediaError('in_use', where);
-  await sql`delete from media where id = ${m.id}`;
-  try {
-    await storage().remove(mediaKey(tenantId, m.file));
-  } catch (err) {
-    log.warn('media file not removed from storage', { tenant: tenantId, file: m.file, err });
+export async function deleteMedia(tenantId: string, id: string, opts: { force?: boolean } = {}): Promise<void> {
+  const m = await sql.begin(async (tx) => {
+    const [m] = await tx<Media[]>`select * from media where tenant_id = ${tenantId} and id = ${id} for update`;
+    if (!m) throw new MediaError('not_found');
+    const where = await mediaInUse(tenantId, m.file, tx);
+    if (where.length && !opts.force) throw new MediaError('in_use', where);
+    if (where.length) {
+      const versions = await tx<{ id: string; theme: Json; site: Json }[]>`
+        select id, theme, site from site_versions where tenant_id = ${tenantId} and status in ('published', 'draft')`;
+      for (const v of versions) {
+        const next = withoutFile(v.theme, v.site, m.file);
+        await tx`update site_versions set theme = ${tx.json(next.theme as never)}, site = ${tx.json(next.site as never)} where id = ${v.id}`;
+      }
+      const [t] = await tx<{ theme: Json; site: Json }[]>`select theme, site from tenants where id = ${tenantId} for update`;
+      const next = withoutFile(t.theme, t.site, m.file);
+      await tx`update tenants set theme = ${tx.json(next.theme as never)}, site = ${tx.json(next.site as never)}, updated_at = now() where id = ${tenantId}`;
+      await tx`update staff set photo_file = null where tenant_id = ${tenantId} and photo_file = ${m.file}`;
+    }
+    await tx`delete from media where id = ${m.id}`;
+    return m;
+  });
+  invalidateTenantCache();
+  for (const file of [m.file, ...m.variants.map((w) => variantFile(m.file, w))]) {
+    try {
+      await storage().remove(mediaKey(tenantId, file));
+    } catch (err) {
+      log.warn('media file not removed from storage', { tenant: tenantId, file, err });
+    }
   }
+}
+
+/**
+ * Makes the smaller copies and the colour for images uploaded before server
+ * processing existed. The main file stays as it is (its URL is cached forever).
+ */
+export async function backfillVariants(limit = 500): Promise<{ done: number; failed: number }> {
+  const rows = await sql<Media[]>`select * from media where color is null order by created_at limit ${limit}`;
+  let done = 0, failed = 0;
+  for (const m of rows) {
+    try {
+      const data = await readStored(mediaKey(m.tenant_id, m.file));
+      if (!data) throw new Error('stored file not found');
+      const img = await processImage(data);
+      const smaller = img.copies.filter((c) => c.width < m.width);
+      for (const c of smaller) await storage().put(mediaKey(m.tenant_id, variantFile(m.file, c.width)), c.data, 'image/webp');
+      await sql`update media set variants = ${smaller.map((c) => c.width)}, color = ${img.color} where id = ${m.id}`;
+      done++;
+    } catch (err) {
+      failed++;
+      log.warn('media backfill failed', { media: m.id, file: m.file, err });
+    }
+  }
+  return { done, failed };
 }

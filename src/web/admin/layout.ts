@@ -83,6 +83,7 @@ const FLASH: Record<string, [string, string, 'ok' | 'error']> = {
   updated: ['Marcação atualizada.', 'Booking updated.', 'ok'],
   paid: ['Pagamento registado.', 'Payment recorded.', 'ok'],
   deleted: ['Removido.', 'Removed.', 'ok'],
+  uploaded: ['Fotos carregadas.', 'Photos uploaded.', 'ok'],
   password: ['Palavra-passe alterada.', 'Password changed.', 'ok'],
   anonymized: ['Dados do cliente apagados.', 'Customer data erased.', 'ok'],
   sent: ['Mensagem enviada.', 'Message sent.', 'ok'],

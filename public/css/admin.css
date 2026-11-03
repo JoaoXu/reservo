@@ -173,9 +173,9 @@ pre.copy.copied { outline: 2px solid var(--ink); }
 /* Photos: library, upload, pickers */
 .upload { display: grid; gap: 10px; justify-items: start; margin: 8px 0 20px; }
 .upload-status { list-style: none; margin: 0; padding: 0; font-size: 0.92rem; display: grid; gap: 4px; }
-.media-grid, .gallery-pick { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+.media-grid, .gallery-pick { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .media-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: grid; }
-.media-card img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--soft); }
+.media-card img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: var(--soft); }
 .media-meta { display: grid; gap: 6px; padding: 10px 12px 12px; font-size: 0.9rem; }
 .media-name { font-weight: 600; overflow-wrap: anywhere; }
 .linklike.danger { color: var(--danger); }
@@ -185,3 +185,9 @@ pre.copy.copied { outline: 2px solid var(--ink); }
 .pick img { width: 100%; aspect-ratio: 1; object-fit: cover; }
 .pick-none span { font-size: 0.88rem; color: var(--ink-2); }
 .pick:has(input:checked) { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.pick-upload { border-style: dashed; }
+.pick-upload span { font-size: 0.88rem; font-weight: 600; }
+.pick[hidden], .js-nojs[hidden] { display: none; }
+.media-alt { display: grid; gap: 6px; }
+.media-alt input { width: 100%; }
+.confirm-thumb { max-width: 240px; height: auto; border-radius: 10px; }

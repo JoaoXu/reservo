@@ -71,8 +71,6 @@ Without these, a real studio can't safely go live.
 
 - Business plan and pitch deck review (**founder**): pricing and
   founding-partner terms in CLAUDE.md.
-- Thumbnails and responsive images. Needs `sharp`, a new dependency (ask
-  first), or an image CDN.
 - Multi-AZ RDS (about €14/month) and a second task (about €10/month) once
   paying studios depend on uptime.
 - More than 25 own domains: raise the ALB certificate quota (up to 100), or

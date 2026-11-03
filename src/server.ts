@@ -22,7 +22,7 @@ import { adminSlots, agenda, bookingAction, bookingDetail, bookingList, bookingP
 import { serviceForm, serviceSave, servicesPage, staffForm, staffSave, teamPage, timeOffAdd, timeOffDelete, timeOffPage } from './web/admin/catalog.ts';
 import { settingsPage, settingsSave, stripeOnboard, stripeReturn } from './web/admin/settings.ts';
 import { siteAdminPage, siteDiscard, sitePublish, siteRestore, siteSave } from './web/admin/site.ts';
-import { localMedia, mediaDelete, mediaPage, mediaUpload, ownerUpload } from './web/admin/media.ts';
+import { localMedia, mediaDelete, mediaPage, mediaSave, mediaUpload, ownerUpload } from './web/admin/media.ts';
 import { customerErase, customersCsv, customersPage } from './web/admin/customers.ts';
 import { sitePage } from './web/layout.ts';
 
@@ -94,6 +94,7 @@ const site = new Router()
   .get('/admin/media', o((ctx) => mediaPage(ctx)))
   .post('/admin/media/upload', ownerUpload(mediaUpload))
   .post('/admin/media/:id/delete', o(mediaDelete))
+  .post('/admin/media/:id', o(mediaSave))
   .get('/admin/site', o((ctx) => siteAdminPage(ctx)))
   .post('/admin/site', o(siteSave))
   .post('/admin/site/publish', o(sitePublish))

@@ -8,9 +8,10 @@ import { SignatureError, formEncode, methodFromStripe, readCheckout, signWebhook
 import { encryptJson, decryptJson, hashPassword, verifyPassword } from '../src/lib/crypto.ts';
 import { LIMITS, normalizeSite, sameFields } from '../src/domain/sites.ts';
 import { PALETTES, contrast, contrastProblems } from '../src/domain/design.ts';
-import { ImageError, checkImage, sniffImage } from '../src/lib/images.ts';
+import { ImageError, processImage, sniffImage } from '../src/lib/images.ts';
 import { signRequest } from '../src/lib/sigv4.ts';
-import { makeJpeg, makePng, makeWebp } from './helpers/images.ts';
+import sharp from 'sharp';
+import { makeJpeg, makePng, pngClaiming } from './helpers/images.ts';
 import { SpecError, parseClientSpec } from '../src/domain/provision.ts';
 import { t, tb } from '../src/lib/i18n.ts';
 import { DomainError, normalizeDomain } from '../src/domain/domains.ts';
@@ -238,29 +239,30 @@ test('client files: every problem is reported with where it is', () => {
   for (const p of expected) assert.ok(err.problems.some((x) => x.startsWith(p)), `expected a problem for ${p}\n${err.problems.join('\n')}`);
 });
 
-test('images are identified by their bytes, measured, and stripped of metadata', () => {
-  const jpeg = checkImage(makeJpeg(640, 480));
-  assert.deepEqual([jpeg.type, jpeg.width, jpeg.height], ['image/jpeg', 640, 480]);
-  assert.ok(!jpeg.data.includes('GPSLatitude') && !jpeg.data.includes('made on a phone'), 'EXIF and comments removed');
-  assert.ok(jpeg.data.includes('JFIF'), 'JFIF header kept');
-  assert.deepEqual([...jpeg.data.subarray(-2)], [0xff, 0xd9], 'scan data and end marker kept');
+test('uploads are re-encoded: turned upright, without metadata, as WebP at a few widths', async () => {
+  const input = await makeJpeg(2400, 1200, { orientation: 6 });
+  assert.ok((await sharp(input).metadata()).exif && input.includes('PhoneCo'), 'the test photo has EXIF');
+  const photo = await processImage(input);
+  assert.deepEqual(photo.copies.map((c) => [c.width, c.height]), [[1200, 2400], [800, 1600], [400, 800]], 'upright, never enlarged, smaller copies');
+  for (const c of photo.copies) {
+    assert.equal(sniffImage(c.data), 'image/webp');
+    assert.equal((await sharp(c.data).metadata()).exif, undefined, 'no EXIF left (GPS, camera)');
+    assert.ok(!c.data.includes('PhoneCo') && !c.data.includes('made on a phone'));
+  }
+  assert.match(photo.color, /^#[0-9a-f]{6}$/);
 
-  const png = checkImage(makePng(3, 2, 'GPS 38.71,-9.13'));
-  assert.deepEqual([png.type, png.width, png.height], ['image/png', 3, 2]);
-  assert.ok(!png.data.includes('GPS') && png.data.includes('IDAT'));
-
-  const webp = checkImage(makeWebp(1200, 800));
-  assert.deepEqual([webp.type, webp.width, webp.height], ['image/webp', 1200, 800]);
-  assert.ok(!webp.data.includes('EXIF') && !webp.data.includes('XMP '), 'EXIF and XMP chunks removed');
-  assert.equal(webp.data.readUInt32LE(4), webp.data.length - 8, 'RIFF size matches the new length');
-  assert.equal(webp.data[20] & 0x0c, 0, 'VP8X metadata flags cleared');
+  const wide = await processImage(await makeJpeg(3000, 1000));
+  assert.deepEqual(wide.copies.map((c) => c.width), [1600, 800, 400]);
+  const tiny = await processImage(makePng(3, 2, 'GPS 38.71,-9.13'));
+  assert.deepEqual(tiny.copies.map((c) => [c.width, c.height]), [[3, 2]]);
+  assert.ok(!tiny.copies[0].data.includes('GPS'));
 
   for (const bad of [Buffer.from('GIF89a......'), Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), Buffer.from('hello'), Buffer.alloc(0)]) {
     assert.equal(sniffImage(bad), null);
-    assert.throws(() => checkImage(bad), ImageError);
+    await assert.rejects(processImage(bad), ImageError);
   }
-  assert.throws(() => checkImage(makePng(20_000, 1)), ImageError, 'absurd dimensions refused');
-  assert.throws(() => checkImage(makeJpeg(10, 10).subarray(0, 30)), ImageError, 'truncated file refused');
+  await assert.rejects(processImage(pngClaiming(10_000, 10_000)), ImageError, 'more pixels than a container can decode');
+  await assert.rejects(processImage((await makeJpeg(200, 200)).subarray(0, 300)), ImageError, 'truncated file refused');
 });
 
 test('S3 request signing matches the example in the AWS documentation', () => {

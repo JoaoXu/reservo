@@ -11,7 +11,7 @@ import {
 } from '../../domain/sites.ts';
 import { FONTS, FONT_INFO, PALETTES, TEMPLATES, TEMPLATE_INFO, contrastProblems, type Font, type Template } from '../../domain/design.ts';
 import { siteFont } from '../layout.ts';
-import { listMedia, mediaUrl, ownFiles, type Media } from '../../domain/media.ts';
+import { listMedia, mediaThumbUrl, ownFiles, type Media } from '../../domain/media.ts';
 import { mediaPicker } from './media.ts';
 import { adminPage, csrfField, fieldError, flashFrom, tr } from './layout.ts';
 
@@ -179,7 +179,7 @@ export async function siteAdminPage(ctx: Ctx, errors: Record<string, string> = {
   ${draftBar(ctx, draft, published)}
   <nav class="tabs" aria-label="${tr(l, 'Secções', 'Sections')}">${TABS.map((s) => html`<a href="/admin/site?s=${s}" ${s === tab ? html`aria-current="page"` : ''}>${tr(l, names[s][0], names[s][1])}</a>`)}</nav>
   ${content}`;
-  return htmlReply(adminPage(ctx, { title: tr(l, 'Site', 'Website'), body, flash: flashFrom(ctx) }), Object.keys(errors).length ? 422 : 200);
+  return htmlReply(adminPage(ctx, { title: tr(l, 'Site', 'Website'), body, flash: flashFrom(ctx), scripts: ['/static/js/admin-media.js'] }), Object.keys(errors).length ? 422 : 200);
 }
 
 export async function siteSave(ctx: Ctx): Promise<Reply> {
@@ -277,12 +277,12 @@ function galleryEditor(ctx: Ctx, site: ReturnType<typeof normalizeSite>, media: 
     <ul class="gallery-pick">${sorted.map((m) => {
       const g = pos.get(m.file);
       return html`<li class="media-card">
-        <img src="${mediaUrl(m.tenant_id, m.file)}" alt="" loading="lazy">
+        <img src="${mediaThumbUrl(m)}" alt="" loading="lazy">
         <div class="media-meta">
           <label class="check"><input type="checkbox" name="show_${m.file}" ${g ? 'checked' : ''}> ${tr(l, 'Mostrar', 'Show')}</label>
           <label>${tr(l, 'Ordem', 'Order')}<input type="number" class="order-input" name="order_${m.file}" min="1" max="99" value="${g?.order ?? ''}"></label>
-          <label>${tr(l, 'Descrição (português)', 'Description (Portuguese)')}<input name="alt_pt_${m.file}" maxlength="140" value="${g?.alt_pt ?? ''}"></label>
-          <label>${tr(l, 'Descrição (inglês)', 'Description (English)')}<input name="alt_en_${m.file}" maxlength="140" value="${g?.alt_en ?? ''}"></label>
+          <label>${tr(l, 'Descrição (português)', 'Description (Portuguese)')}<input name="alt_pt_${m.file}" maxlength="140" value="${g?.alt_pt || m.alt_pt}"></label>
+          <label>${tr(l, 'Descrição (inglês)', 'Description (English)')}<input name="alt_en_${m.file}" maxlength="140" value="${g?.alt_en || m.alt_en}"></label>
         </div>
       </li>`;
     })}</ul>

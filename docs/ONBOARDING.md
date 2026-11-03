@@ -49,8 +49,10 @@ password appears in the task output printed by `run-task.sh`.
 photos in `clients/casa-lotus/` and write `"cover": "casa-lotus/sala.jpg"`.
 `tenant:apply` uploads them into the business's photo library (named by
 content, so re-applying never duplicates) after the same checks as dashboard
-uploads: JPEG, PNG or WebP by content, metadata stripped. Resize big photos to
-about 2000px first. Owners can also upload in the dashboard under **Fotos**.
+uploads: JPEG, PNG or WebP by content, turned upright, metadata stripped,
+stored as WebP at 1600, 800 and 400 px. Owners can also upload in the
+dashboard under **Fotos**, or straight from the logo, cover and team photo
+pickers.
 
 Services and people are matched by name. Remove one from the file and it is
 deactivated (past bookings keep pointing at it); rename one and it counts as

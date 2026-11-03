@@ -40,7 +40,7 @@ EventBridge, all in Terraform (`deploy/aws/`).
   composite foreign key into the business's own media.
 - **Stateless app.** Sessions, rate limits and job locks live in Postgres, so
   you can run 1 or 50 containers with no sticky sessions or Redis.
-- **No framework.** `node:http` plus a 60-line router. One runtime dependency
+- **No framework.** `node:http` plus a 60-line router. Three runtime dependencies
   (`postgres`). Small attack surface; starts in under half a second and runs in about 100 MB of RAM.
 
 ## Booking correctness
@@ -116,7 +116,7 @@ EventBridge, all in Terraform (`deploy/aws/`).
 | Host spoofing | The business comes from the `Host` header, which the ALB passes through. `X-Forwarded-Host` is ignored: the ALB never sets it, so it could only come from the client. |
 | Open redirects | Redirects are to relative paths, or to the business's primary domain from the database (never from the request). |
 | CSV injection | Exported cells starting with `= + - @` are neutralised. |
-| Image uploads | Owner only, CSRF token in a header plus same-origin check, 5 MB cap while reading, 200 per business. Format decided from the bytes (JPEG, PNG, WebP; never SVG or the file name), dimensions read without decoding, metadata stripped. Stored under server-generated names; served from a separate origin (CloudFront) with `nosniff`. CSP `img-src` allows only our own origin and the media origin. |
+| Image uploads | Owner only, same-origin check, CSRF token in a header (dashboard script) or as the first form field, checked before any file is stored (a file sent before the token is refused). Multipart streamed with busboy: 15 MB per file, 10 files per request, 60 per business. Format decided from the bytes (JPEG, PNG, WebP; never SVG or the file name), then decoded and re-encoded with sharp (pixel limit 50 MP, one image at a time per process): turned upright, all metadata dropped, WebP at 1600/800/400 px. Stored under server-generated names; served from a separate origin (CloudFront) with `nosniff`. CSP `img-src` allows only our own origin and the media origin. |
 | Secrets in logs | Logger redacts key/token/password fields; recipients are masked in the notifications table. |
 
 ## Privacy (RGPD / GDPR)
@@ -134,10 +134,12 @@ EventBridge, all in Terraform (`deploy/aws/`).
   (default 24) are anonymised automatically.
 - Fonts are self-hosted (no Google Fonts requests) and there are no
   third-party scripts or trackers on studio sites.
-- Photos are re-encoded in the owner's browser before upload and stripped of
-  metadata again on the server, so a phone photo's GPS position (often the
-  therapist's home) never reaches the server. Deleting a photo removes the
-  file; S3 keeps a deleted version for 30 days.
+- Photos are re-encoded in the owner's browser before upload, so a phone
+  photo's GPS position (often the therapist's home) never leaves the phone;
+  the server re-encodes every upload again with no metadata, so uploads that
+  skip the browser step are cleaned too. Deleting a photo removes its files
+  (and, after the owner confirms, removes it from the live site, the draft
+  and team photos); S3 keeps a deleted version for 30 days.
 
 ## Scaling notes
 
@@ -151,5 +153,8 @@ EventBridge, all in Terraform (`deploy/aws/`).
 - Static assets are served with ETags and immutable caching when versioned;
   put CloudFront in front when traffic grows. Uploaded
   images already go through CloudFront.
-- Images are served at upload size (at most 2000px). Thumbnails would need
-  server-side resizing (`sharp`) or an image CDN.
+- Images are stored at 1600, 800 and 400 px (`<name>.w<width>.webp`) and
+  pages use `srcset`, so phones download the small copy (Maré's photos: 47 KB
+  on a phone instead of 1.5 MB). Each photo's dominant colour shows while it
+  loads, via the nonce'd style block. Processing a 48 MP photo adds about
+  20 MB of memory (sharp shrinks JPEGs while decoding).

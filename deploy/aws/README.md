@@ -87,6 +87,14 @@ is migrated before the service runs new code. Each `terraform apply` still asks
 for confirmation. ECS rolls out with the circuit breaker on: if the new task
 never passes `/healthz`, it rolls back.
 
+One-off after the release that adds migration `007` (server-side photo
+processing): make the smaller copies of photos uploaded before it. Safe to
+re-run; it only picks photos that don't have them yet.
+
+```bash
+./run-task.sh node scripts/media-variants.ts
+```
+
 ## Adding HTTPS when the domain exists
 
 See the comment at the top of `https.tf`: set `domain_name`, apply, add the

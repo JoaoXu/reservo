@@ -22,7 +22,7 @@ are fictional businesses and the passwords are deliberately public.
 
 ## Architecture in one paragraph
 
-One Node 22 process (TypeScript run directly, one dependency: `postgres`)
+One Node 22 process (TypeScript run directly, dependencies: `postgres`, `sharp`, `busboy`)
 serves every business. The tenant is resolved from the Host header
 (`tenant_domains`, 30 s per-process cache). One shared Postgres database;
 every table carries `tenant_id` with composite foreign keys so rows cannot
@@ -165,7 +165,7 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 | Real messages | Brevo, SMS and WhatsApp code untested against the real APIs; templates not approved in Meta. |
 | Automated deploy | `make release` is manual; `ci.yml` builds and pushes to GHCR, which AWS doesn't use. GitHub Actions → AWS via OIDC not done. |
 | Restore test | RDS restore never tested. |
-| Thumbnails | Images served at upload size (≤2000px); needs `sharp` (new dependency, ask first) or an image CDN. |
+| Sites spec | `docs/specs/sites-and-wizard.md`, six phases. Phase 1 (server-side photo processing, multipart uploads, alt text, `srcset`) built 2 Nov 2026, awaiting approval, not released. |
 | Product name and domain | Undecided; everything runs on `reservo.joaoxu.dev`. |
 
 ## Known issues and technical debt
@@ -192,8 +192,6 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 - **`DATA_ENCRYPTION_KEY` is now unused** (it encrypted ifthenpay keys). The
   `payment_secrets` and `mbway_hold_min` columns are left in place, unused;
   drop them in a later migration.
-- **Images are not resized server-side.** The browser does it, but client
-  files and non-browser uploads are only capped at 5 MB.
 - **Own domains are attached in two places**: `domains.tf` (certificate,
   DNS) and the database (`tenant:domain`). The `check` step catches a
   mismatch, but nothing syncs them automatically.

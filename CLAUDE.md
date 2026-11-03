@@ -41,8 +41,33 @@ TypeScript directly: there is no build step.
 
 - TypeScript with Node's type stripping: **erasable syntax only** (no enums,
   namespaces, parameter properties). Relative imports end in `.ts`.
-- One runtime dependency (`postgres`). Don't add frameworks or packages
-  without a clear reason; ask first.
+- Three runtime dependencies: `postgres`, `sharp` (image processing) and
+  `busboy` (multipart uploads), the last two approved 2 Nov 2026 for the
+  sites spec. Don't add frameworks or packages without a clear reason; ask
+  first.
+
+## Product principles (from `docs/specs/sites-and-wizard.md`)
+
+1. **One codebase for every business.** Never copy or fork code, templates or
+   CSS for one business. A business is data: settings, pages, sections, media.
+2. Every customisation request becomes a setting, a section, a section variant
+   or a theme that all businesses can use, or it's declined. A new section
+   type is built when about three businesses ask for the same thing.
+3. **No custom HTML, CSS or JavaScript from owners**, ever. Owner text is
+   plain text with paragraphs; links must be http(s).
+4. Mobile first: owners and the founder use this on phones.
+5. Portuguese first, English second. Every owner- and customer-facing text has
+   `pt` and `en`; `en` falls back to `pt` when empty.
+6. Keep the security model: strict CSP, tenant scoping on every query,
+   server-side validation, no inline scripts or styles (per-page values go in
+   the nonce'd `<style>` block).
+7. Don't change payments code for site work; the dashboard links to the Stripe
+   Connect onboarding, otherwise "pay on the day".
+8. `PLATFORM_NAME` and `PLATFORM_DOMAIN` come from config. The brand isn't
+   decided ("Marca-me" is the placeholder); never hard-code it.
+
+The spec is built phase by phase; stop at the end of each phase, show it
+running locally, and wait for the founder's approval before the next.
 - Every query is a `sql` tagged template (parameterised). Every table is
   scoped by `tenant_id`; new tables need it plus composite foreign keys
   `(tenant_id, id)` like the existing ones.
@@ -139,6 +164,14 @@ domain (registrar Namecheap, DNS delegated to Route 53), used only for testing
 until the product name and domain are decided.
 
 Not yet done / not verified:
+- **Sites spec (`docs/specs/sites-and-wizard.md`), phase 1 built, not
+  released** (2 Nov 2026): uploads processed on the server with sharp
+  (upright, no metadata, WebP at 1600/800/400 px, dominant colour), busboy
+  multipart uploads (several files, works without JavaScript), 15 MB / 60
+  photos per business, alt text, delete-in-use with confirmation, upload
+  from the logo/cover/team pickers, `srcset` and colour placeholders on the
+  site. Migration `007`; after releasing it, run
+  `./run-task.sh node scripts/media-variants.ts` once for older photos.
 - **Stripe runs in production on sandbox (test) keys**, set 2 Nov 2026,
   with the Connect webhook endpoint `we_1UXTsOEVq2MAJk7Z4k1EbVRR`. The
   production Maré demo is connected to a sandbox account
@@ -219,8 +252,8 @@ platform subdomain kept as preview/fallback; S3 access signed by hand with
    upload photos next to them, private S3 bucket + CloudFront at
    `media.reservo.joaoxu.dev` (`deploy/aws/media.tf`), ECS task role limited to
    put/delete under `t/*`, S3 gateway endpoint, CSP without `https:` images.
-   Demo photos are Unsplash (see `clients/CREDITS.md`). No server-side
-   resizing/thumbnails yet (would need `sharp` or an image CDN).
+   Demo photos are Unsplash (see `clients/CREDITS.md`). Server-side
+   processing came with the sites spec's phase 1 (below).
 4. **Done (31 Oct):** own domains. `domains.tf` (zone,
    certificate for apex + www, aliases, listener certificate; `delegate` for
    test subdomains of our zone, name servers output for real domains,

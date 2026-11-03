@@ -1,6 +1,6 @@
 import { sql } from '../db.ts';
-import { html, paragraphs, safeUrl, type SafeHtml } from '../lib/html.ts';
-import { mediaUrl } from '../domain/media.ts';
+import { html, paragraphs, raw, safeUrl, type SafeHtml } from '../lib/html.ts';
+import { mediaIndex, mediaSrcset, mediaUrl, type Media } from '../domain/media.ts';
 import { t, tb, loc, type Locale, type MsgKey } from '../lib/i18n.ts';
 import { formatMoney, formatTime, localDateStr, addDays, minutesToHHMM } from '../lib/time.ts';
 import { htmlReply, type Ctx, type Reply } from '../http/core.ts';
@@ -20,6 +20,27 @@ export async function previewTenant(ctx: Ctx): Promise<Tenant | null> {
   const draft = await draftVersion(ctx.tenant.id);
   return draft ? withVersion(ctx.tenant, draft) : null;
 }
+
+/**
+ * Library photos for one page: an <img> offering every stored width (srcset),
+ * and the photo's own colour shown while it loads (collected into the page's
+ * nonce'd style block, since the CSP forbids style=""). Files that aren't in
+ * this business's library render nothing.
+ */
+function photos(media: Map<string, Media>) {
+  const colours = new Set<string>();
+  return {
+    img(file: string | null | undefined, o: { alt: string; sizes: string; cls?: string; eager?: boolean }): SafeHtml | '' {
+      const m = file ? media.get(file) : undefined;
+      if (!m) return '';
+      const ph = m.color ? `ph-${m.file.slice(0, 12)}` : '';
+      if (m.color) colours.add(`.${ph}{background-color:${m.color}}`);
+      return html`<img class="${[o.cls, ph].filter(Boolean).join(' ')}" src="${mediaUrl(m.tenant_id, m.file)}" srcset="${mediaSrcset(m)}" sizes="${o.sizes}" width="${m.width}" height="${m.height}" alt="${o.alt}" ${o.eager ? raw('fetchpriority="high"') : raw('loading="lazy" decoding="async"')}>`;
+    },
+    css: () => [...colours].join(''),
+  };
+}
+type Photos = ReturnType<typeof photos>;
 
 /** Studio opening hours per weekday: the union of all therapists' shifts. */
 export async function studioHours(tenantId: string): Promise<Map<number, { start: number; end: number }>> {
@@ -57,12 +78,12 @@ function serviceRow(s: Service, l: Locale): SafeHtml {
   </li>`;
 }
 
-function staffCard(s: Staff, l: Locale): SafeHtml {
-  const photo = mediaUrl(s.tenant_id, s.photo_file);
+function staffCard(s: Staff, l: Locale, pics: Photos): SafeHtml {
+  const photo = pics.img(s.photo_file, { alt: '', sizes: '120px', cls: 'person-photo' });
   const title = loc(s as unknown as Record<string, unknown>, 'title', l);
   const bio = loc(s as unknown as Record<string, unknown>, 'bio', l);
   return html`<li class="person">
-    ${photo ? html`<img class="person-photo" src="${photo}" alt="" loading="lazy" width="120" height="120">` : html`<span class="person-photo person-mono" aria-hidden="true">${monogram(s.name)}</span>`}
+    ${photo || html`<span class="person-photo person-mono" aria-hidden="true">${monogram(s.name)}</span>`}
     <div>
       <h3>${s.name}</h3>
       ${title ? html`<p class="person-title">${title}</p>` : ''}
@@ -78,7 +99,8 @@ export async function homePage(ctx: Ctx): Promise<Reply> {
   const kind = tenant.business_type;
   const l = ctx.locale;
   const c = tenant.content;
-  const [services, staff, hours] = await Promise.all([listServices(tenant.id), listStaff(tenant.id), studioHours(tenant.id)]);
+  const [services, staff, hours, media] = await Promise.all([listServices(tenant.id), listStaff(tenant.id), studioHours(tenant.id), mediaIndex(tenant.id)]);
+  const pics = photos(media);
   const featured = services[0];
   const openings = featured ? await nextOpenings(tenant, featured.id, 6, 7) : [];
 
@@ -89,7 +111,8 @@ export async function homePage(ctx: Ctx): Promise<Reply> {
     if (g) g.items.push(s); else groups.push({ name: s.category, label: (l === 'en' && s.category_en) || s.category, items: [s] });
   }
   const site = normalizeSite(tenant.site);
-  const cover = mediaUrl(tenant.id, tenant.theme.cover_file);
+  const coverFile = tenant.theme.cover_file ? media.get(tenant.theme.cover_file) : undefined;
+  const cover = pics.img(coverFile?.file, { alt: (coverFile && loc(coverFile as unknown as Record<string, unknown>, 'alt', l)) || tenant.name, sizes: '100vw', eager: true });
 
   const wa = whatsappLink(c.whatsapp, tb(l, kind, 'biz.whatsapp_text'));
   const tagline = loc(c as Record<string, unknown>, 'tagline', l) || tenant.name;
@@ -123,7 +146,7 @@ export async function homePage(ctx: Ctx): Promise<Reply> {
     </ul>` : html`<p class="muted">${t(l, 'hero.next_none')}</p>`}
   </aside>` : ''}
 </section>
-${cover ? html`<figure class="cover"><img src="${cover}" alt="${tenant.name}" fetchpriority="high"></figure>` : ''}`,
+${cover ? html`<figure class="cover">${cover}</figure>` : ''}`,
 
     services: () => html`
 <section class="section" id="tratamentos" aria-labelledby="services-title">
@@ -138,13 +161,19 @@ ${cover ? html`<figure class="cover"><img src="${cover}" alt="${tenant.name}" fe
 
     team: () => (staff.length ? html`<section class="section" id="equipa" aria-labelledby="team-title">
   <h2 class="section-title" id="team-title">${tb(l, kind, 'team.title')}</h2>
-  <ul class="people">${staff.map((s) => staffCard(s, l))}</ul>
+  <ul class="people">${staff.map((s) => staffCard(s, l, pics))}</ul>
 </section>` : ''),
 
-    gallery: () => (site.gallery.length ? html`<section class="section gallery" id="galeria" aria-labelledby="gallery-title">
+    gallery: () => {
+      const shown = site.gallery.filter((g) => media.has(g.file));
+      return shown.length ? html`<section class="section gallery" id="galeria" aria-labelledby="gallery-title">
   <h2 class="section-title" id="gallery-title">${t(l, 'gallery.title')}</h2>
-  <ul class="gallery-grid">${site.gallery.map((g) => html`<li><img src="${mediaUrl(tenant.id, g.file)}" alt="${loc(g as unknown as Record<string, unknown>, 'alt', l)}" loading="lazy" decoding="async"></li>`)}</ul>
-</section>` : ''),
+  <ul class="gallery-grid">${shown.map((g) => html`<li>${pics.img(g.file, {
+    alt: loc(g as unknown as Record<string, unknown>, 'alt', l) || loc(media.get(g.file) as unknown as Record<string, unknown>, 'alt', l),
+    sizes: '(min-width: 1100px) 260px, (min-width: 760px) 33vw, (min-width: 500px) 50vw, 100vw',
+  })}</li>`)}</ul>
+</section>` : '';
+    },
 
     testimonials: () => (site.testimonials.length ? html`<section class="section quotes" aria-labelledby="quotes-title">
   <h2 class="section-title" id="quotes-title">${t(l, 'testimonials.title')}</h2>
@@ -199,6 +228,7 @@ ${cover ? html`<figure class="cover"><img src="${cover}" alt="${tenant.name}" fe
     description: intro || tagline,
     body,
     bodyClass: 'home',
+    css: pics.css(),
     preview: !!preview,
     noindex: !!preview,
   }), 200, { 'cache-control': preview ? 'private, no-store' : 'private, max-age=60' });

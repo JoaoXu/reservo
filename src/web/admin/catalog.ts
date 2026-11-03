@@ -180,7 +180,7 @@ export async function staffForm(ctx: Ctx, errors: Record<string, string> = {}): 
   <label class="check"><input type="checkbox" name="active" ${s.active ? 'checked' : ''}> ${tr(l, 'Ativo (aparece no site e recebe marcações)', 'Active (shown on the site and bookable)')}</label>
   <button class="btn" type="submit">${tr(l, 'Guardar', 'Save')}</button>
 </form>`;
-  return htmlReply(adminPage(ctx, { title: staffWord(ctx), body }), Object.keys(errors).length ? 422 : 200);
+  return htmlReply(adminPage(ctx, { title: staffWord(ctx), body, scripts: ['/static/js/admin-media.js'] }), Object.keys(errors).length ? 422 : 200);
 }
 
 export async function staffSave(ctx: Ctx): Promise<Reply> {

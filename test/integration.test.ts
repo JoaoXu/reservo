@@ -457,7 +457,7 @@ test('client files: photos next to the file are uploaded once, by content', asyn
   const [{ n: after }] = await sql<{ n: number }[]>`select count(*)::int as n from media where tenant_id = ${tenantId}`;
   assert.equal(after, before);
   const home = (await call('GET', '/')).text;
-  assert.match(home, new RegExp(`<figure class="cover"><img src="/media/t/${tenantId}/[0-9a-f]{32}\\.jpg"`));
+  assert.match(home, new RegExp(`<figure class="cover"><img class="ph-[0-9a-f]{12}" src="/media/t/${tenantId}/[0-9a-f]{32}\\.webp" srcset="[^"]+\\.w400\\.webp 400w`));
   assert.equal((home.match(/class="gallery-grid"/g) ?? []).length, 1);
   await assert.rejects(applyClient({ ...spec, site: { ...spec.site, images: { ...spec.site.images, cover: 'mare/missing.jpg' } } }, { baseDir: CLIENTS_DIR }), /Image not found: mare\/missing\.jpg/);
 });
@@ -628,45 +628,87 @@ test('the editor: unreadable colours are refused; look and lists go to the draft
   assert.match((await call('GET', '/')).text, /tpl-classic/);
 });
 
-/** Uploads an image the way the dashboard script does. */
-async function upload(host: string, cookie: string, token: string, data: Buffer, type = 'image/png'): Promise<Res> {
-  return call('POST', '/admin/media/upload', { host, cookie, raw: data, headers: { 'content-type': type, 'x-csrf-token': token, origin: `http://${host}:${new URL(base).port}`, 'x-file-name': 'sala%20de%20massagem.png' } });
+/** A multipart/form-data body: text fields and files, in the given order. */
+function multipart(parts: { name: string; value?: string; file?: { filename: string; data: Buffer; type: string } }[]): { body: Buffer; type: string } {
+  const boundary = `----reservo${Math.random().toString(16).slice(2)}`;
+  const chunks: Buffer[] = [];
+  for (const p of parts) {
+    const disposition = `Content-Disposition: form-data; name="${p.name}"${p.file ? `; filename="${p.file.filename}"\r\nContent-Type: ${p.file.type}` : ''}`;
+    chunks.push(Buffer.from(`--${boundary}\r\n${disposition}\r\n\r\n`), p.file ? p.file.data : Buffer.from(p.value ?? ''), Buffer.from('\r\n'));
+  }
+  chunks.push(Buffer.from(`--${boundary}--\r\n`));
+  return { body: Buffer.concat(chunks), type: `multipart/form-data; boundary=${boundary}` };
 }
 
-test('photos: upload checks, use on the site, isolation between businesses, deleting', async () => {
+/** Uploads an image the way the dashboard script does: one file, token in a header, JSON back. */
+async function upload(host: string, cookie: string, token: string, data: Buffer, type = 'image/png'): Promise<Res> {
+  const m = multipart([{ name: 'file', file: { filename: 'sala de massagem.png', data, type } }]);
+  return call('POST', '/admin/media/upload', { host, cookie, raw: m.body, headers: { 'content-type': m.type, accept: 'application/json', 'x-csrf-token': token, origin: `http://${host}:${new URL(base).port}` } });
+}
+
+test('photos: upload checks, processing, use on the site, isolation between businesses, deleting', async () => {
   const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
   const token = await csrf('localhost', cookie);
+  const count = async () => (await sql<{ n: number }[]>`select count(*)::int as n from media where tenant_id = ${tenantId}`)[0].n;
 
-  // Refused: no token, wrong token, not an image, a fake JPEG, too big.
-  assert.equal((await call('POST', '/admin/media/upload', { cookie, raw: makePng(4, 4), headers: { 'content-type': 'image/png', origin: base } })).status, 403);
+  // Refused: no token, wrong token, not an image, a fake JPEG, too big, not a form upload.
+  const noToken = multipart([{ name: 'file', file: { filename: 'a.png', data: makePng(4, 4), type: 'image/png' } }]);
+  assert.equal((await call('POST', '/admin/media/upload', { cookie, raw: noToken.body, headers: { 'content-type': noToken.type, origin: base } })).status, 403);
   assert.equal((await upload('localhost', cookie, 'nope', makePng(4, 4))).status, 403);
   const text = await upload('localhost', cookie, token, Buffer.from('<svg onload="alert(1)"/>'), 'image/svg+xml');
   assert.equal(text.status, 415);
   assert.match(JSON.parse(text.text).error, /não é uma imagem/);
   assert.equal((await upload('localhost', cookie, token, Buffer.from('not really a jpeg'), 'image/jpeg')).status, 415);
   assert.equal((await upload('localhost', cookie, token, Buffer.alloc(101 * 1024, 1))).status, 413);
+  assert.equal((await call('POST', '/admin/media/upload', { cookie, raw: makePng(4, 4), headers: { 'content-type': 'image/png', 'x-csrf-token': token, origin: base } })).status, 400);
+  // The token has to come before the files: a file that arrives first is never stored.
+  const before = await count();
+  const late = multipart([{ name: 'files', file: { filename: 'a.png', data: makePng(4, 4), type: 'image/png' } }, { name: '_csrf', value: token }]);
+  assert.equal((await call('POST', '/admin/media/upload', { cookie, raw: late.body, headers: { 'content-type': late.type, origin: base } })).status, 403);
+  assert.equal(await count(), before);
   // Staff can't upload.
   const staffCookie = await login('localhost', 'staff@mare.example', 'staff-pass-123');
   const staffToken = /name="_csrf" value="([^"]+)"/.exec((await call('GET', '/admin', { cookie: staffCookie })).text)![1];
   assert.equal((await upload('localhost', staffCookie, staffToken, makePng(4, 4))).status, 403);
 
+  // Stored as WebP without metadata; a big phone photo gets smaller copies too.
   const up = await upload('localhost', cookie, token, makePng(8, 6, 'GPS 38.71,-9.13'));
   assert.equal(up.status, 201, up.text);
   const { file, url } = JSON.parse(up.text) as { file: string; url: string };
+  assert.match(file, /^[0-9a-f-]{36}\.webp$/);
   assert.equal(url, `/media/t/${tenantId}/${file}`);
   const served = await call('GET', url);
   assert.equal(served.status, 200);
-  assert.equal(served.headers['content-type'], 'image/png');
+  assert.equal(served.headers['content-type'], 'image/webp');
   assert.doesNotMatch(served.text, /GPS/, 'metadata stripped before storing');
-  const jpg = JSON.parse((await upload('localhost', cookie, token, makeJpeg(1600, 900), 'image/jpeg')).text) as { file: string };
+  const jpgUp = await upload('localhost', cookie, token, await makeJpeg(2000, 1125), 'image/jpeg');
+  const jpg = JSON.parse(jpgUp.text) as { file: string; url: string; width: number };
+  assert.equal(jpg.width, 1600);
+  assert.equal(jpg.url, `/media/t/${tenantId}/${jpg.file.replace('.webp', '.w400.webp')}`, 'the dashboard shows the small copy');
+  const small = await call('GET', jpg.url);
+  assert.equal(small.status, 200);
+  assert.doesNotMatch(small.text, /PhoneCo|made on a phone/);
   assert.match((await call('GET', '/admin/media', { cookie })).text, /sala de massagem/);
 
-  // Logo and cover on the live site.
+  // The plain form (no JavaScript): token first, several files at once.
+  const form = multipart([{ name: '_csrf', value: token }, { name: 'files', file: { filename: 'a.png', data: makePng(5, 5), type: 'image/png' } }, { name: 'files', file: { filename: 'b.png', data: makePng(6, 5), type: 'image/png' } }]);
+  const posted = await call('POST', '/admin/media/upload', { cookie, raw: form.body, headers: { 'content-type': form.type, origin: base } });
+  assert.equal(posted.status, 303);
+  assert.match(String(posted.headers.location), /ok=uploaded/);
+
+  // A description for the cover, then logo and cover on the live site.
+  const [jpgMedia] = await sql<{ id: string }[]>`select id from media where file = ${jpg.file}`;
+  assert.equal((await call('POST', `/admin/media/${jpgMedia.id}`, { cookie, form: { _csrf: token, alt_pt: 'Sala com  luz <natural>', alt_en: 'Room' } })).status, 303);
   await call('POST', '/admin/site?s=look', { cookie, form: { _csrf: token, template: 'classic', font: 'serif', palette: 'salvia', logo_file: file, cover_file: jpg.file } });
   await call('POST', '/admin/site/publish', { cookie, form: { _csrf: token } });
   const home = await call('GET', '/');
   assert.match(home.text, new RegExp(`<a class="wordmark" href="/"><img src="/media/t/${tenantId}/${file}" alt="Maré">`));
-  assert.match(home.text, new RegExp(`<figure class="cover"><img src="/media/t/${tenantId}/${jpg.file}"`));
+  const m = /<figure class="cover"><img class="(ph-[0-9a-f-]{12})" src="([^"]+)" srcset="([^"]+)" sizes="100vw" width="1600" height="900" alt="([^"]*)" fetchpriority="high">/.exec(home.text);
+  assert.ok(m, 'cover with srcset, size and description');
+  assert.equal(m[2], `/media/t/${tenantId}/${jpg.file}`);
+  assert.equal(m[3], ['400', '800'].map((w) => `/media/t/${tenantId}/${jpg.file.replace('.webp', `.w${w}.webp`)} ${w}w`).concat(`/media/t/${tenantId}/${jpg.file} 1600w`).join(', '));
+  assert.equal(m[4], 'Sala com luz &lt;natural&gt;');
+  assert.match(home.text, new RegExp(`<style nonce="[^"]+">[^<]*\\.${m[1]}\\{background-color:#[0-9a-f]{6}\\}`), 'its colour shows while it loads');
   assert.match(String(home.headers['content-security-policy']), /img-src 'self' data:;/, 'no more images from arbitrary https sites');
 
   // Another business can't show, pick or delete Maré's images.
@@ -677,19 +719,25 @@ test('photos: upload checks, use on the site, isolation between businesses, dele
   assert.doesNotMatch((await call('GET', '/', { host: BARBER_HOST })).text, new RegExp(file), 'a file name from another business is ignored');
   const [mareMedia] = await sql<{ id: string }[]>`select id from media where file = ${file}`;
   assert.equal((await call('POST', `/admin/media/${mareMedia.id}/delete`, { host: BARBER_HOST, cookie: barber, form: { _csrf: barberToken } })).status, 404);
+  assert.equal((await call('POST', `/admin/media/${mareMedia.id}`, { host: BARBER_HOST, cookie: barber, form: { _csrf: barberToken, alt_pt: 'x' } })).status, 404);
   // Even a direct database write can't give another business's photo to a team member.
   const [hugo] = await sql<{ id: string; tenant_id: string }[]>`select id, tenant_id from staff where name = 'Rui Matos'`;
   await assert.rejects(sql`update staff set photo_file = ${file} where id = ${hugo.id}`, /staff_photo_media/);
 
-  // In use: refused with an explanation. Once replaced, it can go, file included.
-  const inUse = await call('POST', `/admin/media/${mareMedia.id}/delete`, { cookie, form: { _csrf: token } });
+  // In use: the owner is asked first; confirming removes it from the live site too, files included.
+  const inUse = await call('POST', `/admin/media/${jpgMedia.id}/delete`, { cookie, form: { _csrf: token } });
   assert.equal(inUse.status, 409);
   assert.match(inUse.text, /está a ser usada \(no site publicado\)/);
-  await call('POST', '/admin/site?s=look', { cookie, form: { _csrf: token, template: 'classic', font: 'serif', palette: 'salvia', logo_file: '', cover_file: jpg.file } });
-  await call('POST', '/admin/site/publish', { cookie, form: { _csrf: token } });
-  const del = await call('POST', `/admin/media/${mareMedia.id}/delete`, { cookie, form: { _csrf: token } });
+  assert.match(inUse.text, /name="confirm" value="1"/);
+  assert.equal((await call('GET', `/media/t/${tenantId}/${jpg.file}`)).status, 200, 'nothing deleted yet');
+  const del = await call('POST', `/admin/media/${jpgMedia.id}/delete`, { cookie, form: { _csrf: token, confirm: '1' } });
   assert.equal(del.status, 303);
-  assert.equal((await call('GET', url)).status, 404, 'the stored file is gone');
+  assert.equal((await call('GET', `/media/t/${tenantId}/${jpg.file}`)).status, 404, 'the stored file is gone');
+  assert.equal((await call('GET', jpg.url)).status, 404, 'and its copies');
+  assert.doesNotMatch((await call('GET', '/')).text, /<figure class="cover">/, 'the live site no longer shows it');
+  const [pub] = await sql<{ theme: Record<string, unknown> }[]>`select theme from site_versions where tenant_id = ${tenantId} and status = 'published'`;
+  assert.equal(pub.theme.cover_file, undefined);
+  assert.equal(pub.theme.logo_file, file, 'other photos untouched');
 });
 
 test('photos: team photos come from the library; the gallery shows chosen photos in order', async () => {
@@ -712,6 +760,17 @@ test('photos: team photos come from the library; the gallery shows chosen photos
   const ia = home.indexOf(a.file), ib = home.indexOf(b.file);
   assert.ok(ib > 0 && ia > ib, 'gallery in the chosen order');
   assert.match(home, /alt="Sala &lt;grande&gt;"/);
+
+  // Deleting a photo used as a team photo and in the gallery: after confirming, both let go of it.
+  await sql`update staff set photo_file = ${a.file} where id = ${ines.id}`;
+  const [am] = await sql<{ id: string }[]>`select id from media where file = ${a.file}`;
+  const asked = await call('POST', `/admin/media/${am.id}/delete`, { cookie, form: { _csrf: token } });
+  assert.equal(asked.status, 409);
+  assert.match(asked.text, /na foto de Inês Carvalho/);
+  assert.equal((await call('POST', `/admin/media/${am.id}/delete`, { cookie, form: { _csrf: token, confirm: '1' } })).status, 303);
+  assert.equal((await sql<{ photo_file: string | null }[]>`select photo_file from staff where id = ${ines.id}`)[0].photo_file, null);
+  const after = (await call('GET', '/')).text;
+  assert.ok(!after.includes(a.file) && after.includes(b.file), 'gone from the gallery, the other photo stays');
 
   await applyClient(parseClientSpec(JSON.parse(await readFile(DEMO_FILE, 'utf8'))), { overwriteSite: true, baseDir: CLIENTS_DIR });
 });

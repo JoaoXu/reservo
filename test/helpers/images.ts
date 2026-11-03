@@ -1,5 +1,6 @@
-// Tiny but valid images built in code, so tests need no binary fixtures.
+// Small but real images built in code, so tests need no binary fixtures.
 import { crc32, deflateSync } from 'node:zlib';
+import sharp from 'sharp';
 
 function pngChunk(type: string, data: Buffer): Buffer {
   const len = Buffer.alloc(4);
@@ -28,48 +29,24 @@ export function makePng(w: number, h: number, text?: string): Buffer {
   ]);
 }
 
-const seg = (marker: number, data: Buffer): Buffer => {
-  const len = Buffer.alloc(2);
-  len.writeUInt16BE(data.length + 2);
-  return Buffer.concat([Buffer.from([0xff, marker]), len, data]);
-};
-
-/** JPEG segment structure with an EXIF block holding a fake GPS tag. Not decodable pixels, but a valid structure. */
-export function makeJpeg(w: number, h: number): Buffer {
-  const sof = Buffer.from([8, h >> 8, h & 255, w >> 8, w & 255, 1, 1, 0x11, 0]);
-  return Buffer.concat([
-    Buffer.from([0xff, 0xd8]),
-    seg(0xe0, Buffer.from('JFIF\0\x01\x01\0\0\x01\0\x01\0\0', 'latin1')),
-    seg(0xe1, Buffer.from('Exif\0\0GPSLatitude 38.7116 GPSLongitude -9.1300', 'latin1')),
-    seg(0xfe, Buffer.from('made on a phone', 'latin1')),
-    seg(0xc0, sof),
-    seg(0xda, Buffer.from([1, 1, 0, 0, 63, 0])),
-    Buffer.from([0x12, 0x34, 0x56, 0xff, 0x00, 0x78]), // scan data (FF00 is a stuffed byte)
-    Buffer.from([0xff, 0xd9]),
-  ]);
+/**
+ * A real w×h phone-style JPEG: EXIF with the camera make, a description and a
+ * GPS position (all of which processing must remove), and optionally an
+ * orientation flag (6 = "turn 90° to view").
+ */
+export function makeJpeg(w: number, h: number, opts: { orientation?: number } = {}): Promise<Buffer> {
+  return sharp({ create: { width: w, height: h, channels: 3, background: { r: 180, g: 120, b: 90 } } })
+    .withMetadata(opts.orientation ? { orientation: opts.orientation } : {})
+    .withExif({ IFD0: { Make: 'PhoneCo', ImageDescription: 'made on a phone' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '38/1 42/1 41/1' } })
+    .jpeg()
+    .toBuffer();
 }
 
-/** Extended WebP (VP8X) with an EXIF chunk; only the container is meaningful. */
-export function makeWebp(w: number, h: number): Buffer {
-  const chunk = (type: string, data: Buffer): Buffer => {
-    const head = Buffer.alloc(8);
-    head.write(type, 0, 'latin1');
-    head.writeUInt32LE(data.length, 4);
-    return Buffer.concat([head, data, data.length & 1 ? Buffer.alloc(1) : Buffer.alloc(0)]);
-  };
-  const vp8x = Buffer.alloc(10);
-  vp8x[0] = 0x08 | 0x04; // EXIF and XMP flags
-  vp8x.writeUIntLE(w - 1, 4, 3);
-  vp8x.writeUIntLE(h - 1, 7, 3);
-  const body = Buffer.concat([
-    chunk('VP8X', vp8x),
-    chunk('VP8L', Buffer.from([0x2f, 0, 0, 0, 0])),
-    chunk('EXIF', Buffer.from('GPSLatitude 41.15', 'latin1')),
-    chunk('XMP ', Buffer.from('<x:xmpmeta/>', 'latin1')),
-  ]);
-  const head = Buffer.alloc(12);
-  head.write('RIFF', 0, 'latin1');
-  head.writeUInt32LE(body.length + 4, 4);
-  head.write('WEBP', 8, 'latin1');
-  return Buffer.concat([head, body]);
+/** A PNG whose header claims a size it doesn't have (for the pixel limit). */
+export function pngClaiming(w: number, h: number): Buffer {
+  const png = Buffer.from(makePng(4, 4));
+  png.writeUInt32BE(w, 16);
+  png.writeUInt32BE(h, 20);
+  png.writeUInt32BE(crc32(png.subarray(12, 29)) >>> 0, 29);
+  return png;
 }
