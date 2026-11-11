@@ -93,6 +93,9 @@ async function sendEmail(m: Outgoing): Promise<void> {
     return;
   }
   if (!config.notify.brevoApiKey) throw new Error('BREVO_API_KEY is not set');
+  // A malformed key (spaces, line breaks) would make fetch reject the header
+  // with the key's value in the error, which ends up in logs: refuse it first.
+  if (!/^[\x21-\x7e]+$/.test(config.notify.brevoApiKey)) throw new Error('BREVO_API_KEY is malformed (check the secret value)');
   const htmlBody = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1e2b2a">${escapeHtml(m.text).replace(/\n/g, '<br>')}</div>`;
   await postJson('https://api.brevo.com/v3/smtp/email', { 'api-key': config.notify.brevoApiKey }, {
     sender: { name: m.tenant.name, email: config.notify.emailFrom },

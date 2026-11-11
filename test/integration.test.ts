@@ -1472,6 +1472,15 @@ test('email through Brevo: platform emails come from EMAIL_FROM and reply to the
     const [last] = await sql<{ status: string; error: string }[]>`select status, error from notifications where tenant_id = ${tenantId} and template = 'magic_link' order by created_at desc limit 1`;
     assert.equal(last.status, 'failed');
     assert.match(last.error, /BREVO_API_KEY/);
+
+    // A malformed key is refused before fetch, so its value never reaches the error or the logs.
+    notify.brevoApiKey = 'xkeysib-secret-part\n  oops';
+    await emailAccount({ id: tenantId }, 'dono@example.com', 'magic_link_bad_key', 'Entrar', 'x');
+    assert.equal(sent.length, before, 'nothing is sent with a malformed key');
+    const [bad] = await sql<{ status: string; error: string }[]>`select status, error from notifications where tenant_id = ${tenantId} and template = 'magic_link_bad_key'`;
+    assert.equal(bad.status, 'failed');
+    assert.match(bad.error, /malformed/);
+    assert.doesNotMatch(bad.error, /secret-part/);
   } finally {
     Object.assign(notify, { emailProvider: saved.emailProvider, brevoApiKey: saved.brevoApiKey, emailFrom: saved.emailFrom });
     cfg.contactEmail = saved.contactEmail;

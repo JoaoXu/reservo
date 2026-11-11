@@ -67,7 +67,7 @@ export const config = {
     smsProvider: env('SMS_PROVIDER', 'log'), // log | brevo
     whatsappProvider: env('WHATSAPP_PROVIDER', 'log'), // log | meta
     // Empty (or "unset", the Terraform placeholder) = Brevo can't send.
-    brevoApiKey: optional('BREVO_API_KEY'),
+    brevoApiKey: optional('BREVO_API_KEY').trim(),
     emailFrom: env('EMAIL_FROM', 'reservas@reservo.pt'),
     smsSender: env('SMS_SENDER', 'Reservas'),
     metaWhatsappToken: env('META_WHATSAPP_TOKEN', ''),
