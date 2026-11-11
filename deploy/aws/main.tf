@@ -58,7 +58,12 @@ variable "contact_whatsapp" {
 variable "contact_email" {
   type        = string
   default     = ""
-  description = "Email on the platform home page; empty hides it"
+  description = "Email on the platform home page and Reply-To of platform emails; empty hides it"
+}
+variable "email_from" {
+  type        = string
+  default     = ""
+  description = "From address of every email (Brevo, on an authenticated domain). Empty = emails are only logged"
 }
 variable "desired_count" {
   type    = number

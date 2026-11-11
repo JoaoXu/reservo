@@ -1441,3 +1441,40 @@ test('own domains: pending until checked, then primary; other hosts redirect, th
   assert.equal((await tenantById(again.id))!.primary_domain, 'navalha.localhost');
   assert.equal((await call('GET', '/', { host: 'navalha.localhost' })).status, 200);
 });
+
+test('email through Brevo: platform emails come from EMAIL_FROM and reply to the contact address; no key, no send', async () => {
+  const { config } = await import('../src/config.ts');
+  const { emailAccount } = await import('../src/domain/notify.ts');
+  const notify = config.notify as { emailProvider: string; brevoApiKey: string; emailFrom: string };
+  const cfg = config as { contactEmail: string };
+  const saved = { ...notify, contactEmail: cfg.contactEmail };
+  const sent: { key: string; body: Record<string, any> }[] = [];
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.host !== 'api.brevo.com') return realFetch(input, init);
+    sent.push({ key: (init?.headers as Record<string, string>)['api-key'], body: JSON.parse(String(init?.body)) });
+    return new Response('{"messageId":"m1"}', { status: 201, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    Object.assign(notify, { emailProvider: 'brevo', brevoApiKey: 'xkeysib-fake', emailFrom: 'reservas@example.pt' });
+    cfg.contactEmail = 'ola@example.pt';
+    await emailAccount({ id: tenantId }, 'dono@example.com', 'magic_link', 'Entrar', 'Link: https://x/admin/entrar/abc');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].key, 'xkeysib-fake');
+    assert.deepEqual(sent[0].body.sender, { name: 'Marca-me', email: 'reservas@example.pt' });
+    assert.deepEqual(sent[0].body.replyTo, { email: 'ola@example.pt', name: 'Marca-me' });
+    assert.deepEqual(sent[0].body.to, [{ email: 'dono@example.com' }]);
+
+    const before = sent.length;
+    notify.brevoApiKey = '';
+    await emailAccount({ id: tenantId }, 'dono@example.com', 'magic_link', 'Entrar', 'x');
+    assert.equal(sent.length, before, 'nothing is sent without a key');
+    const [last] = await sql<{ status: string; error: string }[]>`select status, error from notifications where tenant_id = ${tenantId} and template = 'magic_link' order by created_at desc limit 1`;
+    assert.equal(last.status, 'failed');
+    assert.match(last.error, /BREVO_API_KEY/);
+  } finally {
+    Object.assign(notify, { emailProvider: saved.emailProvider, brevoApiKey: saved.brevoApiKey, emailFrom: saved.emailFrom });
+    cfg.contactEmail = saved.contactEmail;
+    globalThis.fetch = realFetch;
+  }
+});

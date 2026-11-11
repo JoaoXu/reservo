@@ -6,12 +6,12 @@ the founder's approval before starting the next.
 
 | Phase | State |
 |---|---|
-| 1 Photo and logo upload | Approved and committed 2 Nov 2026 (`30302ac`); not released |
-| 2 Themes, pages and sections | Approved and committed 3 Nov 2026 (`02b8cbe`); not released |
-| 3 Site editor | Approved and committed 3 Nov 2026 (`8d3c4f0`); not released |
-| 4 Sign-up wizard | Approved and committed 3 Nov 2026 (`9938535`); not released |
-| 5 Founder admin `/ops` | Approved and committed 3 Nov 2026 (`58e958c`); not released |
-| 6 Platform home page | Approved and committed 3 Nov 2026; not released |
+| 1 Photo and logo upload | Approved and committed 2 Nov 2026 (`30302ac`); released 3 Nov 2026 |
+| 2 Themes, pages and sections | Approved and committed 3 Nov 2026 (`02b8cbe`); released 3 Nov 2026 |
+| 3 Site editor | Approved and committed 3 Nov 2026 (`8d3c4f0`); released 3 Nov 2026 |
+| 4 Sign-up wizard | Approved and committed 3 Nov 2026 (`9938535`); released 3 Nov 2026 |
+| 5 Founder admin `/ops` | Approved and committed 3 Nov 2026 (`58e958c`); released 3 Nov 2026 |
+| 6 Platform home page | Approved and committed 3 Nov 2026 (`c32967d`); released 3 Nov 2026 |
 
 ## Decisions made with the founder (2 Nov 2026)
 

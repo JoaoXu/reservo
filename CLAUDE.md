@@ -167,8 +167,8 @@ export/erasure, Dockerfile, docker-compose, CI workflow, static demo export
 removed on 31 Oct 2026: AWS is the only deployment target.)
 
 **Deployed on AWS** since 20 Oct 2026 (`deploy/aws/`). Platform phases 1–4
-and the Stripe code are live: image `374bb73`, ECS task definition
-`reservo:7`, migrations up to `006` (released 2 Nov 2026). Test domain: platform host https://app.reservo.joaoxu.dev, demos
+and the Stripe code are live: image `c32967d`, ECS task definition
+`reservo:8`, migrations up to `012` (released 3 Nov 2026). Test domain: platform host https://app.reservo.joaoxu.dev, demos
 https://mare.reservo.joaoxu.dev and https://navalha.joaoxu.dev (Navalha's
 own-domain test; its platform address redirects there), images from
 https://media.reservo.joaoxu.dev. `joaoxu.dev` is the founder's personal
@@ -176,14 +176,14 @@ domain (registrar Namecheap, DNS delegated to Route 53), used only for testing
 until the product name and domain are decided.
 
 Not yet done / not verified:
-- **Sites spec complete: phase 6 committed 3 Nov 2026, not released**:
+- **Sites spec complete: phase 6 committed (`c32967d`), released 3 Nov 2026**:
   the platform home page (`src/web/home.ts`, `public/css/home.css`, demo
   screenshots in `public/img/home/`), prices in `src/domain/plans.ts`
   (**proposed**, confirm before launch), contact form → `contact_requests`
   → `/ops/contactos` and an email to the founders. Migration `012`;
   Terraform adds the bare-domain record and `contact_whatsapp` /
   `contact_email`.
-- **Phase 5 committed (`58e958c`), not released**:
+- **Phase 5 committed (`58e958c`), released 3 Nov 2026**:
   the founder admin on `app.<domain>/ops` (`src/web/ops.ts`,
   `src/domain/ops.ts`, `src/lib/totp.ts`): founders from `FOUNDER_EMAILS`
   (Terraform `founder_emails`), password + TOTP, set up with
@@ -191,33 +191,33 @@ Not yet done / not verified:
   (`suspended_reason`), extend trial, "log in as owner" (60-minute
   `impersonated_by` session, banner, audited), assisted wizard. Migration
   `011`.
-- **Phase 4 committed (`9938535`), not released**:
+- **Phase 4 committed (`9938535`), released 3 Nov 2026**:
   the sign-up wizard on the platform host (`src/web/signup.ts`,
   `src/domain/signup.ts`, `presets.ts`): 5 steps with a server-side draft,
   preview of their own site per theme, publish through `applyClient`
   (`signup` option), single-use links (`login_tokens`: login, verify,
   set_password, magic), `/entrar`, `/verificar`, noindex until verified,
   day-10 reminder and day-14 suspension, agenda checklist. Migration `010`.
-- **Phase 3 committed (`8d3c4f0`), not released**:
+- **Phase 3 committed (`8d3c4f0`), released 3 Nov 2026**:
   the site editor (`src/web/admin/site.ts` tabs and draft bar, `pages.ts`
   pages and sections, `fields.ts` forms generated from `SECTION_SPECS`,
   `src/domain/site-edit.ts` pure page/section edits and undo). Migration
   `009` (draft change counter, `section_revisions`). Section forms validate
   strictly (`checkSection(..., { strict: true })`); whole-site saves allow
   empty new sections.
-- **Phase 2 committed (`02b8cbe`), not released**: pages of sections (13 types with
+- **Phase 2 committed (`02b8cbe`), released 3 Nov 2026**: pages of sections (13 types with
   variants), three themes (spa, salão, barbearia) as stylesheets over a
   shared base, Oswald and Jost fonts, `nails` business type (migration
   `008`), custom pages at `/<address>`, top-bar announcements, YouTube
   no-cookie embeds, the Esmalte nail salon demo; the dashboard tabs edit
   the home page's sections until phase 3. Old-shape sites convert on read.
-- **Phase 1 committed (`30302ac`), not released** (2 Nov 2026): uploads processed on the server with sharp
+- **Phase 1 committed (`30302ac`), released 3 Nov 2026** (2 Nov 2026): uploads processed on the server with sharp
   (upright, no metadata, WebP at 1600/800/400 px, dominant colour), busboy
   multipart uploads (several files, works without JavaScript), 15 MB / 60
   photos per business, alt text, delete-in-use with confirmation, upload
   from the logo/cover/team pickers, `srcset` and colour placeholders on the
-  site. Migration `007`; after releasing it, run
-  `./run-task.sh node scripts/media-variants.ts` once for older photos.
+  site. Migration `007`; older photos were backfilled with
+  `./run-task.sh node scripts/media-variants.ts` at release (10 processed).
 - **Stripe runs in production on sandbox (test) keys**, set 2 Nov 2026,
   with the Connect webhook endpoint `we_1UXTsOEVq2MAJk7Z4k1EbVRR`. The
   production Maré demo is connected to a sandbox account

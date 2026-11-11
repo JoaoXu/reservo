@@ -41,9 +41,10 @@ resource "aws_secretsmanager_secret_version" "s" {
 # creates them with a placeholder the app reads as "not set"; put the real value
 # in with `aws secretsmanager put-secret-value` (deploy/aws/README.md › Stripe),
 # then force a new deployment. Terraform never overwrites it afterwards.
-# Add BREVO_API_KEY / META_WHATSAPP_TOKEN here when messages are switched on.
+# BREVO_API_KEY: from Brevo › SMTP & API › API keys (email_from turns it on).
+# Add META_WHATSAPP_TOKEN here when WhatsApp is switched on.
 locals {
-  external_secrets = toset(["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"])
+  external_secrets = toset(["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "BREVO_API_KEY"])
 }
 
 resource "aws_secretsmanager_secret" "external" {

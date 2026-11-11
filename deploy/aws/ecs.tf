@@ -56,7 +56,8 @@ locals {
     TRUST_PROXY_HOPS  = "1"
     INLINE_WORKER     = local.https ? "false" : "true"
     DB_POOL_MAX       = "5"
-    EMAIL_PROVIDER    = "log"
+    EMAIL_PROVIDER    = var.email_from == "" ? "log" : "brevo"
+    EMAIL_FROM        = var.email_from == "" ? "unset" : var.email_from
     SMS_PROVIDER      = "log"
     WHATSAPP_PROVIDER = "log"
     MEDIA_STORAGE     = "s3"

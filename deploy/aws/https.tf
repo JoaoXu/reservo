@@ -65,6 +65,22 @@ resource "aws_route53_zone" "main" {
   lifecycle { prevent_destroy = true }
 }
 
+# The real domain's zone, created ahead of the move so its registrar can be
+# pointed at it (.pt registrations check the name servers first). Moving the
+# platform onto it makes this the main zone (`moved` blocks, no recreation);
+# the current zone stays for the test domains delegated from it.
+variable "next_route53_zone" {
+  type        = string
+  default     = ""
+  description = "Hosted zone for the domain the platform moves to next (e.g. marcame.pt). Empty = none"
+}
+
+resource "aws_route53_zone" "next" {
+  count = var.next_route53_zone != "" ? 1 : 0
+  name  = var.next_route53_zone
+  lifecycle { prevent_destroy = true }
+}
+
 # ACM gives the apex and the wildcard the same validation CNAME, so one record
 # covers both. (count, not for_each: the options are unknown until the
 # certificate exists.)

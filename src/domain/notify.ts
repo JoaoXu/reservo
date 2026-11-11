@@ -40,14 +40,18 @@ async function deliver(m: Outgoing): Promise<void> {
             values (${m.tenant.id}, ${m.bookingId}, ${m.channel}, ${m.template}, ${maskRecipient(m.to)}, ${status}, ${error})`;
 }
 
+/** The platform as a sender: its name, and replies go to CONTACT_EMAIL (the From address has no mailbox). */
+function platformSender(id: string): Tenant {
+  return { id, slug: '', name: config.platformName, content: { email: config.contactEmail } } as unknown as Tenant;
+}
+
 /**
  * Emails about the owner's account rather than a booking (welcome, confirm
  * your email, sign-in links): sent in the platform's name, logged against the
  * business like every other message.
  */
 export async function emailAccount(t: { id: string }, to: string, template: string, subject: string, text: string): Promise<void> {
-  const sender = { id: t.id, slug: '', name: config.platformName, content: {} } as unknown as Tenant;
-  await deliver({ tenant: sender, bookingId: null, template, channel: 'email', to, subject, text });
+  await deliver({ tenant: platformSender(t.id), bookingId: null, template, channel: 'email', to, subject, text });
 }
 
 /**
@@ -56,10 +60,9 @@ export async function emailAccount(t: { id: string }, to: string, template: stri
  * Returns false if sending failed.
  */
 export async function emailFounders(template: string, subject: string, text: string): Promise<boolean> {
-  const sender = { id: '', slug: '', name: config.platformName, content: {} } as unknown as Tenant;
   let ok = true;
   for (const to of config.founderEmails) {
-    try { await sendEmail({ tenant: sender, bookingId: null, template, channel: 'email', to, subject, text }); } catch (err) {
+    try { await sendEmail({ tenant: platformSender(''), bookingId: null, template, channel: 'email', to, subject, text }); } catch (err) {
       ok = false;
       log.warn('founder email failed', { template, err });
     }
@@ -84,7 +87,12 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
 }
 
 async function sendEmail(m: Outgoing): Promise<void> {
-  if (config.notify.emailProvider === 'log') { log.info('email (not sent)', { to: maskRecipient(m.to), subject: m.subject, text: m.text }); return; }
+  if (config.notify.emailProvider === 'log') {
+    // The text can hold sign-in links: production logs leave it out.
+    log.info('email (not sent)', { to: maskRecipient(m.to), subject: m.subject, ...(config.isProd ? {} : { text: m.text }) });
+    return;
+  }
+  if (!config.notify.brevoApiKey) throw new Error('BREVO_API_KEY is not set');
   const htmlBody = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1e2b2a">${escapeHtml(m.text).replace(/\n/g, '<br>')}</div>`;
   await postJson('https://api.brevo.com/v3/smtp/email', { 'api-key': config.notify.brevoApiKey }, {
     sender: { name: m.tenant.name, email: config.notify.emailFrom },

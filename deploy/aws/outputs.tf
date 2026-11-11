@@ -7,6 +7,10 @@ output "name_servers" {
   description = "Set these at the registrar when route53_zone is used"
   value       = local.route53 ? aws_route53_zone.main[0].name_servers : []
 }
+output "next_name_servers" {
+  description = "Set these at the registrar of next_route53_zone"
+  value       = one(aws_route53_zone.next[*].name_servers)
+}
 output "seed_extra_domains" {
   description = "Extra demo domain: the ALB hostname while there is no HTTPS"
   value       = local.https ? "" : aws_lb.main.dns_name
