@@ -1,7 +1,7 @@
 # Onboarding a business
 
 There are two ways in. Owners can sign up by themselves at
-`https://app.<platform domain>/criar` (today `app.reservo.joaoxu.dev/criar`),
+`https://app.<platform domain>/criar` (today `app.marcame.pt/criar`),
 or the founder can prepare a client file before a visit (below).
 
 ## Self-serve sign-up (`/criar`)
@@ -95,7 +95,7 @@ npm run tenant:apply -- clients/casa-lotus.json
 
 The first run creates the business and prints the owner's one-time password.
 The site is live at `https://casa-lotus.<platform domain>` straight away
-(today `casa-lotus.reservo.joaoxu.dev`). Re-running applies only what changed,
+(today `casa-lotus.marcame.pt`). Re-running applies only what changed,
 so the file is also how you update it while setting it up. Commit the file.
 
 Against production, run it as a one-off task from `deploy/aws`:

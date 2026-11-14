@@ -167,13 +167,18 @@ export/erasure, Dockerfile, docker-compose, CI workflow, static demo export
 removed on 31 Oct 2026: AWS is the only deployment target.)
 
 **Deployed on AWS** since 20 Oct 2026 (`deploy/aws/`). Platform phases 1–4
-and the Stripe code are live: image `307dc53`, ECS task definition
-`reservo:10`, migrations up to `012` (released 11 Nov 2026). Test domain: platform host https://app.reservo.joaoxu.dev, demos
-https://mare.reservo.joaoxu.dev and https://navalha.joaoxu.dev (Navalha's
+and the Stripe code are live: image `e2e7d36`, ECS task definition
+`reservo:11`, migrations up to `012` (released 14 Nov 2026). **Domain
+`marcame.pt`** (bought at OVH 4 Nov 2026, DNS delegated to Route 53; moved
+there 14 Nov 2026): home page https://marcame.pt, platform host
+https://app.marcame.pt, demos https://mare.marcame.pt,
+https://esmalte.marcame.pt and https://navalha.joaoxu.dev (Navalha's
 own-domain test; its platform address redirects there), images from
-https://media.reservo.joaoxu.dev. `joaoxu.dev` is the founder's personal
-domain (registrar Namecheap, DNS delegated to Route 53), used only for testing
-until the product name and domain are decided.
+https://media.marcame.pt. The old address `reservo.joaoxu.dev` (and every
+`<slug>.reservo.joaoxu.dev`) redirects to the same name on `marcame.pt`
+(`OLD_PLATFORM_DOMAINS`, Terraform `old_domain_name`). `joaoxu.dev` is the
+founder's personal domain (registrar Namecheap, Route 53 zone
+`test_route53_zone`), kept for test domains.
 
 Not yet done / not verified:
 - **Sites spec complete: phase 6 committed (`c32967d`), released 3 Nov 2026**:
@@ -230,9 +235,8 @@ Not yet done / not verified:
 - **Deploys are manual** (`make release`); `ci.yml` still pushes to GHCR only.
 - **Email is live through Brevo** since 11 Nov 2026: from `reservas@marcame.pt`
   (Terraform `email_from`, secret `reservo/BREVO_API_KEY`), platform emails
-  reply to `ola@marcame.pt` (Zoho Mail inbox). DNS for `marcame.pt` is in
-  `deploy/aws/email.tf` (zone `next_route53_zone`); DMARC is `p=none` for now.
-  The platform itself still runs on `reservo.joaoxu.dev`.
+  reply to `ola@marcame.pt` (Zoho Mail inbox). Email DNS for `marcame.pt` is
+  in `deploy/aws/email.tf`; DMARC is `p=none` for now.
 - WhatsApp (Meta Cloud API) and Brevo SMS are written but untested; they default
   to `log` (print only).
 
@@ -250,12 +254,17 @@ estimate ~$56 plus $0.50 for the Route 53 zone.
   deletion protection + `prevent_destroy`, `sslmode=require`.
 - Secrets Manager: `reservo/DATABASE_URL`, `reservo/DATA_ENCRYPTION_KEY`,
   `reservo/CRON_SECRET`.
-- HTTPS (`https.tf`): ACM wildcard certificate, :443 listener, :80 redirects.
-  Route 53 zone `joaoxu.dev` (`route53_zone`) holds the validation CNAME and
-  `*.reservo.joaoxu.dev` -> ALB. Switching to the real domain later: change
-  `domain_name` / `route53_zone`, apply, delegate, then `https_enabled`.
+- HTTPS (`https.tf`): one ACM certificate (apex + wildcard) per platform
+  domain, :443 listener, :80 redirects. Zones are keyed by name
+  (`aws_route53_zone.main["marcame.pt"]` = `route53_zone`,
+  `["joaoxu.dev"]` = `test_route53_zone`). `marcame.pt` and `*.marcame.pt`
+  -> ALB; the old domain keeps its certificate (extra listener certificate)
+  and records so its links redirect. Moving domain again: see the comment at
+  the top of `https.tf`, then `make domain ARGS="move-platform <old>"`.
+  A targeted apply of the migrate task definition also applies CloudFront
+  and the media certificate (it depends on `MEDIA_BASE_URL`).
 - Background jobs: EventBridge rule every minute -> API destination
-  `POST https://app.reservo.joaoxu.dev/internal/cron` (`INLINE_WORKER=false`).
+  `POST https://app.marcame.pt/internal/cron` (`INLINE_WORKER=false`).
 - State: S3 bucket `reservo-tfstate-847047140632` (created by
   `deploy/aws/bootstrap/`), native lockfile.
 - Credentials: Terraform 1.10's S3 backend can't read `aws login` sessions;

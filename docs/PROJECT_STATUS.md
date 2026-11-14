@@ -8,13 +8,13 @@ detail in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | | |
 |---|---|
-| Last code commit | `307dc53` (email through Brevo on marcame.pt) |
-| Production | AWS eu-west-1, ECS task definition `reservo:10`, image `307dc53`, migrations up to `012` (released 11 Nov 2026: sites spec phases 1–6 since 3 Nov, email through Brevo from `reservas@marcame.pt`; Stripe on sandbox keys) |
+| Last code commit | `e2e7d36` (platform moved to marcame.pt) |
+| Production | AWS eu-west-1, ECS task definition `reservo:11`, image `e2e7d36`, migrations up to `012` (released 14 Nov 2026: sites spec phases 1–6 since 3 Nov, email through Brevo from `reservas@marcame.pt` since 11 Nov, domain `marcame.pt` since 14 Nov; Stripe on sandbox keys) |
 | Schema | migrations `001`–`006` applied in production |
 | Tests | 55 (28 unit, 27 integration), all passing; typecheck clean |
-| Platform host | https://app.reservo.joaoxu.dev |
-| Demos | https://mare.reservo.joaoxu.dev (massage, Classic); https://navalha.joaoxu.dev (barber, Studio, on its own test domain; `navalha.reservo.joaoxu.dev` redirects there) |
-| Images | https://media.reservo.joaoxu.dev (CloudFront → private S3) |
+| Platform host | https://app.marcame.pt (home page https://marcame.pt); the old `*.reservo.joaoxu.dev` addresses redirect |
+| Demos | https://mare.marcame.pt (massage), https://esmalte.marcame.pt (nails); https://navalha.joaoxu.dev (barber, on its own test domain; `navalha.marcame.pt` redirects there) |
+| Images | https://media.marcame.pt (CloudFront → private S3) |
 | Paying businesses | none yet |
 
 Demo logins are in the client files (`clients/*.json`, `owner` block): they
@@ -34,11 +34,11 @@ Background jobs (reminders, payment expiry) run from an EventBridge rule
 calling `POST /internal/cron` every minute.
 
 ```
-Browser ──HTTPS──> ALB (ACM *.reservo.joaoxu.dev) ──> ECS Fargate task (public subnet, SG: ALB only)
+Browser ──HTTPS──> ALB (ACM *.marcame.pt) ──> ECS Fargate task (public subnet, SG: ALB only)
                                                         ├─> RDS Postgres 16 (private subnets)
                                                         ├─> S3 media bucket (gateway endpoint, task role)
                                                         └─> Stripe (Connect) / Brevo / Meta (not live yet)
-Browser ──HTTPS──> CloudFront media.reservo.joaoxu.dev ──OAC──> S3 media bucket
+Browser ──HTTPS──> CloudFront media.marcame.pt ──OAC──> S3 media bucket
 EventBridge (every minute) ──HTTPS──> /internal/cron
 CloudWatch alarms (6) ──> SNS ──> founder's email
 ```
@@ -148,7 +148,7 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 - ALB with HTTPS and an HTTP→HTTPS redirect.
 - RDS PG16 `db.t4g.micro`: deletion protection, 7-day backups.
 - Secrets Manager (3 secrets); ECR with immutable SHA tags.
-- Route 53 zone `joaoxu.dev`; S3 media bucket with versioning and 30-day
+- Route 53 zones `marcame.pt` (platform, email) and `joaoxu.dev` (test domains, old address); S3 media bucket with versioning and 30-day
   expiry of old versions; CloudFront with OAC.
 - 6 CloudWatch alarms to SNS email.
 - Terraform state in S3 with a native lockfile.
@@ -166,7 +166,7 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 | Automated deploy | `make release` is manual; `ci.yml` builds and pushes to GHCR, which AWS doesn't use. GitHub Actions → AWS via OIDC not done. |
 | Restore test | RDS restore never tested. |
 | Sites spec | `docs/specs/sites-and-wizard.md`, six phases. Phase 1 (server-side photo processing, multipart uploads, alt text, `srcset`) committed 2 Nov 2026. Phase 2 (pages, 13 section types with variants, three themes, nail salon demo) committed 3 Nov 2026. Phase 3 (the site editor) committed 3 Nov 2026. Phase 4 (self-serve sign-up wizard at `app.<domain>/criar`, email confirmation, sign-in links, onboarding checklist) committed 3 Nov 2026. Phase 5 (founder admin `/ops`: TOTP sign-in, business list, suspend/reactivate, trial extension, audited log-in-as-owner, assisted sign-ups; migration `011`, Terraform variable `founder_emails`) committed 3 Nov 2026. Phase 6 (platform home page with the demos, proposed prices and a contact form; migration `012`, bare-domain DNS record, Terraform variables `contact_whatsapp` / `contact_email`) committed 3 Nov 2026. All six released 3 Nov 2026 (image `c32967d`, `reservo:8`; photo variants backfilled, demos reseeded). |
-| Product name and domain | Undecided; everything runs on `reservo.joaoxu.dev`. |
+| Product name and domain | Runs as "Marca-me" on `marcame.pt` (14 Nov 2026); the brand name is still a placeholder in config (`PLATFORM_NAME`). |
 
 ## Known issues and technical debt
 

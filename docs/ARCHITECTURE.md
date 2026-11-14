@@ -3,7 +3,7 @@
 ## Shape
 
 ```
-     business domains (mare.reservo.joaoxu.dev, later casalotus.pt, …)        media.<domain>
+     business domains (mare.marcame.pt, later casalotus.pt, …)          media.<domain>
                                │                                                    │
                        load balancer / TLS                                     CloudFront
                                │                                                    │

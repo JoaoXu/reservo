@@ -79,6 +79,5 @@ Without these, a real studio can't safely go live.
   `max_connections`.
 - Restaurants (a different booking model: tables and covers), explicitly out
   of scope for now.
-- Product name, domain and pricing (**founder**). Switching from
-  `reservo.joaoxu.dev` means changing `domain_name` / `route53_zone`,
-  applying, delegating, then re-seeding.
+- Pricing (**founder**). The platform runs on `marcame.pt` since 14 Nov 2026;
+  moving domain again is described at the top of `deploy/aws/https.tf`.
