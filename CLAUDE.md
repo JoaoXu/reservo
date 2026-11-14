@@ -167,8 +167,8 @@ export/erasure, Dockerfile, docker-compose, CI workflow, static demo export
 removed on 31 Oct 2026: AWS is the only deployment target.)
 
 **Deployed on AWS** since 20 Oct 2026 (`deploy/aws/`). Platform phases 1–4
-and the Stripe code are live: image `c32967d`, ECS task definition
-`reservo:8`, migrations up to `012` (released 3 Nov 2026). Test domain: platform host https://app.reservo.joaoxu.dev, demos
+and the Stripe code are live: image `307dc53`, ECS task definition
+`reservo:10`, migrations up to `012` (released 11 Nov 2026). Test domain: platform host https://app.reservo.joaoxu.dev, demos
 https://mare.reservo.joaoxu.dev and https://navalha.joaoxu.dev (Navalha's
 own-domain test; its platform address redirects there), images from
 https://media.reservo.joaoxu.dev. `joaoxu.dev` is the founder's personal
@@ -228,7 +228,12 @@ Not yet done / not verified:
   test numbers, back/cancel, hold expiry via `stripe listen`; Multibanco was
   then removed and the MB WAY flow re-checked).
 - **Deploys are manual** (`make release`); `ci.yml` still pushes to GHCR only.
-- WhatsApp (Meta Cloud API) and Brevo are written but untested; they default
+- **Email is live through Brevo** since 11 Nov 2026: from `reservas@marcame.pt`
+  (Terraform `email_from`, secret `reservo/BREVO_API_KEY`), platform emails
+  reply to `ola@marcame.pt` (Zoho Mail inbox). DNS for `marcame.pt` is in
+  `deploy/aws/email.tf` (zone `next_route53_zone`); DMARC is `p=none` for now.
+  The platform itself still runs on `reservo.joaoxu.dev`.
+- WhatsApp (Meta Cloud API) and Brevo SMS are written but untested; they default
   to `log` (print only).
 
 ## AWS deployment (how it is set up)

@@ -112,7 +112,7 @@ resource "aws_acm_certificate" "media" {
 
 resource "aws_route53_record" "media_validation" {
   count   = local.media_alias ? 1 : 0
-  zone_id = aws_route53_zone.main[0].zone_id
+  zone_id = aws_route53_zone.main[var.route53_zone].zone_id
   name    = one(aws_acm_certificate.media[0].domain_validation_options).resource_record_name
   type    = one(aws_acm_certificate.media[0].domain_validation_options).resource_record_type
   records = [one(aws_acm_certificate.media[0].domain_validation_options).resource_record_value]
@@ -164,7 +164,7 @@ resource "aws_cloudfront_distribution" "media" {
 
 resource "aws_route53_record" "media" {
   for_each = local.media_alias ? toset(["A", "AAAA"]) : toset([])
-  zone_id  = aws_route53_zone.main[0].zone_id
+  zone_id  = aws_route53_zone.main[var.route53_zone].zone_id
   name     = local.media_host
   type     = each.key
   alias {

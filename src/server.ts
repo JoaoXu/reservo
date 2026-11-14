@@ -8,7 +8,7 @@ import { log } from './lib/log.ts';
 import { html } from './lib/html.ts';
 import { pickLocale } from './lib/i18n.ts';
 import {
-  HttpError, Router, clientIp, cookie, htmlReply, isPlatformHost, isSecureRequest, jsonReply, newNonce, parseCookies, requestHost, securityHeaders,
+  HttpError, Router, clientIp, cookie, htmlReply, isPlatformHost, isSecureRequest, jsonReply, movedPlatformHost, newNonce, parseCookies, requestHost, securityHeaders,
   type Ctx, type Handler, type Reply,
 } from './http/core.ts';
 import { loadSession } from './http/guards.ts';
@@ -258,8 +258,15 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   let reply: Reply;
   const extraCookies: string[] = [];
   try {
-    const stat = await serveStatic(ctx);
-    if (stat) reply = stat;
+    // The platform's old domain: same name, same path on the current one.
+    // 308 keeps the method and body (forms, webhooks); a day's cache, so a
+    // mistake can be undone.
+    const movedHost = movedPlatformHost(ctx.host);
+    const stat = movedHost ? null : await serveStatic(ctx);
+    if (movedHost) {
+      const status = ctx.method === 'GET' || ctx.method === 'HEAD' ? 301 : 308;
+      reply = { status, headers: { location: `${secure ? 'https' : 'http'}://${movedHost}${url.pathname}${url.search}`, 'cache-control': 'public, max-age=86400' } };
+    } else if (stat) reply = stat;
     else {
       const p = platform.match(ctx.method, ctx.path);
       if (p && p !== 'method') {

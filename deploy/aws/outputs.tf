@@ -5,11 +5,7 @@ output "media_url" { value = local.media_base_url }
 output "media_bucket" { value = aws_s3_bucket.media.bucket }
 output "name_servers" {
   description = "Set these at the registrar when route53_zone is used"
-  value       = local.route53 ? aws_route53_zone.main[0].name_servers : []
-}
-output "next_name_servers" {
-  description = "Set these at the registrar of next_route53_zone"
-  value       = one(aws_route53_zone.next[*].name_servers)
+  value       = local.route53 ? aws_route53_zone.main[var.route53_zone].name_servers : []
 }
 output "seed_extra_domains" {
   description = "Extra demo domain: the ALB hostname while there is no HTTPS"
@@ -31,7 +27,7 @@ output "data_key_secret" {
 output "acm_validation_records" {
   description = "CNAMEs to add at your DNS provider after setting domain_name"
   value = var.domain_name == "" ? [] : [
-    for o in aws_acm_certificate.main[0].domain_validation_options : { name = o.resource_record_name, type = o.resource_record_type, value = o.resource_record_value }
+    for o in aws_acm_certificate.main[var.domain_name].domain_validation_options : { name = o.resource_record_name, type = o.resource_record_type, value = o.resource_record_value }
   ]
 }
 output "client_domain_name_servers" {

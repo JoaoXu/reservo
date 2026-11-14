@@ -1442,6 +1442,49 @@ test('own domains: pending until checked, then primary; other hosts redirect, th
   assert.equal((await call('GET', '/', { host: 'navalha.localhost' })).status, 200);
 });
 
+test('platform domain move: old hosts redirect to the same name, no loop before the rename, then addresses move', async () => {
+  const { movePlatformAddresses, DomainError } = await import('../src/domain/domains.ts');
+  const { invalidateTenantCache, tenantBaseUrl } = await import('../src/domain/tenants.ts');
+  const { config } = await import('../src/config.ts');
+  const cfg = config as { oldPlatformDomains: string[] };
+  const saved = cfg.oldPlatformDomains;
+  const navalha = await seedDemoFile(DEMO_FILE.replace('mare.json', 'navalha.json'));
+  // The state right after the switch: the stored platform address is still on the old domain.
+  await sql`update tenant_domains set domain = 'navalha.old.test' where domain = 'navalha.localhost'`;
+  invalidateTenantCache();
+  cfg.oldPlatformDomains = ['old.test'];
+  try {
+    const page = await call('GET', '/marcar?x=1', { host: 'navalha.old.test' });
+    assert.equal(page.status, 301);
+    assert.equal(page.headers.location, 'http://navalha.localhost/marcar?x=1');
+    assert.equal((await call('GET', '/', { host: 'old.test' })).headers.location, 'http://localhost/');
+    const hook = await call('POST', '/hooks/stripe', { host: 'app.old.test', form: { a: '1' } });
+    assert.equal(hook.status, 308, 'webhooks and forms keep their method');
+    assert.equal(hook.headers.location, 'http://app.localhost/hooks/stripe');
+
+    // Before the rename the old row is still primary: no redirect back to it, links use the new address.
+    const t = (await tenantById(navalha.id))!;
+    assert.equal(t.primary_domain, 'navalha.old.test');
+    assert.equal((await call('GET', '/', { host: 'navalha.localhost' })).status, 200);
+    assert.match(tenantBaseUrl(t), /^http:\/\/navalha\.localhost:\d+$/);
+    await assert.rejects(movePlatformAddresses('localhost'), DomainError);
+
+    assert.ok((await movePlatformAddresses('old.test')) >= 1);
+    assert.equal((await tenantById(navalha.id))!.primary_domain, 'navalha.localhost');
+    assert.equal(await movePlatformAddresses('old.test'), 0, 'running it again changes nothing');
+
+    // Re-seeded in between (both rows exist): the old one goes, primary moves over.
+    await sql`update tenant_domains set is_primary = false where tenant_id = ${navalha.id}`;
+    await sql`insert into tenant_domains (domain, tenant_id, is_primary) values ('navalha.old.test', ${navalha.id}, true)`;
+    assert.equal(await movePlatformAddresses('old.test'), 1);
+    const rows = await sql<{ domain: string; is_primary: boolean }[]>`select domain, is_primary from tenant_domains where tenant_id = ${navalha.id} order by domain`;
+    assert.deepEqual(rows.map((r) => [r.domain, r.is_primary]), [['navalha.localhost', true]]);
+  } finally {
+    cfg.oldPlatformDomains = saved;
+    invalidateTenantCache();
+  }
+});
+
 test('email through Brevo: platform emails come from EMAIL_FROM and reply to the contact address; no key, no send', async () => {
   const { config } = await import('../src/config.ts');
   const { emailAccount } = await import('../src/domain/notify.ts');

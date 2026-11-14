@@ -6,11 +6,13 @@ founder_emails = "joaoxu2@gmail.com"
 
 # Later, when the domain exists (see https.tf):
 # domain_name   = "example.pt"
+# route53_zone  = "example.pt"
 # https_enabled = true
 
-# Zone for the domain the platform moves to next; point its registrar at
-# the `next_name_servers` output.
-# next_route53_zone = "example.pt"
+# Optional: a second zone for test domains (own-domain tests delegated from
+# it), and the domain the platform used before, which then only redirects.
+# test_route53_zone = "example.dev"
+# old_domain_name   = "reservo.example.dev"
 
 # Email (Brevo): From address on a domain authenticated in Brevo, and where
 # replies and the home page contact go.

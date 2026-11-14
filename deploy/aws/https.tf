@@ -4,8 +4,8 @@
 #   1. Set domain_name = "example.pt" and apply. This requests an ACM
 #      certificate for example.pt + *.example.pt.
 #      - With route53_zone set (e.g. "example.pt"), Terraform creates the
-#        hosted zone, the validation CNAMEs and *.example.pt -> ALB. Point the
-#        registrar at the `name_servers` output.
+#        hosted zone, the validation CNAME, example.pt and *.example.pt -> ALB.
+#        Point the registrar at the `name_servers` output.
 #      - Without it, add the CNAMEs from `acm_validation_records` at your DNS
 #        provider and point app.example.pt and *.example.pt at the ALB.
 #   2. Once the certificate is issued, set https_enabled = true and apply.
@@ -16,6 +16,12 @@
 #
 # Then re-run the demo seed so mare.example.pt becomes the studio's domain.
 # Businesses' own domains (casalotus.pt): domains.tf.
+#
+# Moving to another domain: create its zone ahead (test_route53_zone or a
+# moved block), set old_domain_name to the current domain_name and
+# domain_name/route53_zone to the new one. The old domain keeps its
+# certificate and DNS, and the app redirects its hosts (OLD_PLATFORM_DOMAINS).
+# After the apply: make domain ARGS="move-platform <old domain>".
 
 variable "domain_name" {
   type        = string
@@ -32,6 +38,16 @@ variable "https_enabled" {
   default     = false
   description = "Turn on once the ACM certificate's DNS validation records exist"
 }
+variable "test_route53_zone" {
+  type        = string
+  default     = ""
+  description = "Second hosted zone (e.g. the founder's own domain) for test domains delegated from it and for old_domain_name. Empty = none"
+}
+variable "old_domain_name" {
+  type        = string
+  default     = ""
+  description = "Domain the platform used before (inside test_route53_zone). Keeps its certificate and DNS; the app redirects it to domain_name. Empty = none"
+}
 
 locals {
   https           = var.domain_name != "" && var.https_enabled
@@ -39,70 +55,91 @@ locals {
   platform_domain = local.https ? var.domain_name : aws_lb.main.dns_name
   public_base_url = local.https ? "https://app.${var.domain_name}" : "http://${aws_lb.main.dns_name}"
   demo_url        = local.https ? "https://mare.${var.domain_name}" : local.public_base_url
+
+  # Platform domains on the load balancer: the current one and the old one
+  # (only redirects). Each with the zone its records go in, when it's ours.
+  platform_domains = toset(compact([var.domain_name, var.old_domain_name]))
+  platform_zone    = { for d in local.platform_domains : d => d == var.domain_name ? (local.route53 ? var.route53_zone : "") : var.test_route53_zone }
+  platform_dns     = { for d, z in local.platform_zone : d => z if z != "" }
+  zones            = toset(compact([local.route53 ? var.route53_zone : "", var.test_route53_zone]))
 }
 
+# --- DNS in Route 53 (optional) ----------------------------------------------------------
+# One per zone name (the platform's and the test zone). Recreating a zone
+# changes its name servers and breaks the delegation at the registrar, hence
+# prevent_destroy. ~$0.50/month each.
+resource "aws_route53_zone" "main" {
+  for_each = local.zones
+  name     = each.key
+  lifecycle { prevent_destroy = true }
+}
+
+# Moving the platform from reservo.joaoxu.dev to marcame.pt (Nov 2026): the
+# zones become keyed by name, and the old domain's certificate and records
+# become its entries in the per-domain resources below. Nothing is recreated.
+# These can go once applied.
+moved {
+  from = aws_route53_zone.main[0]
+  to   = aws_route53_zone.main["joaoxu.dev"]
+}
+moved {
+  from = aws_route53_zone.next[0]
+  to   = aws_route53_zone.main["marcame.pt"]
+}
+moved {
+  from = aws_acm_certificate.main[0]
+  to   = aws_acm_certificate.main["reservo.joaoxu.dev"]
+}
+moved {
+  from = aws_acm_certificate_validation.main[0]
+  to   = aws_acm_certificate_validation.main["reservo.joaoxu.dev"]
+}
+moved {
+  from = aws_route53_record.acm[0]
+  to   = aws_route53_record.acm["reservo.joaoxu.dev"]
+}
+moved {
+  from = aws_route53_record.wildcard[0]
+  to   = aws_route53_record.wildcard["reservo.joaoxu.dev"]
+}
+moved {
+  from = aws_route53_record.apex[0]
+  to   = aws_route53_record.apex["reservo.joaoxu.dev"]
+}
+
+# Apex + wildcard per platform domain.
 resource "aws_acm_certificate" "main" {
-  count                     = var.domain_name != "" ? 1 : 0
-  domain_name               = var.domain_name
-  subject_alternative_names = ["*.${var.domain_name}"]
+  for_each                  = local.platform_domains
+  domain_name               = each.key
+  subject_alternative_names = ["*.${each.key}"]
   validation_method         = "DNS"
   lifecycle { create_before_destroy = true }
 }
 
 # Waits until ACM sees the validation records.
 resource "aws_acm_certificate_validation" "main" {
-  count                   = local.https ? 1 : 0
-  certificate_arn         = aws_acm_certificate.main[0].arn
-  validation_record_fqdns = local.route53 ? aws_route53_record.acm[*].fqdn : null
-}
-
-# --- DNS in Route 53 (optional) ----------------------------------------------------------
-# Recreating the zone changes its name servers and breaks the delegation at
-# the registrar, hence prevent_destroy. ~$0.50/month.
-resource "aws_route53_zone" "main" {
-  count = local.route53 ? 1 : 0
-  name  = var.route53_zone
-  lifecycle { prevent_destroy = true }
-}
-
-# The real domain's zone, created ahead of the move so its registrar can be
-# pointed at it (.pt registrations check the name servers first). Moving the
-# platform onto it makes this the main zone (`moved` blocks, no recreation);
-# the current zone stays for the test domains delegated from it.
-variable "next_route53_zone" {
-  type        = string
-  default     = ""
-  description = "Hosted zone for the domain the platform moves to next (e.g. marcame.pt). Empty = none"
-}
-
-resource "aws_route53_zone" "next" {
-  count = var.next_route53_zone != "" ? 1 : 0
-  name  = var.next_route53_zone
-  lifecycle { prevent_destroy = true }
+  for_each                = local.https ? local.platform_domains : toset([])
+  certificate_arn         = aws_acm_certificate.main[each.key].arn
+  validation_record_fqdns = contains(keys(local.platform_dns), each.key) ? [aws_route53_record.acm[each.key].fqdn] : null
 }
 
 # ACM gives the apex and the wildcard the same validation CNAME, so one record
-# covers both. (count, not for_each: the options are unknown until the
-# certificate exists.)
-locals {
-  acm_validation = local.route53 ? one([for o in aws_acm_certificate.main[0].domain_validation_options : o if o.domain_name == var.domain_name]) : null
-}
-
+# covers both.
 resource "aws_route53_record" "acm" {
-  count   = local.route53 ? 1 : 0
-  zone_id = aws_route53_zone.main[0].zone_id
-  name    = local.acm_validation.resource_record_name
-  type    = local.acm_validation.resource_record_type
-  records = [local.acm_validation.resource_record_value]
-  ttl     = 300
+  for_each = local.platform_dns
+  zone_id  = aws_route53_zone.main[each.value].zone_id
+  name     = one([for o in aws_acm_certificate.main[each.key].domain_validation_options : o.resource_record_name if o.domain_name == each.key])
+  type     = one([for o in aws_acm_certificate.main[each.key].domain_validation_options : o.resource_record_type if o.domain_name == each.key])
+  records  = [one([for o in aws_acm_certificate.main[each.key].domain_validation_options : o.resource_record_value if o.domain_name == each.key])]
+  ttl      = 300
 }
 
 # app.<domain> (platform) and <slug>.<domain> (studios) -> ALB.
 resource "aws_route53_record" "wildcard" {
-  count   = local.route53 ? 1 : 0
-  zone_id = aws_route53_zone.main[0].zone_id
-  name    = "*.${var.domain_name}"
-  type    = "A"
+  for_each = local.platform_dns
+  zone_id  = aws_route53_zone.main[each.value].zone_id
+  name     = "*.${each.key}"
+  type     = "A"
   alias {
     name                   = aws_lb.main.dns_name
     zone_id                = aws_lb.main.zone_id
@@ -112,10 +149,10 @@ resource "aws_route53_record" "wildcard" {
 
 # The bare domain serves the platform home page (the certificate already covers it).
 resource "aws_route53_record" "apex" {
-  count   = local.route53 ? 1 : 0
-  zone_id = aws_route53_zone.main[0].zone_id
-  name    = var.domain_name
-  type    = "A"
+  for_each = local.platform_dns
+  zone_id  = aws_route53_zone.main[each.value].zone_id
+  name     = each.key
+  type     = "A"
   alias {
     name                   = aws_lb.main.dns_name
     zone_id                = aws_lb.main.zone_id
@@ -139,11 +176,19 @@ resource "aws_lb_listener" "https" {
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn   = aws_acm_certificate_validation.main[0].certificate_arn
+  certificate_arn   = aws_acm_certificate_validation.main[var.domain_name].certificate_arn
   default_action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.app.arn
   }
+}
+
+# The old platform domain's certificate, picked by SNI, so its links still
+# reach the app (which redirects them).
+resource "aws_lb_listener_certificate" "old" {
+  for_each        = local.https ? setsubtract(local.platform_domains, [var.domain_name]) : toset([])
+  listener_arn    = aws_lb_listener.https[0].arn
+  certificate_arn = aws_acm_certificate_validation.main[each.key].certificate_arn
 }
 
 # --- Background jobs via EventBridge (needs HTTPS) -------------------------------------

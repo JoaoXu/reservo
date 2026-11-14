@@ -8,8 +8,8 @@ detail in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | | |
 |---|---|
-| Last code commit | `c32967d` (sites spec phase 6: platform home page) |
-| Production | AWS eu-west-1, ECS task definition `reservo:8`, image `c32967d`, migrations up to `012` (released 3 Nov 2026: sites spec phases 1–6; Stripe on sandbox keys) |
+| Last code commit | `307dc53` (email through Brevo on marcame.pt) |
+| Production | AWS eu-west-1, ECS task definition `reservo:10`, image `307dc53`, migrations up to `012` (released 11 Nov 2026: sites spec phases 1–6 since 3 Nov, email through Brevo from `reservas@marcame.pt`; Stripe on sandbox keys) |
 | Schema | migrations `001`–`006` applied in production |
 | Tests | 55 (28 unit, 27 integration), all passing; typecheck clean |
 | Platform host | https://app.reservo.joaoxu.dev |
@@ -162,7 +162,7 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 | Phase 4 leftovers | No dashboard view of the domains (admin CLI only); own domains not in `make smoke`; the registrar path (`delegate = false`, `attach` in two steps) not yet exercised with a real domain. |
 | Phase 5: hardening | Not started: Postgres RLS, wider cross-tenant/caching tests, `sslmode=verify-full`. |
 | Real payments | Released 2 Nov 2026 on sandbox keys; MB WAY test on the live site passed (Maré demo, booking VJYHLM). Live keys need the platform account activated, then a €1 live test. |
-| Real messages | Brevo, SMS and WhatsApp code untested against the real APIs; templates not approved in Meta. |
+| Real messages | Email through Brevo works in production (11 Nov 2026). SMS and WhatsApp untested against the real APIs; templates not approved in Meta. |
 | Automated deploy | `make release` is manual; `ci.yml` builds and pushes to GHCR, which AWS doesn't use. GitHub Actions → AWS via OIDC not done. |
 | Restore test | RDS restore never tested. |
 | Sites spec | `docs/specs/sites-and-wizard.md`, six phases. Phase 1 (server-side photo processing, multipart uploads, alt text, `srcset`) committed 2 Nov 2026. Phase 2 (pages, 13 section types with variants, three themes, nail salon demo) committed 3 Nov 2026. Phase 3 (the site editor) committed 3 Nov 2026. Phase 4 (self-serve sign-up wizard at `app.<domain>/criar`, email confirmation, sign-in links, onboarding checklist) committed 3 Nov 2026. Phase 5 (founder admin `/ops`: TOTP sign-in, business list, suspend/reactivate, trial extension, audited log-in-as-owner, assisted sign-ups; migration `011`, Terraform variable `founder_emails`) committed 3 Nov 2026. Phase 6 (platform home page with the demos, proposed prices and a contact form; migration `012`, bare-domain DNS record, Terraform variables `contact_whatsapp` / `contact_email`) committed 3 Nov 2026. All six released 3 Nov 2026 (image `c32967d`, `reservo:8`; photo variants backfilled, demos reseeded). |

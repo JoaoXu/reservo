@@ -127,6 +127,36 @@ export async function removeDomain(input: string): Promise<void> {
   invalidateTenantCache();
 }
 
+/**
+ * Once PLATFORM_DOMAIN has changed: moves every business's platform address
+ * from the old domain to the current one (mare.old.dev -> mare.new.pt), keeping
+ * it primary where it was. Safe to run again. Returns how many moved.
+ */
+export async function movePlatformAddresses(oldDomain: string): Promise<number> {
+  const old = oldDomain.trim().toLowerCase().replace(/\.$/, '');
+  const cur = config.platformDomain;
+  if (!old || old === cur) throw new DomainError(`Give the old platform domain (the current one is ${cur})`);
+  const n = await sql.begin(async (tx) => {
+    // Already has the new address (re-seeded in between): drop the old row,
+    // handing primary over if it had it.
+    const dropped = await tx<{ tenant_id: string; is_primary: boolean }[]>`
+      delete from tenant_domains o using tenants t
+      where t.id = o.tenant_id and o.domain = t.slug || '.' || ${old}
+        and exists (select 1 from tenant_domains n where n.domain = t.slug || '.' || ${cur})
+      returning o.tenant_id, o.is_primary`;
+    for (const d of dropped.filter((r) => r.is_primary)) {
+      await tx`update tenant_domains set is_primary = true
+               where domain = (select slug || '.' || ${cur} from tenants where id = ${d.tenant_id})`;
+    }
+    const renamed = await tx`
+      update tenant_domains d set domain = t.slug || '.' || ${cur}
+      from tenants t where t.id = d.tenant_id and d.domain = t.slug || '.' || ${old}`;
+    return dropped.length + renamed.count;
+  });
+  invalidateTenantCache();
+  return n;
+}
+
 /** Own domains, kept aside while a demo business is wiped and set up again. */
 export async function ownDomains(tenantId: string, tx: Tx = sql): Promise<DomainRow[]> {
   const rows = await tx<DomainRow[]>`select domain, tenant_id, is_primary, status, checked_at from tenant_domains where tenant_id = ${tenantId}`;

@@ -35,6 +35,10 @@ export const config = {
   publicBaseUrl: env('PUBLIC_BASE_URL', 'http://localhost:3000'),
   // Platform domain used for tenant subdomains: <slug>.<platformDomain>
   platformDomain: env('PLATFORM_DOMAIN', 'localhost'),
+  // Domains the platform used before, comma-separated (e.g. reservo.joaoxu.dev):
+  // every host on them redirects to the same name on PLATFORM_DOMAIN, so old
+  // links keep working.
+  oldPlatformDomains: optional('OLD_PLATFORM_DOMAINS').split(',').map((d) => d.trim().toLowerCase()).filter(Boolean),
   // The product's name, shown on the sign-up pages and in emails. The brand
   // isn't decided yet; never hard-code it.
   platformName: env('PLATFORM_NAME', 'Marca-me'),

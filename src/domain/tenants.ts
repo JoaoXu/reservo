@@ -1,5 +1,6 @@
 import { sql, type Tx } from '../db.ts';
 import { config } from '../config.ts';
+import { isPlatformHost } from '../http/core.ts';
 import type { Font, Theme } from './design.ts';
 import type { Section } from './sections.ts';
 
@@ -120,9 +121,13 @@ export function invalidateTenantCache(): void {
   cache.clear();
 }
 
-/** Base URL of the studio's public site, for links in messages. */
+/**
+ * Base URL of the studio's public site, for links in messages. A primary
+ * domain on the platform (its own address, or one on an old platform domain)
+ * gives way to <slug>.<platform domain>, which is always current.
+ */
 export function tenantBaseUrl(t: Pick<Tenant, 'primary_domain' | 'slug'>): string {
-  if (t.primary_domain) {
+  if (t.primary_domain && !isPlatformHost(t.primary_domain)) {
     const local = t.primary_domain.endsWith('localhost');
     return `${local ? 'http' : 'https'}://${t.primary_domain}${local ? `:${config.port}` : ''}`;
   }

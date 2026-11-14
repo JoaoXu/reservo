@@ -4,7 +4,7 @@
 # certificate on the HTTPS listener (SNI picks it by host name).
 #
 #   business  slug, for the tags and for reading this list
-#   delegate  true when the domain is a subdomain of var.route53_zone: the NS
+#   delegate  true when the domain is a subdomain of var.test_route53_zone: the NS
 #             delegation is added to that zone (test domains). false for a
 #             real domain: set the `client_domain_name_servers` output at its
 #             registrar.
@@ -42,8 +42,8 @@ resource "aws_route53_zone" "client" {
 
 # Test domains: delegate the subzone from the platform's zone.
 resource "aws_route53_record" "client_delegation" {
-  for_each = { for d, c in local.client_domains : d => c if c.delegate && local.route53 }
-  zone_id  = aws_route53_zone.main[0].zone_id
+  for_each = { for d, c in local.client_domains : d => c if c.delegate && var.test_route53_zone != "" }
+  zone_id  = aws_route53_zone.main[var.test_route53_zone].zone_id
   name     = each.key
   type     = "NS"
   ttl      = 300

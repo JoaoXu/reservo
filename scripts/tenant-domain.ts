@@ -6,17 +6,19 @@
 //   npm run tenant:domain -- check <slug>
 //   npm run tenant:domain -- primary <domain>
 //   npm run tenant:domain -- remove <domain>
+//   npm run tenant:domain -- move-platform <old platform domain>
 import { parseArgs } from 'node:util';
 import { sql, closeDb } from '../src/db.ts';
 import { isMain } from '../src/lib/main.ts';
-import { DomainError, addDomain, checkDomains, listDomains, removeDomain, setPrimary } from '../src/domain/domains.ts';
+import { DomainError, addDomain, checkDomains, listDomains, movePlatformAddresses, removeDomain, setPrimary } from '../src/domain/domains.ts';
 
 const USAGE = `Usage: npm run tenant:domain -- <command>
   list <slug>                    domains of a business and their status
   add <slug> <domain> [--no-www] attach a domain (and www.) as pending
   check <slug>                   check pending/active domains over HTTPS; passing ones become active
   primary <domain>               use this active domain for links and redirects
-  remove <domain>                detach (the platform address becomes primary again if needed)`;
+  remove <domain>                detach (the platform address becomes primary again if needed)
+  move-platform <old-domain>     after PLATFORM_DOMAIN changed: move every <slug>.<old-domain> to the current domain`;
 
 async function tenantId(slug: string | undefined): Promise<string> {
   if (!slug) throw new DomainError(USAGE);
@@ -67,6 +69,10 @@ if (isMain(import.meta.url)) {
         if (!a) throw new DomainError(USAGE);
         await removeDomain(a);
         console.log(`  removed ${a}. Remove it from deploy/aws/domains.tf too.`);
+        break;
+      case 'move-platform':
+        if (!a) throw new DomainError(USAGE);
+        console.log(`  ${await movePlatformAddresses(a)} platform addresses moved from ${a}.`);
         break;
       default:
         throw new DomainError(USAGE);

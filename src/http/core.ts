@@ -115,9 +115,23 @@ export function requestHost(req: IncomingMessage): string {
   return String(req.headers.host ?? '').trim().toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
 }
 
-/** The platform's own hosts: the platform domain and <anything>.<platform domain>. */
+function onDomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith('.' + domain);
+}
+
+/**
+ * The platform's own hosts: the platform domain and <anything>.<platform
+ * domain>, and the same on the domains it used before (they only redirect).
+ */
 export function isPlatformHost(host: string): boolean {
-  return host === config.platformDomain || host.endsWith('.' + config.platformDomain);
+  return onDomain(host, config.platformDomain) || config.oldPlatformDomains.some((d) => onDomain(host, d));
+}
+
+/** For a host on a domain the platform used before, the same name on the current one (mare.old.dev -> mare.new.pt). */
+export function movedPlatformHost(host: string): string | null {
+  if (onDomain(host, config.platformDomain)) return null;
+  const old = config.oldPlatformDomains.find((d) => onDomain(host, d));
+  return old ? host.slice(0, host.length - old.length) + config.platformDomain : null;
 }
 
 export function isSecureRequest(req: IncomingMessage): boolean {
