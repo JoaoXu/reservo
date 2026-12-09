@@ -6,7 +6,7 @@ import { html, type SafeHtml } from '../../lib/html.ts';
 import { FieldErrors, email as emailField, int, oneOf, phone as phoneField, str, bool } from '../../lib/validate.ts';
 import { HttpError, htmlReply, isSecureRequest, readBody, redirect, type Ctx, type Reply } from '../../http/core.ts';
 import { BUSINESS_TYPES, invalidateTenantCache, type BusinessType } from '../../domain/tenants.ts';
-import { createAccount, onboardingLink, retrieveAccount, stripeConfigured } from '../../domain/payments/stripe.ts';
+import { createAccount, onboardingLink, requestMbWay, retrieveAccount, stripeConfigured } from '../../domain/payments/stripe.ts';
 import { log } from '../../lib/log.ts';
 import { adminPage, csrfField, fieldError, flashFrom, tr } from './layout.ts';
 
@@ -133,7 +133,7 @@ function stripePanel(ctx: Ctx): SafeHtml {
       <p><a class="btn" href="/admin/settings/stripe">${tr(l, 'Continuar registo na Stripe', 'Continue the Stripe sign-up')}</a></p>`;
   }
   return html`${intro}<p>✓ ${tr(l, 'Conta Stripe ligada e ativa', 'Stripe account connected and active')} <small class="muted">(${t.stripe_account_id})</small></p>
-    <p class="muted">${tr(l, 'O MB WAY liga-se no painel da Stripe, em Definições › Métodos de pagamento. Métodos que demoram dias a confirmar (Multibanco, débito direto, transferência) nunca são oferecidos: o horário não pode esperar tanto. Devoluções fazem-se no painel.', 'Turn on MB WAY in the Stripe Dashboard under Settings › Payment methods. Methods that take days to confirm (Multibanco, direct debit, bank transfer) are never offered: the time can’t be held that long. Refunds are made in the Dashboard.')}
+    <p class="muted">${tr(l, 'Cartão, MB WAY, Apple Pay e Google Pay ficam ligados ao ligar a conta (o MB WAY pode demorar uns minutos a ser aprovado pela Stripe). Pode mudá-los no painel da Stripe, em Definições › Métodos de pagamento. Métodos que demoram dias a confirmar (Multibanco, débito direto, transferência) nunca são oferecidos: o horário não pode esperar tanto. Devoluções fazem-se no painel.', 'Card, MB WAY, Apple Pay and Google Pay are on once the account is connected (Stripe may take a few minutes to approve MB WAY). You can change them in the Stripe Dashboard under Settings › Payment methods. Methods that take days to confirm (Multibanco, direct debit, bank transfer) are never offered: the time can’t be held that long. Refunds are made in the Dashboard.')}
       <a href="https://dashboard.stripe.com/" rel="noopener" target="_blank">${tr(l, 'Abrir painel da Stripe', 'Open the Stripe Dashboard')}</a></p>`;
 }
 
@@ -165,6 +165,7 @@ export async function stripeOnboard(ctx: Ctx): Promise<Reply> {
       await sql`insert into audit_log (tenant_id, user_id, action, details) values (${t.id}, ${ctx.session!.userId}, 'stripe.account_created', ${sql.json({ account: created.id })})`;
       invalidateTenantCache();
       account = created.id;
+      await askForMbWay(t.slug, account);
     }
     const origin = adminOrigin(ctx);
     return toStripe(await onboardingLink(account, `${origin}/admin/settings/stripe`, `${origin}/admin/settings/stripe/return`));
@@ -174,12 +175,22 @@ export async function stripeOnboard(ctx: Ctx): Promise<Reply> {
   }
 }
 
+/** MB WAY on the business's account (see requestMbWay). A failure only logs: cards still work, and the owner can turn MB WAY on in Stripe. */
+async function askForMbWay(slug: string, account: string): Promise<void> {
+  try {
+    await requestMbWay(account);
+  } catch (err) {
+    log.warn('stripe mb way request failed', { tenant: slug, account, err });
+  }
+}
+
 /** Back from Stripe's sign-up: read the account's state (webhooks keep it current afterwards). */
 export async function stripeReturn(ctx: Ctx): Promise<Reply> {
   const t = ctx.tenant!;
   if (!t.stripe_account_id) return redirect('/admin/settings?s=payments');
   try {
-    const a = await retrieveAccount(t.stripe_account_id);
+    // Also covers businesses connected before MB WAY was requested automatically.
+    const [a] = await Promise.all([retrieveAccount(t.stripe_account_id), askForMbWay(t.slug, t.stripe_account_id)]);
     await sql`
       update tenants set stripe_charges_enabled = ${a.charges_enabled}, stripe_details_submitted = ${a.details_submitted},
         payment_provider = case when ${a.charges_enabled} and payment_provider = 'none' then 'stripe' else payment_provider end,

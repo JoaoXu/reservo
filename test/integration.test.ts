@@ -185,6 +185,7 @@ test('Stripe: connecting the business, checkout on its own account, webhooks, ca
     const m = url.pathname.match(/^\/v1\/checkout\/sessions\/([^/]+)(\/expire)?$/);
     if (url.pathname === '/v2/core/accounts' && method === 'POST') return json({ id: 'acct_fake1', object: 'v2.core.account' });
     if (url.pathname === '/v1/accounts/acct_fake1') return json({ id: 'acct_fake1', charges_enabled: true, details_submitted: true });
+    if (url.pathname === '/v1/accounts/acct_fake1/capabilities/mb_way_payments' && method === 'POST') return json({ id: 'mb_way_payments', requested: true, status: 'pending' });
     if (url.pathname === '/v2/core/account_links') return json({ url: 'https://connect.stripe.com/setup/s/fake' });
     if (url.pathname === '/v1/checkout/sessions' && method === 'POST') {
       const id = `cs_test_${++n}`;
@@ -222,7 +223,11 @@ test('Stripe: connecting the business, checkout on its own account, webhooks, ca
     assert.equal(created.dashboard, 'full', 'the business gets its own full Stripe Dashboard');
     assert.equal(created.defaults.responsibilities.fees_collector, 'stripe', 'Stripe fees are the business’s, not ours');
     assert.equal(created.configuration.merchant.capabilities.card_payments.requested, true);
+    const mbWay = () => calls.filter((c) => c.path === '/v1/accounts/acct_fake1/capabilities/mb_way_payments');
+    assert.equal(mbWay().length, 1, 'MB WAY is requested as soon as the account exists');
+    assert.equal(mbWay()[0].params.get('requested'), 'true');
     const back = await call('GET', '/admin/settings/stripe/return', { cookie });
+    assert.equal(mbWay().length, 2, 'and again on return, which covers accounts connected before');
     assert.match(String(back.headers.location), /ok=stripe_ready/);
     let [t] = await sql<{ stripe_account_id: string; stripe_charges_enabled: boolean; payment_provider: string }[]>`
       select stripe_account_id, stripe_charges_enabled, payment_provider from tenants where id = ${tenantId}`;

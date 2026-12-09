@@ -70,8 +70,7 @@ export interface StripeAccount { id: string; charges_enabled: boolean; details_s
 /**
  * A Standard-style account (Accounts v2; new platforms can't create v1
  * accounts): the business's own full Dashboard, Stripe's fees and risk terms
- * on them. MB WAY isn't a v2 capability: it follows the platform's default
- * payment methods and the business's own Dashboard settings.
+ * on them. MB WAY isn't a v2 capability: see requestMbWay.
  */
 export function createAccount(p: { email: string | null; name: string; tenantId: string }): Promise<{ id: string }> {
   return stripeApi('POST', '/v2/core/accounts', {
@@ -83,6 +82,17 @@ export function createAccount(p: { email: string | null; name: string; tenantId:
     defaults: { currency: 'eur', locales: ['pt-PT'], responsibilities: { fees_collector: 'stripe', losses_collector: 'stripe' } },
     metadata: { tenant_id: p.tenantId },
   }, { idempotencyKey: `account-${p.tenantId}` });
+}
+
+/**
+ * Asks Stripe to approve MB WAY on the account. Accounts v2 has no such
+ * capability (it rejects mb_way_payments), but the v1 Capabilities API accepts
+ * v2 account ids. Once approved, MB WAY shows at checkout through the
+ * platform's Connect payment method defaults, so the business doesn't have to
+ * find the setting. Safe to repeat.
+ */
+export function requestMbWay(account: string): Promise<{ status: string }> {
+  return stripeApi('POST', `/v1/accounts/${encodeURIComponent(account)}/capabilities/mb_way_payments`, { requested: true });
 }
 
 /** Read through v1, which accepts v2 account ids and has the simple charges_enabled flag. */
