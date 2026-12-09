@@ -10,13 +10,11 @@ founder's OK.
 
 Without these, a real studio can't safely go live.
 
-1. **Stripe live mode.** Production runs on sandbox keys since 2 Nov 2026
-   (webhook endpoint in place, MB WAY test on the live site passed). Left
-   (**founder**): activate the platform account for live payments; in live
-   mode switch off Link, iDEAL, Revolut Pay and EPS under Settings › Connect
-   › Payment methods (done in the sandbox); create the live Connect webhook
-   endpoint; replace both secrets with the live values from your own
-   terminal. Then a €1 live payment and refund.
+1. **Stripe live mode.** Done 9 Dec 2026: platform activated, live webhook
+   and keys in, €1 live card payment confirmed by webhook, MB WAY requested
+   automatically on studios' accounts. Left: refund the €1 test payment in
+   `first-test`'s Stripe Dashboard and check the booking shows as refunded;
+   a live MB WAY payment once Stripe approves MB WAY on that account.
 2. **Messages, end to end** (**founder**: accounts):
    - Brevo: a sending domain and the SMS sender name.
    - Meta: approve the WhatsApp templates `booking_confirmed` and

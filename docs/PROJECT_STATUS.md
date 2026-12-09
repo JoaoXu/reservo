@@ -8,8 +8,8 @@ detail in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | | |
 |---|---|
-| Last code commit | `e2e7d36` (platform moved to marcame.pt) |
-| Production | AWS eu-west-1, ECS task definition `reservo:11`, image `e2e7d36`, migrations up to `012` (released 14 Nov 2026: sites spec phases 1–6 since 3 Nov, email through Brevo from `reservas@marcame.pt` since 11 Nov, domain `marcame.pt` since 14 Nov; Stripe on sandbox keys) |
+| Last code commit | `2c90a6b` (MB WAY requested automatically on studios' Stripe accounts) |
+| Production | AWS eu-west-1, ECS task definition `reservo:12`, image `2c90a6b`, migrations up to `012` (released 9 Dec 2026: sites spec phases 1–6 since 3 Nov, email through Brevo from `reservas@marcame.pt` since 11 Nov, domain `marcame.pt` since 14 Nov; Stripe on live keys since 9 Dec) |
 | Schema | migrations `001`–`006` applied in production |
 | Tests | 55 (28 unit, 27 integration), all passing; typecheck clean |
 | Platform host | https://app.marcame.pt (home page https://marcame.pt); the old `*.reservo.joaoxu.dev` addresses redirect |
@@ -118,7 +118,7 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
   - a forged `X-Forwarded-Host` is ignored;
   - the smoke test, cron, error logs and all 6 alarms are OK.
 
-### Stripe payments (released 2 Nov, sandbox keys)
+### Stripe payments (released 2 Nov on sandbox keys, live keys since 9 Dec)
 - Stripe Connect: each business connects its own Stripe account (full
   Dashboard, Stripe's sign-up, fees on the business, no platform cut) from
   Settings › Payments; `account.updated` keeps its status current.
@@ -161,7 +161,7 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
 |---|---|
 | Phase 4 leftovers | No dashboard view of the domains (admin CLI only); own domains not in `make smoke`; the registrar path (`delegate = false`, `attach` in two steps) not yet exercised with a real domain. |
 | Phase 5: hardening | Not started: Postgres RLS, wider cross-tenant/caching tests, `sslmode=verify-full`. |
-| Real payments | Released 2 Nov 2026 on sandbox keys; MB WAY test on the live site passed (Maré demo, booking VJYHLM). Live keys need the platform account activated, then a €1 live test. |
+| Real payments | Live keys since 9 Dec 2026; €1 live card payment on `first-test` (booking QXJ7Y4) confirmed by the live webhook. Left: refund check, and a live MB WAY payment once Stripe approves MB WAY on that account. |
 | Real messages | Email through Brevo works in production (11 Nov 2026). SMS and WhatsApp untested against the real APIs; templates not approved in Meta. |
 | Automated deploy | `make release` is manual; `ci.yml` builds and pushes to GHCR, which AWS doesn't use. GitHub Actions → AWS via OIDC not done. |
 | Restore test | RDS restore never tested. |
@@ -187,8 +187,10 @@ CloudWatch alarms (6) ──> SNS ──> founder's email
   MB WAY or a card can still book with "pay on the day" if the studio
   allows it. The `multibanco_hold_hours`, `mb_entity` and `mb_reference`
   columns are unused; drop them in a later migration.
-- **Stripe needs the studio to switch on MB WAY** in its own Stripe
-  Dashboard; until then Checkout shows cards and wallets only.
+- **MB WAY needs Stripe's approval per studio.** The app requests it when a
+  studio connects (and again on return from Stripe's sign-up); until Stripe
+  approves it, usually within minutes, Checkout shows cards and wallets only.
+  Google Pay only appears in Chrome on Android with a card in Google Wallet.
 - **`DATA_ENCRYPTION_KEY` is now unused** (it encrypted ifthenpay keys). The
   `payment_secrets` and `mbway_hold_min` columns are left in place, unused;
   drop them in a later migration.

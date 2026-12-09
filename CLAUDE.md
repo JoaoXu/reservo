@@ -167,8 +167,8 @@ export/erasure, Dockerfile, docker-compose, CI workflow, static demo export
 removed on 31 Oct 2026: AWS is the only deployment target.)
 
 **Deployed on AWS** since 20 Oct 2026 (`deploy/aws/`). Platform phases 1–4
-and the Stripe code are live: image `e2e7d36`, ECS task definition
-`reservo:11`, migrations up to `012` (released 14 Nov 2026). **Domain
+and the Stripe code are live: image `2c90a6b`, ECS task definition
+`reservo:12`, migrations up to `012` (released 9 Dec 2026). **Domain
 `marcame.pt`** (bought at OVH 4 Nov 2026, DNS delegated to Route 53; moved
 there 14 Nov 2026): home page https://marcame.pt, platform host
 https://app.marcame.pt, demos https://mare.marcame.pt,
@@ -223,12 +223,18 @@ Not yet done / not verified:
   from the logo/cover/team pickers, `srcset` and colour placeholders on the
   site. Migration `007`; older photos were backfilled with
   `./run-task.sh node scripts/media-variants.ts` at release (10 processed).
-- **Stripe runs in production on sandbox (test) keys**, set 2 Nov 2026,
-  with the Connect webhook endpoint `we_1UXTsOEVq2MAJk7Z4k1EbVRR`. The
-  production Maré demo is connected to a sandbox account
-  (`acct_1UXUCnEVq2EQBrSx`) but its provider is back on the mock checkout; a
-  live-site MB WAY test (booking VJYHLM) passed. Live keys need the platform
-  account activated. It passed a full sandbox run locally on 2 Nov 2026
+- **Stripe runs in production on live keys** since 9 Dec 2026 (platform
+  account `acct_1UX5JuRBbAQX4AOS`, PT, activated; live Connect webhook
+  `we_1UkqcURBbAQX4A0SjfAhNGno`, events from connected accounts). A €1 live
+  card payment on the founder's test studio `first-test` (booking QXJ7Y4)
+  was confirmed by the live webhook in 13 s. Studios' accounts get MB WAY
+  requested automatically (v1 Capabilities API; Accounts v2 rejects
+  `mb_way_payments`); checkout uses the platform's Connect payment method
+  defaults (card, MB WAY, Apple Pay, Google Pay on). Studios with Stripe
+  Radar: choose Lite (included). Sandbox history: keys from 2 Nov 2026,
+  endpoint `we_1UXTsOEVq2MAJk7Z4k1EbVRR`, a live-site MB WAY test (booking
+  VJYHLM) passed; the old sandbox link on `test-joao` was cleared before
+  the switch. It passed a full sandbox run locally on 2 Nov 2026
   (platform "Marca-me sandbox", Maré connected as a v2 account; card, MB WAY
   test numbers, back/cancel, hold expiry via `stripe listen`; Multibanco was
   then removed and the MB WAY flow re-checked).

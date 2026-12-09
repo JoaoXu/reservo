@@ -197,9 +197,13 @@ Reservo takes nothing.
 
 1. In **Settings → Payments**, the owner clicks **Connect a Stripe account**
    and completes Stripe's sign-up (ID, IBAN, business details; a few
-   minutes). Stripe may ask for more later; the dashboard shows when.
-2. In their **Stripe Dashboard → Settings → Payment methods**, turn on
-   **MB WAY** (cards are on by default).
+   minutes). Stripe may ask for more later; the dashboard shows when. If
+   Stripe offers paid fraud protection (Radar Standard/Plus/Pro), choose
+   **Lite (included)**: deposits are small and MB WAY is confirmed in the
+   customer's bank app.
+2. Card, MB WAY, Apple Pay and Google Pay are on automatically (the app
+   asks Stripe to approve MB WAY; that can take a few minutes). The owner
+   can change them in **Stripe Dashboard → Settings → Payment methods**.
 3. Back in **Settings → Payments**, choose a deposit (30% is a good default
    for massage; it cuts no-shows without scaring people off).
 4. Test with a €1 treatment: book it, pay with MB WAY, check it shows as
