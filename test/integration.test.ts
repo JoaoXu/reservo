@@ -1595,6 +1595,7 @@ test('data processing agreement: the standard clauses on /dpa; businesses accept
   assert.equal(page.status, 200);
   for (const s of ['Cláusula 10', 'Anexo IV', 'Sendinblue SAS', '2021/915', '[a indicar]', 'dpa-2026-12']) assert.ok(page.text.includes(s), s);
   assert.doesNotMatch(page.text, /\{\{/, 'every placeholder is filled');
+  assert.match(page.text, /<meta name="robots" content="noindex/, 'annex I names a person: not indexed');
 
   // A business that accepted an older version (or none) sees the notice; only the owner can accept.
   await sql`update tenants set dpa_version = 'dpa-rascunho-2026-11', dpa_accepted_at = null where slug = 'corte-fino'`;

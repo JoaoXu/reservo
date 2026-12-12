@@ -587,5 +587,7 @@ export function dpaPage(ctx: Ctx): Reply {
   return platformPage(ctx, { title: tr(l, 'Acordo de tratamento de dados', 'Data processing agreement'), body: html`<article class="prose legal">
     <h1>Acordo de Tratamento de Dados Pessoais</h1>
     <p class="muted">${tr(l, `Versão ${DPA_VERSION}, de ${date}.`, `Version ${DPA_VERSION}, ${date}. This agreement is in Portuguese.`)}</p>
-    ${renderMarkdown(dpaText())}</article>` });
+    ${renderMarkdown(dpaText())}</article>`,
+    // Annex I names the person running the platform, address included: kept out of search engines.
+    noindex: true });
 }
