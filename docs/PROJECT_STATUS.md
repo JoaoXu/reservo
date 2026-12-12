@@ -8,8 +8,8 @@ detail in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | | |
 |---|---|
-| Last code commit | `2c90a6b` (MB WAY requested automatically on studios' Stripe accounts) |
-| Production | AWS eu-west-1, ECS task definition `reservo:12`, image `2c90a6b`, migrations up to `012` (released 9 Dec 2026: sites spec phases 1–6 since 3 Nov, email through Brevo from `reservas@marcame.pt` since 11 Nov, domain `marcame.pt` since 14 Nov; Stripe on live keys since 9 Dec) |
+| Last code commit | `07d0254` (email required on online bookings; no message text in prod logs; booking notes cleared on automatic anonymisation) |
+| Production | AWS eu-west-1, ECS task definition `reservo:13`, image `80624aa`, migrations up to `012` (released 12 Dec 2026: sites spec phases 1–6 since 3 Nov, email through Brevo from `reservas@marcame.pt` since 11 Nov, domain `marcame.pt` since 14 Nov; Stripe on live keys since 9 Dec) |
 | Schema | migrations `001`–`006` applied in production |
 | Tests | 55 (28 unit, 27 integration), all passing; typecheck clean |
 | Platform host | https://app.marcame.pt (home page https://marcame.pt); the old `*.reservo.joaoxu.dev` addresses redirect |

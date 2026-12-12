@@ -167,8 +167,8 @@ export/erasure, Dockerfile, docker-compose, CI workflow, static demo export
 removed on 31 Oct 2026: AWS is the only deployment target.)
 
 **Deployed on AWS** since 20 Oct 2026 (`deploy/aws/`). Platform phases 1–4
-and the Stripe code are live: image `2c90a6b`, ECS task definition
-`reservo:12`, migrations up to `012` (released 9 Dec 2026). **Domain
+and the Stripe code are live: image `80624aa`, ECS task definition
+`reservo:13`, migrations up to `012` (released 12 Dec 2026). **Domain
 `marcame.pt`** (bought at OVH 4 Nov 2026, DNS delegated to Route 53; moved
 there 14 Nov 2026): home page https://marcame.pt, platform host
 https://app.marcame.pt, demos https://mare.marcame.pt,
