@@ -97,7 +97,7 @@ export function privacyPage(ctx: Ctx): Reply {
   <h1>Privacy</h1>
   <p>${controller}${c.nif ? html` (NIF ${c.nif})` : ''} is responsible for the personal data you give us when booking.</p>
   <h2>What we keep and why</h2>
-  <p>Your name, mobile number, optional email and any note you write, so that we can manage your appointment, confirm it and remind you. Online payments are handled by Stripe (Stripe Payments Europe, Ltd.), on Stripe’s own secure page; we never see your card or bank details.</p>
+  <p>Your name, mobile number, email and any note you write, so that we can manage your appointment, confirm it and remind you. If your note includes health details (such as injuries or pregnancy), we use them only to prepare your appointment, with the consent you give when booking. Online payments are handled by Stripe (Stripe Payments Europe, Ltd.), on Stripe’s own secure page; we never see your card or bank details.</p>
   <h2>How long</h2>
   <p>We keep booking records while you are a client. Contact details of people who haven't booked for 24 months are deleted automatically.</p>
   <h2>Your rights</h2>
@@ -108,7 +108,7 @@ export function privacyPage(ctx: Ctx): Reply {
   <h1>Privacidade</h1>
   <p>${controller}${c.nif ? html` (NIF ${c.nif})` : ''} é responsável pelos dados pessoais que nos dá ao fazer uma marcação.</p>
   <h2>Que dados guardamos e porquê</h2>
-  <p>O seu nome, telemóvel, email opcional e as notas que escrever, para gerir a sua marcação, confirmá-la e enviar-lhe um lembrete. Os pagamentos online são tratados pela Stripe (Stripe Payments Europe, Ltd.), numa página segura da própria Stripe; nunca vemos o seu cartão ou dados bancários.</p>
+  <p>O seu nome, telemóvel, email e as notas que escrever, para gerir a sua marcação, confirmá-la e enviar-lhe um lembrete. Se a nota incluir informações de saúde (como lesões ou gravidez), usamo-las apenas para preparar o seu atendimento, com o consentimento que dá ao marcar. Os pagamentos online são tratados pela Stripe (Stripe Payments Europe, Ltd.), numa página segura da própria Stripe; nunca vemos o seu cartão ou dados bancários.</p>
   <h2>Durante quanto tempo</h2>
   <p>Guardamos o histórico de marcações enquanto for cliente. Os contactos de quem não marca há 24 meses são apagados automaticamente.</p>
   <h2>Os seus direitos</h2>

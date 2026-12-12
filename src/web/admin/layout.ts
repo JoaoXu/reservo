@@ -4,6 +4,7 @@ import type { Ctx } from '../../http/core.ts';
 import { ASSET_VERSION, themeStyle } from '../layout.ts';
 import { config } from '../../config.ts';
 import { formatTime } from '../../lib/time.ts';
+import { DPA_VERSION, platformBaseUrl } from '../../domain/legal.ts';
 
 /** Inline bilingual text for the owner dashboard. */
 export function tr(l: Locale, pt: string, en: string): string {
@@ -69,6 +70,12 @@ ${s ? html`<nav class="adm-nav" aria-label="${tr(l, 'Painel', 'Dashboard')}">
 <main class="adm-main" id="main">
   ${s?.impersonatedBy ? html`<div class="adm-impersonating" role="status"><p>${tr(l, `Está no painel como ${s.name}, pela equipa ${config.platformName} (${s.impersonatedBy}). Termina às ${formatTime(s.expiresAt, tenant.timezone, l)}.`, `You’re in the dashboard as ${s.name}, on behalf of the ${config.platformName} team (${s.impersonatedBy}). Ends at ${formatTime(s.expiresAt, tenant.timezone, l)}.`)}</p>
     <form method="post" action="/admin/logout">${csrfField(ctx)}<button type="submit" class="btn btn-quiet">${tr(l, 'Terminar agora', 'End now')}</button></form></div>` : ''}
+  ${s && tenant.status !== 'demo' && tenant.dpa_version !== DPA_VERSION ? html`<div class="adm-demo adm-dpa" role="status">
+    <p>${tr(l, 'Há uma nova versão do acordo de tratamento de dados dos seus clientes (cláusulas-tipo da Comissão Europeia).', 'There is a new version of the agreement on how we process your customers’ data (the European Commission’s standard clauses).')}
+      <a href="${platformBaseUrl()}/dpa" target="_blank" rel="noopener">${tr(l, 'Ler o acordo', 'Read the agreement')}</a></p>
+    ${s.role === 'owner' && !s.impersonatedBy
+      ? html`<form method="post" action="/admin/dpa">${csrfField(ctx)}<button type="submit" class="btn">${tr(l, 'Aceito o acordo', 'I accept the agreement')}</button></form>`
+      : html`<p class="muted">${tr(l, 'Só o responsável pode aceitá-lo.', 'Only the owner can accept it.')}</p>`}</div>` : ''}
   ${tenant.status === 'demo' ? html`<p class="adm-demo">${tr(l, 'Modo demonstração: os pagamentos são simulados e não são enviadas mensagens reais.', 'Demo mode: payments are simulated and no real messages are sent.')}</p>` : ''}
   ${opts.flash ? html`<p class="flash flash-${opts.flash.kind}" role="status">${opts.flash.text}</p>` : ''}
   ${opts.body}

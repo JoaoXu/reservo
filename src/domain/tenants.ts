@@ -72,6 +72,8 @@ export interface Tenant {
   stripe_account_id: string | null;
   stripe_charges_enabled: boolean;
   stripe_details_submitted: boolean;
+  dpa_version: string | null;
+  dpa_accepted_at: Date | null;
   notify_owner_email: string | null;
   notify_owner_phone: string | null;
   primary_domain: string | null;

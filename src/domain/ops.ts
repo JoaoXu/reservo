@@ -135,7 +135,7 @@ export async function listBusinesses(q = '', status = ''): Promise<BusinessRow[]
 }
 
 export interface BusinessDetail extends BusinessRow {
-  suspended_from: string | null; verify_grace_until: Date | null; terms_version: string | null; terms_accepted_at: Date | null;
+  suspended_from: string | null; verify_grace_until: Date | null; terms_version: string | null; terms_accepted_at: Date | null; dpa_version: string | null; dpa_accepted_at: Date | null;
   stripe_charges_enabled: boolean; owner_name: string | null; owner_last_login: Date | null; phone: string | null; city: string | null;
   services: number; staff: number; photos: number; upcoming: number;
 }
@@ -144,7 +144,7 @@ export async function businessDetail(id: string): Promise<BusinessDetail | null>
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const [b] = await sql<BusinessDetail[]>`
     select t.id, t.slug, t.name, t.business_type, t.status, t.site->>'theme' as theme, t.trial_ends_at, t.email_verified_at,
-      t.created_via, t.created_at, t.suspended_reason, t.suspended_from, t.verify_grace_until, t.terms_version, t.terms_accepted_at,
+      t.created_via, t.created_at, t.suspended_reason, t.suspended_from, t.verify_grace_until, t.terms_version, t.terms_accepted_at, t.dpa_version, t.dpa_accepted_at,
       t.stripe_charges_enabled,
       (select domain from tenant_domains p where p.tenant_id = t.id and p.is_primary and p.status = 'active') as primary_domain,
       o.email as owner_email, o.name as owner_name, o.last_login_at as owner_last_login,

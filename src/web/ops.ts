@@ -214,6 +214,7 @@ export async function opsBusiness(ctx: Ctx, f: Founder): Promise<Reply> {
         : html`<span class="field-error">${tr(l, 'não', 'no')}</span>${b.verify_grace_until ? html` <small class="muted">${tr(l, 'prazo até', 'grace until')} ${day(ctx, b.verify_grace_until)}</small>` : ''}`)}
       ${row(tr(l, 'Origem', 'Origin'), `${label(ctx, VIA, b.created_via)}, ${day(ctx, b.created_at)}`)}
       ${row(tr(l, 'Termos aceites', 'Terms accepted'), b.terms_version ? `${b.terms_version}, ${day(ctx, b.terms_accepted_at)}` : '')}
+      ${row(tr(l, 'Acordo de dados aceite', 'DPA accepted'), b.dpa_accepted_at ? `${b.dpa_version}, ${day(ctx, b.dpa_accepted_at)}` : html`<span class="field-error">${tr(l, 'não', 'no')}</span>`)}
       ${row(tr(l, 'Pagamentos online', 'Online payments'), b.stripe_charges_enabled ? tr(l, 'Stripe ligada', 'Stripe connected') : tr(l, 'não', 'no'))}
       ${row(tr(l, 'Último acesso do responsável', 'Owner’s last sign-in'), day(ctx, b.owner_last_login))}
       ${row(tr(l, 'Serviços, equipa, fotos', 'Services, team, photos'), `${b.services}, ${b.staff}, ${b.photos}`)}

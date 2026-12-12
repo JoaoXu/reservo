@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { zonedToUtc, localDateStr, addDays, weekdayOf, formatMoney } from '../src/lib/time.ts';
 import { computeSlots } from '../src/domain/availability.ts';
 import { html, raw, safeUrl } from '../src/lib/html.ts';
+import { renderMarkdown } from '../src/lib/markdown.ts';
 import { normalizePhone, FieldErrors, euros } from '../src/lib/validate.ts';
 import { SignatureError, formEncode, methodFromStripe, readCheckout, signWebhook, verifyWebhook, type CheckoutSession } from '../src/domain/payments/stripe.ts';
 import { encryptJson, decryptJson, hashPassword, verifyPassword } from '../src/lib/crypto.ts';
@@ -394,4 +395,21 @@ test('towns take the right preposition in Portuguese', async () => {
   assert.equal(inTown('Porto', 'en'), 'in Porto');
   assert.equal(fill('Corte e barba em {town}. {name} fica em {town}.', { name: 'Navalha', town: 'Porto' }), 'Corte e barba no Porto. Navalha fica no Porto.');
   assert.equal(fill('Haircuts in {town}.', { name: 'X', town: 'Porto' }), 'Haircuts in Porto.');
+});
+
+test('legal Markdown: headings, lists, tables, bold and https links; everything else escaped', () => {
+  const out = renderMarkdown([
+    '## Anexo I', '', 'Texto com **negrito** e [EUR-Lex](https://eur-lex.europa.eu/x) e <script>x</script>.', '',
+    '- um', '- dois', '', '2. b', '3. c', '', '1) primeiro', '',
+    '| A | B |', '| --- | --- |', '| <b>1</b> | 2 |', '', '[mau](javascript:alert(1))',
+  ].join('\n')).value;
+  assert.match(out, /<h2>Anexo I<\/h2>/);
+  assert.match(out, /<strong>negrito<\/strong>/);
+  assert.match(out, /<a href="https:\/\/eur-lex.europa.eu\/x" rel="noopener">EUR-Lex<\/a>/);
+  assert.match(out, /&lt;script&gt;x&lt;\/script&gt;/);
+  assert.match(out, /<ul><li>um<\/li><li>dois<\/li><\/ul>/);
+  assert.match(out, /<ol start="2"><li>b<\/li><li>c<\/li><\/ol>/);
+  assert.match(out, /<ol><li>primeiro<\/li><\/ol>/);
+  assert.match(out, /<th>A<\/th><th>B<\/th>.*<td>&lt;b&gt;1&lt;\/b&gt;<\/td>/s);
+  assert.doesNotMatch(out, /href="javascript/);
 });

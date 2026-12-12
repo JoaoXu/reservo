@@ -380,7 +380,7 @@ async function upsertTenant(tx: Tx, spec: ClientSpec, res: ApplyResult, signup?:
   if (!existing) {
     // Signed-up businesses confirm their owner's email before their site is indexed.
     const origin = signup
-      ? { id: signup.tenantId, created_via: signup.via, terms_version: signup.terms.terms, dpa_version: signup.terms.dpa, terms_accepted_at: new Date() }
+      ? { id: signup.tenantId, created_via: signup.via, terms_version: signup.terms.terms, dpa_version: signup.terms.dpa, terms_accepted_at: new Date(), dpa_accepted_at: new Date() }
       : { email_verified_at: new Date() };
     const [t] = await tx<{ id: string }[]>`
       insert into tenants ${tx({ slug: spec.slug, name: spec.name, status: spec.status ?? 'trial', ...fields, trial_ends_at: (spec.status ?? 'trial') === 'trial' ? new Date(Date.now() + 30 * 86400_000) : null, ...origin })}

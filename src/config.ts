@@ -46,6 +46,9 @@ export const config = {
   // when empty): a WhatsApp number (international, e.g. +351912345678) and an email.
   contactWhatsapp: optional('CONTACT_WHATSAPP'),
   contactEmail: optional('CONTACT_EMAIL'),
+  // Who runs the platform, as named in the data processing agreement (/dpa,
+  // annex I). Shown as "[a indicar]" until set.
+  legal: { name: optional('LEGAL_NAME'), nif: optional('LEGAL_NIF'), address: optional('LEGAL_ADDRESS') },
   // Who may sign in to the founder admin (/ops), comma-separated. Empty turns
   // /ops off; removing an address revokes its access.
   founderEmails: env('FOUNDER_EMAILS', isProd ? 'unset' : 'ops@localhost')

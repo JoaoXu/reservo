@@ -1568,3 +1568,47 @@ test('email through Brevo: platform emails come from EMAIL_FROM and reply to the
     globalThis.fetch = realFetch;
   }
 });
+
+test('a booking note needs consent for health details, recorded with the booking', async () => {
+  const { serviceId } = await ids();
+  const date = addDays(nextThursday(), 21);
+  const slots = await (await realFetch(`${base}/api/slots?service=${serviceId}&date=${date}`)).json() as { slots: { start: string }[] };
+  const details = { service: serviceId, start: slots.slots[0].start, name: 'Joana Reis', phone: '916 222 333', email: 'joana@example.com', privacy: true, payment: 'online', locale: 'pt', note: 'Grávida de 5 meses' };
+  const post = (body: object) => realFetch(base + '/api/bookings', { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify(body) });
+  const refused = await post(details);
+  assert.equal(refused.status, 422);
+  assert.deepEqual(Object.keys(((await refused.json()) as { fields: Record<string, string> }).fields), ['health']);
+  const ok = await post({ ...details, health: true });
+  assert.equal(ok.status, 201);
+  const [b] = await sql`select customer_note, health_consent_at from bookings where ref = ${((await ok.json()) as { ref: string }).ref}`;
+  assert.equal(b.customer_note, 'Grávida de 5 meses');
+  assert.ok(b.health_consent_at instanceof Date);
+  // No note, no consent asked or stored.
+  const plain = await post({ ...details, start: slots.slots[1].start, note: '' });
+  assert.equal(plain.status, 201);
+  const [p] = await sql`select health_consent_at from bookings where ref = ${((await plain.json()) as { ref: string }).ref}`;
+  assert.equal(p.health_consent_at, null);
+});
+
+test('data processing agreement: the standard clauses on /dpa; businesses accept the new version from the dashboard', async () => {
+  const page = await call('GET', '/dpa', { host: 'app.localhost' });
+  assert.equal(page.status, 200);
+  for (const s of ['Cláusula 10', 'Anexo IV', 'Sendinblue SAS', '2021/915', '[a indicar]', 'dpa-2026-12']) assert.ok(page.text.includes(s), s);
+  assert.doesNotMatch(page.text, /\{\{/, 'every placeholder is filled');
+
+  // A business that accepted an older version (or none) sees the notice; only the owner can accept.
+  await sql`update tenants set dpa_version = 'dpa-rascunho-2026-11', dpa_accepted_at = null where slug = 'corte-fino'`;
+  invalidateTenantCache();
+  const cookie = await login(BARBER_HOST, BARBER.owner.email, barberPassword);
+  const before = await call('GET', '/admin', { host: BARBER_HOST, cookie });
+  assert.match(before.text, /Aceito o acordo/);
+  const accept = await call('POST', '/admin/dpa', { host: BARBER_HOST, cookie, form: { _csrf: await csrf(BARBER_HOST, cookie) } });
+  assert.equal(accept.status, 303);
+  const [t] = await sql`select dpa_version, dpa_accepted_at from tenants where slug = 'corte-fino'`;
+  assert.equal(t.dpa_version, 'dpa-2026-12');
+  assert.ok(t.dpa_accepted_at instanceof Date);
+  const after = await call('GET', '/admin', { host: BARBER_HOST, cookie });
+  assert.doesNotMatch(after.text, /Aceito o acordo/);
+  const [audit] = await sql`select action from audit_log where action = 'dpa.accepted' and tenant_id = (select id from tenants where slug = 'corte-fino')`;
+  assert.equal(audit.action, 'dpa.accepted');
+});

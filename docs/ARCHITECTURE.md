@@ -161,13 +161,20 @@ EventBridge, all in Terraform (`deploy/aws/`).
 
 ## Privacy (RGPD / GDPR)
 
-- Each studio is the **controller**; you (Reservo) are the **processor**. Sign
-  an art. 28 processing agreement with every studio (template to prepare with
-  a lawyer) listing sub-processors: hosting (AWS, eu-west-1; uploaded images are
-  also cached at CloudFront edges in Europe and North America), Brevo, Meta
-  (WhatsApp), Stripe (payments, on the studio's own Stripe account).
-- Data minimisation: name, phone, optional email and note. Explicit privacy
-  consent stored per customer; marketing consent separate and opt-in.
+- Each studio is the **controller**; the platform is the **processor**. The
+  art. 28 agreement is the EU standard clauses (Decision 2021/915) with the
+  platform's annexes (`src/legal/dpa.pt.md`, rendered on `/dpa` by
+  `src/lib/markdown.ts`); owners accept it at sign-up or from a dashboard
+  notice when `DPA_VERSION` (`src/domain/legal.ts`) changes. Sub-processors:
+  AWS (eu-west-1; public images also cached at CloudFront edges in Europe and
+  North America), Brevo, Zoho (support mailbox), Meta only if WhatsApp is
+  switched on. Stripe runs on the studio's own account, so it is the studio's
+  provider, not ours. Production data shown to AI tools stays non-personal.
+- Data minimisation: name, phone, email (required online) and an optional
+  note. Explicit privacy consent stored per customer; marketing consent
+  separate and opt-in. The note field suggests injuries or pregnancy, so a
+  note needs the customer's explicit health-data consent (art. 9), stored as
+  `bookings.health_consent_at`.
 - Rights: the owner can export customers (CSV) and erase a customer, which
   anonymises personal data while keeping booking history for accounting.
 - Retention: customers with no bookings for `CUSTOMER_RETENTION_MONTHS`

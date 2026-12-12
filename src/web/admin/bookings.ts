@@ -193,7 +193,7 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
       <div><dt>${staffWord(ctx)}</dt><dd>${b.staff_name}</dd></div>
       <div><dt>${tr(l, 'Telemóvel', 'Phone')}</dt><dd><a href="tel:${b.customer_phone}">${b.customer_phone}</a></dd></div>
       ${b.customer_email ? html`<div><dt>Email</dt><dd><a href="mailto:${b.customer_email}">${b.customer_email}</a></dd></div>` : ''}
-      ${b.customer_note ? html`<div><dt>${tr(l, 'Nota do cliente', 'Customer note')}</dt><dd>${b.customer_note}</dd></div>` : ''}
+      ${b.customer_note ? html`<div><dt>${tr(l, 'Nota do cliente', 'Customer note')}</dt><dd>${b.customer_note}${b.health_consent_at ? html`<br><small class="muted">${tr(l, 'Consentiu o uso de informações de saúde', 'Consented to the use of health details')}, ${formatDateLong(b.health_consent_at, tz, l)}</small>` : ''}</dd></div>` : ''}
       <div><dt>${tr(l, 'Preço', 'Price')}</dt><dd>${formatMoney(b.price_cents, l)}</dd></div>
       <div><dt>${tr(l, 'Pago', 'Paid')}</dt><dd>${formatMoney(b.paid_cents, l)}${remaining > 0 && b.status !== 'cancelled' ? html` <span class="muted">(${tr(l, 'falta', 'remaining')} ${formatMoney(remaining, l)})</span>` : ''}</dd></div>
       <div><dt>${tr(l, 'Código', 'Code')}</dt><dd>${b.ref}, ${b.source === 'online' ? tr(l, 'marcada online', 'booked online') : tr(l, 'marcada pela equipa', 'booked by staff')}</dd></div>

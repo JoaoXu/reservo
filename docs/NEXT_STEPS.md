@@ -15,20 +15,15 @@ Without these, a real studio can't safely go live.
    automatically on studios' accounts. Refunds made in the Stripe Dashboard
    were confirmed by webhook on 10 Dec (QXJ7Y4, TNX6KN), and a live MB WAY
    payment on 12 Dec (MKL3YP). Nothing left.
-2. **Data processing agreement** (**founder**, Claude can draft). Under GDPR
-   Art. 28, the studio is the controller and Reservo the processor of its
-   customers' data, so a written processing contract is required before
-   handling a real studio's customers. The draft should cover:
-   - the subject and duration of processing;
-   - the security measures (from ARCHITECTURE.md);
-   - the sub-processors: AWS eu-west-1, CloudFront edges in the EU and North
-     America, Stripe, Brevo, Meta;
-   - breach notification;
-   - deletion at the end of the contract.
-
-   Have a Portuguese lawyer review the template once; it is then reused for
-   every studio. A privacy notice for the studios' customers already exists
-   (`/privacidade`); check that it matches.
+2. **Data processing agreement.** Done 12 Dec 2026, no lawyer (founder's
+   choice): the EU standard clauses (Decision 2021/915) word for word, plus
+   additional clauses and annexes describing the platform, in
+   `src/legal/dpa.pt.md`, shown on `/dpa` (version `dpa-2026-12`). New
+   businesses accept it at sign-up; existing ones get a dashboard notice
+   (owner only). Online booking notes need explicit health-data consent.
+   Left (**founder**): set `LEGAL_NAME`, `LEGAL_NIF`, `LEGAL_ADDRESS` (annex I
+   shows "[a indicar]" until then); check the AWS, Brevo and Zoho DPAs are
+   accepted. The terms of service (`/termos`) are still a placeholder.
 3. **RDS restore test**: restore a snapshot to a temporary instance, check
    the data, and delete only that temporary instance with the founder's
    explicit OK.

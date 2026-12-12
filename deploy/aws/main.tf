@@ -60,6 +60,19 @@ variable "contact_email" {
   default     = ""
   description = "Email on the platform home page and Reply-To of platform emails; empty hides it"
 }
+variable "legal_name" {
+  type        = string
+  default     = ""
+  description = "Who runs the platform, as named in the data processing agreement (/dpa, annex I); empty shows [a indicar]"
+}
+variable "legal_nif" {
+  type    = string
+  default = ""
+}
+variable "legal_address" {
+  type    = string
+  default = ""
+}
 variable "email_from" {
   type        = string
   default     = ""

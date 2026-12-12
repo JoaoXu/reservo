@@ -6,6 +6,7 @@ import { checkCsrf, createSession, destroySession, rateLimit } from '../../http/
 import { adminPage, csrfField, flashFrom, tr } from './layout.ts';
 import { createToken, peekToken, useToken } from '../../domain/signup.ts';
 import { IMPERSONATE_MIN, founderEmailById } from '../../domain/ops.ts';
+import { invalidateTenantCache } from '../../domain/tenants.ts';
 
 /** Wraps an admin handler: requires a session and checks CSRF on POST. */
 export function requireAdmin(h: Handler): Handler {
@@ -114,6 +115,17 @@ export async function setPasswordSubmit(ctx: Ctx): Promise<Reply> {
 }
 
 /** Sends a new "confirm your email" link (from the dashboard's checklist). */
+/** The owner accepts the current data processing agreement (dashboard notice). */
+export async function acceptDpa(ctx: Ctx): Promise<Reply> {
+  const { DPA_VERSION } = await import('../../domain/legal.ts');
+  if (ctx.session!.impersonatedBy) throw new HttpError(403, tr(ctx.locale, 'Só o responsável pode aceitar o acordo.', 'Only the owner can accept the agreement.'));
+  const t = ctx.tenant!;
+  await sql`update tenants set dpa_version = ${DPA_VERSION}, dpa_accepted_at = now(), updated_at = now() where id = ${t.id}`;
+  await sql`insert into audit_log (tenant_id, user_id, action, details) values (${t.id}, ${ctx.session!.userId}, 'dpa.accepted', ${sql.json({ version: DPA_VERSION })})`;
+  invalidateTenantCache();
+  return redirect('/admin');
+}
+
 export async function resendVerification(ctx: Ctx): Promise<Reply> {
   const { emailAccount } = await import('../../domain/notify.ts');
   const { platformBaseUrl } = await import('../../domain/signup.ts');

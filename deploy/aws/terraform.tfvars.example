@@ -18,3 +18,7 @@ founder_emails = "joaoxu2@gmail.com"
 # replies and the home page contact go.
 # email_from    = "reservas@example.pt"
 # contact_email = "ola@example.pt"
+# Who runs the platform, named in the data processing agreement (/dpa, annex I).
+# legal_name    = "Nome ou Empresa, Lda."
+# legal_nif     = "500000000"
+# legal_address = "Rua …, 1000-000 Lisboa"

@@ -16,9 +16,8 @@ import { checkSection, type Section } from './sections.ts';
 import { deleteDraftMedia } from './media.ts';
 import { invalidateTenantCache, tenantBaseUrl, type SiteConfig } from './tenants.ts';
 
-/** Versions of the documents an owner accepts (placeholders until a lawyer has reviewed them). */
-export const TERMS_VERSION = 'termos-rascunho-2026-11';
-export const DPA_VERSION = 'dpa-rascunho-2026-11';
+import { DPA_VERSION, TERMS_VERSION, platformBaseUrl } from './legal.ts';
+export { DPA_DATE, DPA_VERSION, TERMS_VERSION, platformBaseUrl } from './legal.ts';
 /** Businesses one email address can create per day. */
 const PER_EMAIL_PER_DAY = 3;
 /** Subdomains that are never a business. */
@@ -253,10 +252,6 @@ export async function peekToken(token: string, purposes: TokenPurpose[], tenantI
 }
 
 /** Where the platform's own pages live (sign-up, sign-in by email, email confirmation). */
-export function platformBaseUrl(): string {
-  const local = config.platformDomain === 'localhost';
-  return `${local ? 'http' : 'https'}://app.${config.platformDomain}${local ? `:${config.port}` : ''}`;
-}
 
 /** /entrar: emails a sign-in link for every business this address owns. Says nothing about whether it does. */
 export async function emailSignInLinks(email: string): Promise<number> {

@@ -5,6 +5,8 @@
 // side draft found through an HttpOnly cookie, so a refresh or coming back
 // days later loses nothing.
 import { html, raw, type SafeHtml } from '../lib/html.ts';
+import { renderMarkdown } from '../lib/markdown.ts';
+import { readFileSync } from 'node:fs';
 import { FieldErrors, email as emailField, phone as phoneField, str } from '../lib/validate.ts';
 import { config } from '../config.ts';
 import { HttpError, checkSameOrigin, cookie, htmlReply, isSecureRequest, jsonReply, readBody, redirect, type Ctx, type Reply } from '../http/core.ts';
@@ -15,7 +17,7 @@ import { MediaError, addMedia, deleteDraftMedia, draftMedia, mediaThumbUrl, type
 import { PALETTES, THEMES, THEME_INFO, type Theme } from '../domain/design.ts';
 import { PRESETS, TRADES, uniqueNames, type Trade } from '../domain/presets.ts';
 import {
-  DPA_VERSION, SignupError, TERMS_VERSION, checkSlug, createDraft, draftSpec, emailSignInLinks, findDraft, presetLook, presetServices, presetTeam,
+  DPA_DATE, DPA_VERSION, SignupError, TERMS_VERSION, checkSlug, createDraft, draftSpec, emailSignInLinks, findDraft, presetLook, presetServices, presetTeam,
   publishDraft, saveDraftStep, starterSite, suggestSlug, useToken, type Draft, type DraftBusiness, type DraftLook, type DraftService, type DraftTeam,
 } from '../domain/signup.ts';
 import { sql } from '../db.ts';
@@ -566,9 +568,24 @@ export function termsPage(ctx: Ctx): Reply {
     <p>${tr(l, `${config.platformName} fornece o site, as marcações online e o painel do seu negócio. O período experimental é de 30 dias, sem compromisso. Pode exportar os dados dos seus clientes e cancelar a qualquer momento.`, `${config.platformName} provides your business’s website, online booking and dashboard. The trial lasts 30 days, with no commitment. You can export your customers’ data and cancel at any time.`)}</p></article>` });
 }
 
+const DPA_SOURCE = readFileSync(new URL('../legal/dpa.pt.md', import.meta.url), 'utf8');
+
+/** The DPA's text with the platform's own details filled in (annex I). */
+export function dpaText(): string {
+  const unknown = '[a indicar]';
+  return DPA_SOURCE
+    .replaceAll('{{PLATFORM}}', config.platformName)
+    .replaceAll('{{LEGAL_NAME}}', config.legal.name || unknown)
+    .replaceAll('{{LEGAL_NIF}}', config.legal.nif || unknown)
+    .replaceAll('{{LEGAL_ADDRESS}}', config.legal.address || unknown)
+    .replaceAll('{{CONTACT_EMAIL}}', config.contactEmail || unknown);
+}
+
 export function dpaPage(ctx: Ctx): Reply {
   const l = ctx.locale;
-  return platformPage(ctx, { title: tr(l, 'Acordo de tratamento de dados', 'Data processing agreement'), body: html`<article class="prose"><h1>${tr(l, 'Acordo de tratamento de dados', 'Data processing agreement')}</h1>
-    <p class="flash flash-reminder">${tr(l, `Documento provisório (versão ${DPA_VERSION}). A versão final, revista por um advogado, substitui-o antes do lançamento.`, `Provisional document (version ${DPA_VERSION}). The final version, reviewed by a lawyer, replaces it before launch.`)}</p>
-    <p>${tr(l, `Ao abrigo do artigo 28.º do RGPD, o negócio é o responsável pelo tratamento dos dados dos seus clientes e ${config.platformName} é o subcontratante: trata-os apenas para fornecer o serviço, guarda-os na União Europeia e lista os seus subcontratantes (alojamento, envio de mensagens, pagamentos).`, `Under article 28 of the GDPR, the business is the controller of its customers’ data and ${config.platformName} is the processor: it processes them only to provide the service, stores them in the European Union and lists its sub-processors (hosting, messaging, payments).`)}</p></article>` });
+  const date = new Intl.DateTimeFormat(l === 'en' ? 'en-GB' : 'pt-PT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(DPA_DATE));
+  return platformPage(ctx, { title: tr(l, 'Acordo de tratamento de dados', 'Data processing agreement'), body: html`<article class="prose legal">
+    <h1>Acordo de Tratamento de Dados Pessoais</h1>
+    <p class="muted">${tr(l, `Versão ${DPA_VERSION}, de ${date}.`, `Version ${DPA_VERSION}, ${date}. This agreement is in Portuguese.`)}</p>
+    ${renderMarkdown(dpaText())}</article>` });
 }

@@ -69,6 +69,9 @@ locals {
     FOUNDER_EMAILS       = var.founder_emails == "" ? "unset" : var.founder_emails
     CONTACT_WHATSAPP     = var.contact_whatsapp == "" ? "unset" : var.contact_whatsapp
     CONTACT_EMAIL        = var.contact_email == "" ? "unset" : var.contact_email
+    LEGAL_NAME           = var.legal_name == "" ? "unset" : var.legal_name
+    LEGAL_NIF            = var.legal_nif == "" ? "unset" : var.legal_nif
+    LEGAL_ADDRESS        = var.legal_address == "" ? "unset" : var.legal_address
   }
   container_env     = [for k, v in local.plain_env : { name = k, value = v }]
   container_secrets = [for k, s in merge(aws_secretsmanager_secret.s, aws_secretsmanager_secret.external) : { name = k, valueFrom = s.arn }]

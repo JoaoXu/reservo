@@ -12,7 +12,7 @@
   var state = {
     step: 0, service: null, staff: null, staffChosen: false, date: null, slot: null,
     days: {}, slots: null, loading: false,
-    details: { name: '', phone: '', email: '', note: '', privacy: false, marketing: false },
+    details: { name: '', phone: '', email: '', note: '', health: false, privacy: false, marketing: false },
     payment: null, errors: {}, formError: '', submitting: false,
   };
 
@@ -131,6 +131,7 @@
     if (digits.replace(/\D/g, '').length < 9) e.phone = T['field.invalid'];
     if (!d.email.trim()) e.email = T['field.required'];
     else if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(d.email.trim())) e.email = T['field.invalid'];
+    if (d.note.trim() && !d.health) e.health = T['field.health_required'];
     if (!d.privacy) e.privacy = T['field.required'];
     state.errors = e;
     return Object.keys(e).length === 0;
@@ -145,7 +146,7 @@
     var body = {
       locale: D.locale, service: state.service, staff: state.staff || '', start: state.slot.start,
       name: state.details.name, phone: state.details.phone, email: state.details.email, note: state.details.note,
-      privacy: state.details.privacy, marketing: state.details.marketing, payment: pay,
+      health: !!state.details.note.trim() && state.details.health, privacy: state.details.privacy, marketing: state.details.marketing, payment: pay,
       website: (root.querySelector('input[name="website"]') || {}).value || '',
     };
     fetch('/api/bookings', {
@@ -252,7 +253,7 @@
       id: 'f-' + name, name: name, type: opts.multiline ? null : (opts.type || 'text'), autocomplete: opts.autocomplete || null,
       inputmode: opts.inputmode || null, rows: opts.multiline ? '3' : null, maxlength: opts.max || null,
       'aria-invalid': err ? 'true' : null, 'aria-describedby': (opts.hint || err) ? 'h-' + name : null,
-      oninput: function (e) { (opts.target || state.details)[opts.key || name] = e.target.value; },
+      oninput: function (e) { (opts.target || state.details)[opts.key || name] = e.target.value; if (opts.onInput) opts.onInput(e.target.value); },
     });
     input.value = (opts.target || state.details)[opts.key || name] || '';
     return el('div', { class: 'field', 'data-invalid': err ? 'true' : null }, [
@@ -267,7 +268,17 @@
       field('name', T['book.name'], { autocomplete: 'name', max: '80' }),
       field('phone', T['book.phone'], { type: 'tel', autocomplete: 'tel', inputmode: 'tel', hint: T['book.phone_hint'], max: '30' }),
       field('email', T['book.email'], { type: 'email', autocomplete: 'email', hint: T['book.email_hint'], max: '254' }),
-      field('note', T['book.note'], { multiline: true, hint: T['book.note_hint'], max: '600' }),
+      field('note', T['book.note'], { multiline: true, hint: T['book.note_hint'], max: '600', onInput: function (v) {
+        var row = root.querySelector('#health-row'); if (row) row.hidden = !v.trim();
+      } }),
+      // A note may hold health details, which need explicit consent (art. 9 GDPR); asked only when there is one.
+      el('div', { id: 'health-row', hidden: d.note.trim() ? null : 'hidden' }, [
+        el('label', { class: 'check-row' }, [
+          el('input', { type: 'checkbox', checked: d.health, 'aria-invalid': state.errors.health ? 'true' : null, onchange: function (e) { d.health = e.target.checked; } }),
+          el('span', { text: T['book.health_consent'] }),
+        ]),
+        state.errors.health ? el('p', { class: 'field' }, [el('span', { class: 'error', role: 'alert', text: state.errors.health })]) : null,
+      ]),
       el('div', { class: 'hp', 'aria-hidden': 'true' }, [el('label', {}, ['Website', el('input', { name: 'website', tabindex: '-1', autocomplete: 'off' })])]),
       el('label', { class: 'check-row' }, [
         el('input', { type: 'checkbox', checked: d.privacy, 'aria-invalid': state.errors.privacy ? 'true' : null, onchange: function (e) { d.privacy = e.target.checked; } }),

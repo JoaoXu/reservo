@@ -123,7 +123,7 @@ export interface CreateBookingInput {
   serviceId: string;
   staffId: string | null; // null = any available therapist
   start: Date;
-  customer: { name: string; phone: string; email: string | null; locale: 'pt' | 'en'; note: string; marketingConsent: boolean };
+  customer: { name: string; phone: string; email: string | null; locale: 'pt' | 'en'; note: string; marketingConsent: boolean; healthConsent?: boolean };
   source: 'online' | 'admin';
   // 'online' = pay now on the checkout page (MB WAY or card); 'studio' = pay on the day
   payment: 'online' | 'studio' | 'none';
@@ -142,7 +142,7 @@ export interface BookingRow {
   starts_at: Date; ends_at: Date; blocked_until: Date;
   status: 'pending_payment' | 'confirmed' | 'cancelled' | 'completed' | 'no_show';
   source: 'online' | 'admin'; price_cents: number; amount_due_cents: number; paid_cents: number;
-  hold_expires_at: Date | null; customer_note: string; manage_token_hash: string; locale: 'pt' | 'en';
+  hold_expires_at: Date | null; customer_note: string; health_consent_at: Date | null; manage_token_hash: string; locale: 'pt' | 'en';
   reminder_sent_at: Date | null; cancelled_at: Date | null; cancel_reason: string | null; created_at: Date;
 }
 
@@ -230,10 +230,10 @@ export async function createBooking(tenant: Tenant, input: CreateBookingInput): 
           return await tx.savepoint(async (sp) => {
             const [row] = await sp<BookingRow[]>`
               insert into bookings (id, tenant_id, ref, customer_id, staff_id, service_id, starts_at, ends_at, blocked_until,
-                status, source, price_cents, amount_due_cents, hold_expires_at, customer_note, manage_token_hash, locale)
+                status, source, price_cents, amount_due_cents, hold_expires_at, customer_note, health_consent_at, manage_token_hash, locale)
               values (${bookingId}, ${tenant.id}, ${shortCode(6)}, ${customer.id}, ${staffId}, ${service.id}, ${input.start}, ${ends}, ${blocked},
                 ${payOnline ? 'pending_payment' : 'confirmed'}, ${input.source}, ${service.price_cents}, ${due}, ${holdUntil},
-                ${c.note}, ${sha256(manageToken)}, ${c.locale})
+                ${c.note}, ${c.note && c.healthConsent ? now : null}, ${sha256(manageToken)}, ${c.locale})
               returning *`;
             return row;
           });

@@ -18,7 +18,7 @@ import { customPage, homePage, policyPage, privacyPage } from './web/site.ts';
 import { apiBookingStatus, apiCreateBooking, apiDays, apiSlots, bookingIcs, bookingPage, cancelByCustomer, manageBookingPage, paymentPage } from './web/booking.ts';
 import { cron, domainProbe, healthz, mockCheckoutPage, mockCheckoutSubmit, readyz, stripeWebhook } from './web/hooks.ts';
 import {
-  accountPage, changeLanguage, changePassword, loginPage, loginSubmit, logout, requireAdmin, requireOwner, resendVerification, setPasswordPage, setPasswordSubmit,
+  acceptDpa, accountPage, changeLanguage, changePassword, loginPage, loginSubmit, logout, requireAdmin, requireOwner, resendVerification, setPasswordPage, setPasswordSubmit,
   tokenSignIn, tokenSignInPage,
 } from './web/admin/auth.ts';
 import {
@@ -184,6 +184,7 @@ const site = new Router()
   .get('/admin/account', a((ctx) => accountPage(ctx)))
   .post('/admin/account/password', a(changePassword))
   .post('/admin/account/language', a(changeLanguage))
+  .post('/admin/dpa', o(acceptDpa))
   // Pages the business added (/<address>); last, so the app's own paths win.
   .get('/:page', customPage);
 

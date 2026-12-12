@@ -320,6 +320,13 @@ form.panel { margin-top: 24px; }
 .summary-panel .facts { margin: 0; }
 .summary-panel dd a { margin-left: 6px; font-size: 0.88rem; }
 .prose { max-width: 680px; }
+/* Legal texts (/dpa): long clauses, annex tables that may scroll sideways on a phone. */
+.legal h2 { margin-top: 2.2rem; font-size: 1.3rem; }
+.legal h3 { margin: 1.6rem 0 0.4rem; font-size: 1.02rem; }
+.legal .table-wrap { overflow-x: auto; margin: 1rem 0; }
+.legal table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); font-size: 0.92rem; }
+.legal th, .legal td { text-align: left; vertical-align: top; padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--line); }
+.legal th { background: var(--soft); }
 .mini img.mini-photo { width: 100%; object-fit: cover; }
 
 /* First-steps checklist on the agenda */
