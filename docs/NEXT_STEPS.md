@@ -12,16 +12,10 @@ Without these, a real studio can't safely go live.
 
 1. **Stripe live mode.** Done 9 Dec 2026: platform activated, live webhook
    and keys in, €1 live card payment confirmed by webhook, MB WAY requested
-   automatically on studios' accounts. Left: refund the €1 test payment in
-   `first-test`'s Stripe Dashboard and check the booking shows as refunded;
-   a live MB WAY payment once Stripe approves MB WAY on that account.
-2. **Messages, end to end** (**founder**: accounts):
-   - Brevo: a sending domain and the SMS sender name.
-   - Meta: approve the WhatsApp templates `booking_confirmed` and
-     `booking_reminder` (text in `ONBOARDING.md`).
-   - Then switch the providers from `log` in `ecs.tf` and test the
-     reminders.
-3. **Data processing agreement** (**founder**, Claude can draft). Under GDPR
+   automatically on studios' accounts. Refunds made in the Stripe Dashboard
+   were confirmed by webhook on 10 Dec (QXJ7Y4, TNX6KN), and a live MB WAY
+   payment on 12 Dec (MKL3YP). Nothing left.
+2. **Data processing agreement** (**founder**, Claude can draft). Under GDPR
    Art. 28, the studio is the controller and Reservo the processor of its
    customers' data, so a written processing contract is required before
    handling a real studio's customers. The draft should cover:
@@ -35,12 +29,12 @@ Without these, a real studio can't safely go live.
    Have a Portuguese lawyer review the template once; it is then reused for
    every studio. A privacy notice for the studios' customers already exists
    (`/privacidade`); check that it matches.
-4. **RDS restore test**: restore a snapshot to a temporary instance, check
+3. **RDS restore test**: restore a snapshot to a temporary instance, check
    the data, and delete only that temporary instance with the founder's
    explicit OK.
-5. **Refund wording** on cancelled paid bookings: say that refunds are done
+4. **Refund wording** on cancelled paid bookings: say that refunds are done
    by the studio.
-6. **Laptop backup** (**founder**): Time Machine or similar. Nothing
+5. **Laptop backup** (**founder**): Time Machine or similar. Nothing
    critical depends on it, but it's cheap.
 
 ## P2: Phase 5, hardening
@@ -67,6 +61,16 @@ Without these, a real studio can't safely go live.
 
 ## Later (when there is demand)
 
+- **SMS and WhatsApp** (**founder**: accounts). Decided 12 Dec 2026 to launch
+  with email only (live through Brevo since 11 Nov). When a studio asks:
+  - SMS: buy Brevo SMS credits and set the sender name (same API key);
+  - WhatsApp: approve the Meta templates `booking_confirmed` and
+    `booking_reminder` (text in `ONBOARDING.md`);
+  - then switch `SMS_PROVIDER` / `WHATSAPP_PROVIDER` from `log` in `ecs.tf`
+    and test the reminders;
+  - reword the booking form's phone hint (`book.phone_hint`), which now only
+    says the number is for contact. Email is required on online bookings
+    since 12 Dec because it is the only channel that sends.
 - Business plan and pitch deck review (**founder**): pricing and
   founding-partner terms in CLAUDE.md.
 - Multi-AZ RDS (about €14/month) and a second task (about €10/month) once
