@@ -65,7 +65,7 @@ export async function bookingPage(ctx: Ctx): Promise<Reply> {
 // Strings the browser script needs.
 const BOOKING_STRINGS: Partial<Record<MsgKey, true>> = Object.fromEntries(([
   'book.step_service', 'book.step_staff', 'book.step_time', 'book.step_details', 'book.step_pay', 'book.any_staff', 'book.any_staff_hint',
-  'book.no_slots', 'book.loading', 'book.change', 'book.name', 'book.phone', 'book.phone_hint', 'book.email', 'book.note', 'book.note_hint',
+  'book.no_slots', 'book.loading', 'book.change', 'book.name', 'book.phone', 'book.phone_hint', 'book.email', 'book.email_hint', 'book.note', 'book.note_hint',
   'book.privacy', 'book.marketing', 'book.continue', 'book.confirm', 'book.summary', 'book.total', 'book.deposit_now', 'book.full_now',
   'book.rest_at_studio', 'book.deposit_why', 'book.pay_online', 'book.pay_online_hint', 'book.pay_studio', 'book.pay_studio_hint', 'book.policy_short',
   'book.err.slot_unavailable', 'book.err.payment_required', 'book.err.payment_method_unavailable', 'book.err.payment_unavailable',
@@ -132,7 +132,7 @@ export async function apiCreateBooking(ctx: Ctx): Promise<Reply> {
   const start = new Date(startStr);
   const name = str(body, 'name', errs, { min: 2, max: 80 });
   const phone = phoneField(body, 'phone', errs);
-  const email = emailField(body, 'email', errs, false);
+  const email = emailField(body, 'email', errs, true); // confirmations and reminders go by email
   const note = str(body, 'note', errs, { max: 600, required: false });
   if (!bool(body, 'privacy')) errs.add('privacy', 'required');
   const payment = oneOf(body, 'payment', ['online', 'studio', 'none'] as const, errs, 'none');

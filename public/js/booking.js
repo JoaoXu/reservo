@@ -129,7 +129,8 @@
     if (d.name.trim().length < 2) e.name = T['field.required'];
     var digits = d.phone.replace(/[^\d+]/g, '');
     if (digits.replace(/\D/g, '').length < 9) e.phone = T['field.invalid'];
-    if (d.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(d.email)) e.email = T['field.invalid'];
+    if (!d.email.trim()) e.email = T['field.required'];
+    else if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(d.email.trim())) e.email = T['field.invalid'];
     if (!d.privacy) e.privacy = T['field.required'];
     state.errors = e;
     return Object.keys(e).length === 0;
@@ -265,7 +266,7 @@
     var out = [
       field('name', T['book.name'], { autocomplete: 'name', max: '80' }),
       field('phone', T['book.phone'], { type: 'tel', autocomplete: 'tel', inputmode: 'tel', hint: T['book.phone_hint'], max: '30' }),
-      field('email', T['book.email'], { type: 'email', autocomplete: 'email', max: '254' }),
+      field('email', T['book.email'], { type: 'email', autocomplete: 'email', hint: T['book.email_hint'], max: '254' }),
       field('note', T['book.note'], { multiline: true, hint: T['book.note_hint'], max: '600' }),
       el('div', { class: 'hp', 'aria-hidden': 'true' }, [el('label', {}, ['Website', el('input', { name: 'website', tabindex: '-1', autocomplete: 'off' })])]),
       el('label', { class: 'check-row' }, [

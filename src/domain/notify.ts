@@ -108,7 +108,7 @@ async function sendEmail(m: Outgoing): Promise<void> {
 }
 
 async function sendSms(m: Outgoing): Promise<void> {
-  if (config.notify.smsProvider === 'log') { log.info('sms (not sent)', { to: maskRecipient(m.to), text: m.text }); return; }
+  if (config.notify.smsProvider === 'log') { log.info('sms (not sent)', { to: maskRecipient(m.to), ...(config.isProd ? {} : { text: m.text }) }); return; }
   await postJson('https://api.brevo.com/v3/transactionalSMS/sms', { 'api-key': config.notify.brevoApiKey }, {
     sender: config.notify.smsSender.slice(0, 11),
     recipient: m.to.replace(/^\+/, ''),
@@ -118,7 +118,7 @@ async function sendSms(m: Outgoing): Promise<void> {
 }
 
 async function sendWhatsapp(m: Outgoing): Promise<void> {
-  if (config.notify.whatsappProvider === 'log' || !m.waTemplate) { log.info('whatsapp (not sent)', { to: maskRecipient(m.to), text: m.text }); return; }
+  if (config.notify.whatsappProvider === 'log' || !m.waTemplate) { log.info('whatsapp (not sent)', { to: maskRecipient(m.to), ...(config.isProd ? {} : { text: m.text }) }); return; }
   await postJson(`https://graph.facebook.com/v21.0/${config.notify.metaWhatsappPhoneId}/messages`, { authorization: `Bearer ${config.notify.metaWhatsappToken}` }, {
     messaging_product: 'whatsapp',
     to: m.to.replace(/^\+/, ''),

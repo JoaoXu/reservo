@@ -17,7 +17,7 @@ const { seedDemo } = await import('../scripts/seed-demo.ts');
 const { createAppServer } = await import('../src/server.ts');
 const { createBooking, BookingError, manageTokenFor } = await import('../src/domain/bookings.ts');
 const { tenantById, invalidateTenantCache } = await import('../src/domain/tenants.ts');
-const { runJobs } = await import('../src/domain/jobs.ts');
+const { runJobs, jobHousekeeping } = await import('../src/domain/jobs.ts');
 const { zonedToUtc, addDays, localDateStr } = await import('../src/lib/time.ts');
 const { applyClient, parseClientSpec } = await import('../src/domain/provision.ts');
 const { DEMO_FILE, seedDemoFile } = await import('../scripts/seed-demo.ts');
@@ -103,9 +103,16 @@ test('online booking with the demo checkout: slot held, MB WAY decline, then pai
   const slots = await (await realFetch(`${base}/api/slots?service=${serviceId}&date=${date}`)).json() as { slots: { start: string; staff: string[] }[] };
   assert.ok(slots.slots.length > 0);
   const slot = slots.slots[0];
+  // Confirmations and reminders go by email, so online bookings need one.
+  const details = { service: serviceId, start: slot.start, name: 'Ana Silva', phone: '912 111 222', privacy: true, payment: 'online', locale: 'pt' };
+  const noEmail = await realFetch(base + '/api/bookings', {
+    method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify(details),
+  });
+  assert.equal(noEmail.status, 422);
+  assert.deepEqual(Object.keys(((await noEmail.json()) as { fields: Record<string, string> }).fields), ['email']);
   const res = await realFetch(base + '/api/bookings', {
     method: 'POST', headers: { 'content-type': 'application/json', origin: base },
-    body: JSON.stringify({ service: serviceId, start: slot.start, name: 'Ana Silva', phone: '912 111 222', privacy: true, payment: 'online', locale: 'pt' }),
+    body: JSON.stringify({ ...details, email: 'ana@example.com' }),
   });
   assert.equal(res.status, 201);
   const created = await res.json() as { ref: string; status: string; next: string; paymentUrl: string };
@@ -133,6 +140,32 @@ test('online booking with the demo checkout: slot held, MB WAY decline, then pai
   assert.equal((await realFetch(`${base}/reserva/${created.ref}?t=wrong`)).status, 404);
   assert.equal((await realFetch(`${base}/reserva/${created.ref}?t=${token}`)).status, 200);
   assert.equal((await realFetch(`${base}/reserva/${created.ref}/calendario.ics?t=${token}`)).headers.get('content-type'), 'text/calendar; charset=utf-8');
+});
+
+test('GDPR: customers inactive for 24 months are anonymised, notes on their bookings included', async () => {
+  const { serviceId, ines } = await ids();
+  const [old] = await sql<{ id: string }[]>`
+    insert into customers (tenant_id, name, phone, email, notes, created_at)
+    values (${tenantId}, 'Cliente Antiga', '+351919000001', 'antiga@example.com', 'alergia a óleos', now() - interval '30 months') returning id`;
+  const [recent] = await sql<{ id: string }[]>`
+    insert into customers (tenant_id, name, phone, created_at)
+    values (${tenantId}, 'Cliente Recente', '+351919000002', now() - interval '30 months') returning id`;
+  const booking = (customerId: string, ref: string, monthsAgo: number) => sql`
+    insert into bookings (tenant_id, ref, customer_id, staff_id, service_id, starts_at, ends_at, blocked_until, status, price_cents, customer_note, manage_token_hash)
+    values (${tenantId}, ${ref}, ${customerId}, ${ines}, ${serviceId}, now() - make_interval(months => ${monthsAgo}),
+      now() - make_interval(months => ${monthsAgo}) + interval '1 hour', now() - make_interval(months => ${monthsAgo}) + interval '1 hour',
+      'completed', 5000, 'grávida de 5 meses', 'x')`;
+  await booking(old.id, 'GDPR01', 26);
+  await booking(recent.id, 'GDPR02', 3);
+
+  await jobHousekeeping();
+
+  const [c] = await sql`select name, phone, email, notes, anonymized_at is not null as anon from customers where id = ${old.id}`;
+  assert.deepEqual({ ...c }, { name: 'Cliente removido', phone: `anon-${old.id}`, email: null, notes: '', anon: true });
+  const notes = await sql`select ref, customer_note from bookings where ref in ('GDPR01', 'GDPR02') order by ref`;
+  assert.deepEqual(notes.map((r) => [r.ref, r.customer_note]), [['GDPR01', ''], ['GDPR02', 'grávida de 5 meses']], 'a customer who booked recently keeps everything');
+  const [r] = await sql`select anonymized_at from customers where id = ${recent.id}`;
+  assert.equal(r.anonymized_at, null);
 });
 
 test('cross-site POSTs are refused', async () => {

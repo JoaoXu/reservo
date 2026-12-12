@@ -81,15 +81,20 @@ export async function jobHousekeeping(): Promise<void> {
   const signups = await jobSignupHousekeeping();
   if (signups.drafts || signups.warned || signups.suspended) log.info('signup housekeeping', signups);
   await sql`delete from rate_limits where window_start < now() - interval '1 day'`;
-  const anon = await sql`
-    update customers c set name = 'Cliente removido', phone = 'anon-' || c.id, email = null, notes = '',
-      marketing_consent = false, anonymized_at = now()
-    where c.anonymized_at is null
-      and c.created_at < now() - make_interval(months => ${config.retentionMonths})
-      and not exists (
-        select 1 from bookings b where b.customer_id = c.id
-        and b.starts_at > now() - make_interval(months => ${config.retentionMonths}))
-    returning c.id`;
+  // Same as erasing a customer by hand: their notes on bookings go too.
+  const anon = await sql.begin(async (tx) => {
+    const rows = await tx`
+      update customers c set name = 'Cliente removido', phone = 'anon-' || c.id, email = null, notes = '',
+        marketing_consent = false, anonymized_at = now()
+      where c.anonymized_at is null
+        and c.created_at < now() - make_interval(months => ${config.retentionMonths})
+        and not exists (
+          select 1 from bookings b where b.customer_id = c.id
+          and b.starts_at > now() - make_interval(months => ${config.retentionMonths}))
+      returning c.id`;
+    if (rows.length) await tx`update bookings set customer_note = '' where customer_id in ${tx(rows.map((r) => r.id as string))} and customer_note <> ''`;
+    return rows;
+  });
   if (anon.length) log.info('anonymised inactive customers', { count: anon.length });
 }
 
