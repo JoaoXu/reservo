@@ -21,9 +21,9 @@ Without these, a real studio can't safely go live.
    `src/legal/dpa.pt.md`, shown on `/dpa` (version `dpa-2026-12`). New
    businesses accept it at sign-up; existing ones get a dashboard notice
    (owner only). Online booking notes need explicit health-data consent.
-   Left (**founder**): set `LEGAL_NAME`, `LEGAL_NIF`, `LEGAL_ADDRESS` (annex I
-   shows "[a indicar]" until then); check the AWS, Brevo and Zoho DPAs are
-   accepted. The terms of service (`/termos`) are still a placeholder.
+   Annex I names the founder as a sole trader (Terraform `legal_*`, set 12
+   Dec; `/dpa` is `noindex`). Left (**founder**): check the AWS, Brevo and
+   Zoho DPAs are accepted. The terms of service (`/termos`) are still a placeholder.
 3. **RDS restore test**: restore a snapshot to a temporary instance, check
    the data, and delete only that temporary instance with the founder's
    explicit OK.
