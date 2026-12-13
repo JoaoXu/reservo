@@ -24,7 +24,7 @@ import {
 import {
   dpaPage, signInPage, signInSubmit, signupPreview, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
 } from './web/signup.ts';
-import { adminSlots, agenda, bookingAction, bookingDetail, bookingList, bookingPay, newBookingForm, newBookingSubmit } from './web/admin/bookings.ts';
+import { adminSlots, agenda, bookingAction, bookingDetail, bookingList, bookingPay, bookingRefund, newBookingForm, newBookingSubmit } from './web/admin/bookings.ts';
 import { serviceForm, serviceSave, servicesPage, staffForm, staffSave, teamPage, timeOffAdd, timeOffDelete, timeOffPage } from './web/admin/catalog.ts';
 import { settingsPage, settingsSave, stripeOnboard, stripeReturn } from './web/admin/settings.ts';
 import { pageAdd, pageDelete, pageDeleteConfirm, pageMove, siteAdminPage, siteDiscard, sitePublish, siteRestore, siteSave } from './web/admin/site.ts';
@@ -136,6 +136,7 @@ const site = new Router()
   .get('/admin/bookings/:id', a(bookingDetail))
   .post('/admin/bookings/:id/action', a(bookingAction))
   .post('/admin/bookings/:id/pay', a(bookingPay))
+  .post('/admin/bookings/:id/refund', o(bookingRefund))
   .get('/admin/api/slots', a(adminSlots))
   .get('/admin/services', a(servicesPage))
   .get('/admin/services/new', o((ctx) => serviceForm(ctx)))

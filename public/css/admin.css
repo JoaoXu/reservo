@@ -375,3 +375,7 @@ form.panel { margin-top: 24px; }
   margin: 0 0 16px; padding: 10px 14px; border-radius: 10px; background: #2b2118; color: #fff7e8; font-size: 0.92rem; }
 .adm-impersonating p { margin: 0; }
 .adm-impersonating .btn { background: transparent; color: inherit; border-color: color-mix(in oklab, #fff7e8 50%, transparent); }
+
+/* Refunds on the booking page */
+.refund-form { margin-top: 8px; }
+.refund-failed { color: var(--danger, #a3261b); font-weight: 600; }

@@ -113,6 +113,11 @@ export function formatDateLong(d: Date, tz: string, locale = 'pt'): string {
   return fmt(intlLocale(locale), tz, { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
 }
 
+/** "13 de dezembro" / "13 December": a past day in a sentence. */
+export function formatDayMonth(d: Date, tz: string, locale = 'pt'): string {
+  return fmt(intlLocale(locale), tz, { day: 'numeric', month: 'long' }).format(d);
+}
+
 export function formatDateShort(d: Date, tz: string, locale = 'pt'): string {
   return fmt(intlLocale(locale), tz, { weekday: 'short', day: 'numeric', month: 'short' }).format(d);
 }

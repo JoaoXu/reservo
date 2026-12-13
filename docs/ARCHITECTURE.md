@@ -139,8 +139,16 @@ EventBridge, all in Terraform (`deploy/aws/`).
   body with a 5-minute replay window. Events only trigger a re-read of the
   session from Stripe; the payload is never trusted for amounts or status.
 - The Stripe client is plain `fetch` (no SDK), with idempotency keys on every
-  create. Refunds are made in the business's Stripe Dashboard; a full refund
-  shows up on the booking through the `charge.refunded` webhook.
+  create.
+- **Refunds** (`src/domain/payments/refunds.ts`): made by the platform on the
+  business's account (customer cancels in time: automatic; owner cancels:
+  their choice; booking page: full or partial). Each is stored as
+  `requested` first and sent with its row id as the idempotency key; the
+  refunds job retries unanswered requests (reading Stripe's list first),
+  follows pending ones and emails the owner about failures. `charge.refunded`
+  re-reads the payment's refunds from Stripe, so Dashboard refunds (partial
+  too) show up as `stripe_dashboard`. `applyRefundTotals` keeps
+  `payments.refunded_cents` and `bookings.paid_cents` (money held) in step.
 
 ## Web security
 

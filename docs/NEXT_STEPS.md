@@ -37,8 +37,11 @@ Without these, a real studio can't safely go live.
    allows it, with 14 days' notice).
 3. **RDS restore test.** Done 13 Dec 2026: point-in-time restore in 8.5
    minutes, row counts identical (steps in `deploy/aws/README.md`).
-4. **Refund wording** on cancelled paid bookings: say that refunds are done
-   by the studio.
+4. **Refunds.** Done 13 Dec 2026: automatic refund when a customer cancels
+   in time; refund-or-keep choice when the owner cancels; full or partial
+   refunds from the booking page; Stripe Dashboard refunds picked up by
+   webhook; failures emailed to the owner; terms 4.5 and DPA A.3 updated
+   (versions `termos-2026-12-13`, `dpa-2026-12-13`).
 5. **Laptop backup** (**founder**): Time Machine or similar. Nothing
    critical depends on it, but it's cheap.
 

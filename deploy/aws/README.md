@@ -134,8 +134,10 @@ The webhook endpoint (Stripe Dashboard › Developers › Webhooks): URL
 `https://app.<domain>/hooks/stripe`, **events on connected accounts**, events
 `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
 `checkout.session.async_payment_failed`, `checkout.session.expired`,
-`charge.refunded`, `account.updated`. Test mode and live mode each have their
-own key and endpoint. $0.80/month for the two secrets.
+`charge.refunded`, `account.updated`. Optional: `charge.refund.updated` makes a
+refund that fails days later show up at once (otherwise the refunds job finds
+it within 10 minutes). Test mode and live mode each have their own key and
+endpoint. $0.80/month for the two secrets.
 
 ## Restoring the database
 

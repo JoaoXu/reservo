@@ -4,11 +4,12 @@
 import { sql } from '../db.ts';
 import { config } from '../config.ts';
 import { log } from '../lib/log.ts';
-import { t, type Locale, type MsgKey } from '../lib/i18n.ts';
+import { refundFailureText, t, type Locale, type MsgKey } from '../lib/i18n.ts';
 import { formatDateLong, formatMoney, formatTime } from '../lib/time.ts';
 import { escapeHtml } from '../lib/html.ts';
 import { bookingView, manageTokenFor, manageUrl, type BookingView } from './bookings.ts';
 import { tenantBaseUrl, tenantById, type Tenant } from './tenants.ts';
+import { refundsForBooking } from './payments/refunds.ts';
 
 type Channel = 'email' | 'sms' | 'whatsapp';
 
@@ -205,14 +206,36 @@ export async function notifyReminder(tenantId: string, bookingId: string): Promi
     { template: config.notify.waTemplateReminder, params: [v.name, v.service, v.when, v.link] });
 }
 
+/**
+ * A cancelled booking: the customer always gets a message (with the refund, if
+ * one is on its way); the owner too when the customer cancelled.
+ */
 export async function notifyCancelled(tenantId: string, bookingId: string, by: 'customer' | 'owner'): Promise<void> {
   const ctx = await load(tenantId, bookingId);
   if (!ctx) return;
   const { tenant, b } = ctx;
+  const refunded = (await refundsForBooking(b.id))
+    .filter((r) => (r.reason === 'customer_cancelled' || r.reason === 'owner_cancelled') && r.status !== 'failed' && r.status !== 'canceled')
+    .reduce((sum, r) => sum + r.amount_cents, 0);
   const v = varsFor(tenant, b, '');
-  if (by === 'owner') await toCustomer(tenant, b, 'cancelled', 'msg.cancel_subject', 'msg.cancel_body', v);
-  else await toOwner(tenant, b, 'owner_cancel', 'msg.owner_cancel_subject', 'msg.owner_cancel_body', {
+  await toCustomer(tenant, b, 'cancelled', 'msg.cancel_subject', 'msg.cancel_body', {
+    ...v, refund: refunded ? t(b.locale, 'msg.refund_line', { amount: formatMoney(refunded, b.locale) }) : '',
+  });
+  if (by === 'customer') await toOwner(tenant, b, 'owner_cancel', 'msg.owner_cancel_subject', 'msg.owner_cancel_body', {
     ...v, name: b.customer_name, admin: `${tenantBaseUrl(tenant)}/admin/bookings/${b.id}`,
+    refund: refunded ? t(tenant.default_locale, 'msg.owner_refund_line', { amount: formatMoney(refunded, tenant.default_locale) }) : '',
+  });
+}
+
+/** A refund the platform asked for and Stripe refused: the owner has to sort it out. */
+export async function notifyRefundFailed(tenantId: string, bookingId: string, amountCents: number, reason: string | null): Promise<void> {
+  const ctx = await load(tenantId, bookingId);
+  if (!ctx) return;
+  const { tenant, b } = ctx;
+  const l = tenant.default_locale;
+  await toOwner(tenant, b, 'owner_refund_failed', 'msg.owner_refund_failed_subject', 'msg.owner_refund_failed_body', {
+    ...varsFor(tenant, b, ''), name: b.customer_name, amount: formatMoney(amountCents, l),
+    reason: refundFailureText(l, reason), admin: `${tenantBaseUrl(tenant)}/admin/bookings/${b.id}`,
   });
 }
 

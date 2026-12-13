@@ -4,9 +4,10 @@
 import { sql } from '../db.ts';
 import { log } from '../lib/log.ts';
 import { notifyCancelled, notifyConfirmed, notifyLatePayment } from './notify.ts';
-import { applyPaymentOutcome, closeCheckout, markRefunded, stripeState, type OutcomeResult, type PaymentRow } from './payments/index.ts';
+import { applyPaymentOutcome, closeCheckout, stripeState, type OutcomeResult, type PaymentRow } from './payments/index.ts';
+import { refundBooking, syncRefunds } from './payments/refunds.ts';
 import { methodFromStripe, type CheckoutState, type StripeEvent } from './payments/stripe.ts';
-import { releaseUnpaid } from './bookings.ts';
+import { cancelBooking, releaseUnpaid } from './bookings.ts';
 import { invalidateTenantCache, tenantById, type Tenant } from './tenants.ts';
 import type { CreatedBooking } from './bookings.ts';
 
@@ -33,6 +34,27 @@ export async function settlePayment(p: PaymentRow, outcome: 'paid' | 'failed' | 
 
 export function afterBookingCancelled(tenantId: string, bookingId: string, by: 'customer' | 'owner'): void {
   background('notify cancelled', notifyCancelled(tenantId, bookingId, by));
+}
+
+/**
+ * Cancels a booking, refunds its online payments when asked, then tells the
+ * customer (and the owner, if the customer cancelled), with the refund in the
+ * message. A customer can only cancel inside the cancellation window, so a
+ * customer cancellation is always refunded. Returns false if the booking
+ * wasn't active any more.
+ */
+export async function cancelAndRefund(t: Tenant, bookingId: string, by: 'customer' | 'owner', opts: { refund: boolean; userId?: string | null }): Promise<boolean> {
+  if (!(await cancelBooking(t.id, bookingId, by, opts.userId ?? null))) return false;
+  if (opts.refund) {
+    try {
+      await refundBooking(t, bookingId, by === 'customer' ? 'customer_cancelled' : 'owner_cancelled', opts.userId ?? null);
+    } catch (err) {
+      // The cancellation stands; a refund that couldn't even be recorded shows on the booking for the owner.
+      log.error('refund after cancellation failed', { tenant: t.slug, booking: bookingId, err });
+    }
+  }
+  afterBookingCancelled(t.id, bookingId, by);
+  return true;
 }
 
 /**
@@ -111,9 +133,16 @@ export async function handleStripeEvent(e: StripeEvent): Promise<string> {
     if (!p) return 'unknown session';
     return `checkout ${await refreshPayment(t, p)}`;
   }
-  if (e.type === 'charge.refunded') {
+  // Refund events (charge.refunded is subscribed; charge.refund.updated and
+  // refund.* work too if added to the endpoint). Like checkouts, the refunds
+  // are read back from Stripe rather than taken from the event.
+  if (e.type === 'charge.refunded' || e.type === 'charge.refund.updated' || e.type.startsWith('refund.')) {
     const intent = typeof o.payment_intent === 'string' ? o.payment_intent : '';
-    return intent && o.refunded === true && (await markRefunded(t.id, intent, Number(o.amount_refunded))) ? 'refunded' : 'partial refund ignored';
+    if (!intent) return 'no payment intent';
+    const [p] = await sql<PaymentRow[]>`select * from payments where tenant_id = ${t.id} and provider = 'stripe' and stripe_payment_intent = ${intent}`;
+    if (!p) return 'unknown payment';
+    await syncRefunds(t, p);
+    return 'refunds synced';
   }
   return 'ignored';
 }

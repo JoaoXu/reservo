@@ -4,16 +4,17 @@ import { config } from '../config.ts';
 import { sql } from '../db.ts';
 import { html, jsonForScript } from '../lib/html.ts';
 import { t, tb, loc, type Locale, type MsgKey } from '../lib/i18n.ts';
-import { formatDateLong, formatMoney, formatTime, isDateStr, localDateStr, addDays } from '../lib/time.ts';
+import { formatDateLong, formatDayMonth, formatMoney, formatTime, isDateStr, localDateStr, addDays } from '../lib/time.ts';
 import { FieldErrors, bool, email as emailField, isUuid, oneOf, phone as phoneField, str } from '../lib/validate.ts';
 import { HttpError, checkSameOrigin, htmlReply, jsonReply, readBody, redirect, type Ctx, type Reply } from '../http/core.ts';
 import { enforceRateLimit } from '../http/guards.ts';
 import {
-  BookingError, bookingView, canCustomerCancel, cancelBooking, checkManageToken, createBooking, getSlots,
+  BookingError, bookingView, canCustomerCancel, checkManageToken, createBooking, getSlots,
   listServices, listStaff, paymentsForBooking, serviceStaffMap, type BookingView,
 } from '../domain/bookings.ts';
 import { amountDue, onlinePaymentsOn, type PaymentRow } from '../domain/payments/index.ts';
-import { abandonCheckout, afterBookingCancelled, afterBookingCreated, refreshPayment } from '../domain/events.ts';
+import { abandonCheckout, afterBookingCreated, cancelAndRefund, refreshPayment } from '../domain/events.ts';
+import { refundableCents, refundsForBooking, type RefundRow } from '../domain/payments/refunds.ts';
 import { log } from '../lib/log.ts';
 import { sitePage, whatsappLink } from './layout.ts';
 
@@ -289,6 +290,15 @@ export async function manageBookingPage(ctx: Ctx): Promise<Reply> {
   const remaining = Math.max(0, b.price_cents - b.paid_cents);
   const wa = whatsappLink(c.whatsapp, `${l === 'en' ? 'Hello, about my booking' : 'Olá, sobre a minha marcação'} ${b.ref}`);
   const justCancelled = ctx.query.get('cancelado') === '1';
+  const [payments, refunds] = await Promise.all([paymentsForBooking(b.id), refundsForBooking(b.id)]);
+  // Cancelling online is only possible inside the window, and is always refunded.
+  const refundOnCancel = payments.reduce((sum, p) => sum + refundableCents(p, refunds), 0);
+  const refundText = (r: RefundRow): string => {
+    const amount = formatMoney(r.amount_cents, l);
+    if (r.status === 'succeeded') return t(l, 'booking.refund_done', { amount, date: formatDayMonth(r.updated_at, tenant.timezone, l) });
+    if (r.status === 'failed') return t(l, 'booking.refund_failed', { amount });
+    return t(l, 'booking.refund_pending', { amount });
+  };
 
   const body = html`<section class="section ticket-wrap">
     <article class="ticket" data-status="${b.status}">
@@ -299,13 +309,14 @@ export async function manageBookingPage(ctx: Ctx): Promise<Reply> {
         <div><dt>${t(l, 'booking.with')}</dt><dd>${b.staff_name}</dd></div>
         ${c.address ? html`<div><dt>${t(l, 'booking.where')}</dt><dd>${tenant.name}, ${c.address}</dd></div>` : ''}
         ${b.paid_cents > 0 ? html`<div><dt>${t(l, 'booking.paid')}</dt><dd>${formatMoney(b.paid_cents, l)}</dd></div>` : ''}
+        ${refunds.filter((r) => r.status !== 'canceled').map((r) => html`<div><dt>${t(l, 'booking.refund')}</dt><dd>${refundText(r)}</dd></div>`)}
         ${b.status === 'confirmed' && remaining > 0 ? html`<div><dt>${t(l, 'booking.due_on_day')}</dt><dd>${formatMoney(remaining, l)}</dd></div>` : ''}
         <div><dt>${t(l, 'booking.ref')}</dt><dd class="ticket-ref">${b.ref}</dd></div>
       </dl>
       ${b.status === 'confirmed' ? html`<div class="ticket-actions">
         <a class="btn" href="/reserva/${b.ref}/calendario.ics?t=${token}">${t(l, 'booking.add_calendar')}</a>
         ${canCancel
-          ? html`<form method="post" action="/reserva/${b.ref}/cancelar?t=${token}" class="cancel-form" data-confirm="${t(l, 'booking.cancel_confirm')}">
+          ? html`<form method="post" action="/reserva/${b.ref}/cancelar?t=${token}" class="cancel-form" data-confirm="${refundOnCancel > 0 ? t(l, 'booking.cancel_confirm_refund', { amount: formatMoney(refundOnCancel, l) }) : t(l, 'booking.cancel_confirm')}">
               <button class="btn btn-quiet" type="submit">${t(l, 'booking.cancel')}</button></form>`
           : html`<p class="muted">${t(l, 'booking.cancel_too_late', { hours: tenant.cancel_window_hours })}</p>`}
       </div>` : ''}
@@ -322,7 +333,7 @@ export async function cancelByCustomer(ctx: Ctx): Promise<Reply> {
   const b = await bookingFromToken(ctx);
   const token = ctx.query.get('t') ?? '';
   if (!canCustomerCancel(tenant, b)) return redirect(`/reserva/${b.ref}?t=${encodeURIComponent(token)}`);
-  if (await cancelBooking(tenant.id, b.id, 'customer')) afterBookingCancelled(tenant.id, b.id, 'customer');
+  await cancelAndRefund(tenant, b.id, 'customer', { refund: true });
   return redirect(`/reserva/${b.ref}?t=${encodeURIComponent(token)}&cancelado=1`);
 }
 

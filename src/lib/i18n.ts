@@ -103,6 +103,11 @@ const pt = {
   'booking.add_calendar': 'Adicionar ao calendário',
   'booking.cancel': 'Cancelar marcação',
   'booking.cancel_confirm': 'Tem a certeza? O horário fica livre para outra pessoa.',
+  'booking.cancel_confirm_refund': 'Tem a certeza? O horário fica livre para outra pessoa e devolvemos {amount} pelo meio de pagamento que usou.',
+  'booking.refund': 'Devolução',
+  'booking.refund_pending': '{amount}, em curso. Pode demorar alguns dias úteis a aparecer na sua conta.',
+  'booking.refund_done': '{amount}, feita a {date}. Pode demorar alguns dias úteis a aparecer na sua conta.',
+  'booking.refund_failed': '{amount}: o estúdio vai contactá-lo para concluir a devolução.',
   'booking.cancel_too_late': 'Para cancelar a menos de {hours} h, contacte-nos.',
   'booking.cancelled_ok': 'A marcação foi cancelada.',
   'booking.contact': 'Dúvidas? Fale connosco',
@@ -114,13 +119,17 @@ const pt = {
   'msg.reminder_subject': 'Lembrete: {service} amanhã às {time}',
   'msg.reminder_body': 'Olá {name}, lembramos a sua marcação de {service} amanhã, {when}, no {studio}.\nSe não puder vir, cancele aqui: {link}',
   'msg.cancel_subject': 'Marcação cancelada: {service}, {when}',
-  'msg.cancel_body': 'Olá {name}, a sua marcação de {service} em {when} foi cancelada. Para marcar de novo: {site}',
+  'msg.cancel_body': 'Olá {name}, a sua marcação de {service} em {when} foi cancelada.{refund}\nPara marcar de novo: {site}',
+  'msg.refund_line': ' Devolvemos {amount} pelo meio de pagamento que usou; pode demorar alguns dias úteis a aparecer na sua conta.',
   'msg.owner_new_subject': 'Nova marcação: {service}, {when}',
   'msg.owner_new_body': '{name} ({phone}) marcou {service} com {staff} para {when}. Pago: {paid}.\n{admin}',
   'msg.owner_cancel_subject': 'Cancelamento: {service}, {when}',
-  'msg.owner_cancel_body': '{name} cancelou {service} de {when}.\n{admin}',
+  'msg.owner_cancel_body': '{name} cancelou {service} de {when}.{refund}\n{admin}',
+  'msg.owner_refund_line': ' Cancelou dentro do prazo, por isso foram devolvidos automaticamente {amount} da sua conta Stripe.',
+  'msg.owner_refund_failed_subject': 'Devolução falhou: marcação {ref}',
+  'msg.owner_refund_failed_body': 'Não foi possível devolver {amount} a {name} (marcação {ref}, {when}): {reason}\nPode tentar de novo na página da marcação ou fazer a devolução no painel da Stripe.\n{admin}',
   'msg.owner_late_subject': 'Atenção: pagamento recebido depois do prazo',
-  'msg.owner_late_body': '{name} pagou {amount} pela marcação {ref} ({when}) depois de o horário ter sido libertado e ocupado. Contacte o cliente para remarcar ou devolver.\n{admin}',
+  'msg.owner_late_body': '{name} pagou {amount} pela marcação {ref} ({when}) depois de o horário ter sido libertado e ocupado. Contacte o cliente para remarcar, ou devolva o pagamento na página da marcação.\n{admin}',
 
   // Business type. "key@type" overrides "key" for that type (see tb()); the
   // plain key is the massage wording.
@@ -263,6 +272,11 @@ const en: Record<MsgKey, string> = {
   'booking.add_calendar': 'Add to calendar',
   'booking.cancel': 'Cancel booking',
   'booking.cancel_confirm': 'Are you sure? The time will be offered to someone else.',
+  'booking.cancel_confirm_refund': 'Are you sure? The time will be offered to someone else and we’ll refund {amount} to the payment method you used.',
+  'booking.refund': 'Refund',
+  'booking.refund_pending': '{amount}, on its way. It can take a few working days to show in your account.',
+  'booking.refund_done': '{amount}, made on {date}. It can take a few working days to show in your account.',
+  'booking.refund_failed': '{amount}: the studio will contact you to complete the refund.',
   'booking.cancel_too_late': 'To cancel less than {hours} h before, please contact us.',
   'booking.cancelled_ok': 'Your booking was cancelled.',
   'booking.contact': 'Questions? Get in touch',
@@ -273,13 +287,17 @@ const en: Record<MsgKey, string> = {
   'msg.reminder_subject': 'Reminder: {service} tomorrow at {time}',
   'msg.reminder_body': 'Hi {name}, a reminder of your {service} tomorrow, {when}, at {studio}.\nIf you can’t make it, cancel here: {link}',
   'msg.cancel_subject': 'Booking cancelled: {service}, {when}',
-  'msg.cancel_body': 'Hi {name}, your {service} on {when} was cancelled. To book again: {site}',
+  'msg.cancel_body': 'Hi {name}, your {service} on {when} was cancelled.{refund}\nTo book again: {site}',
+  'msg.refund_line': ' We’re refunding {amount} to the payment method you used; it can take a few working days to show in your account.',
   'msg.owner_new_subject': 'New booking: {service}, {when}',
   'msg.owner_new_body': '{name} ({phone}) booked {service} with {staff} for {when}. Paid: {paid}.\n{admin}',
   'msg.owner_cancel_subject': 'Cancellation: {service}, {when}',
-  'msg.owner_cancel_body': '{name} cancelled {service} on {when}.\n{admin}',
+  'msg.owner_cancel_body': '{name} cancelled {service} on {when}.{refund}\n{admin}',
+  'msg.owner_refund_line': ' They cancelled in time, so {amount} was refunded automatically from your Stripe account.',
+  'msg.owner_refund_failed_subject': 'Refund failed: booking {ref}',
+  'msg.owner_refund_failed_body': 'We couldn’t refund {amount} to {name} (booking {ref}, {when}): {reason}\nYou can try again on the booking’s page or refund in the Stripe Dashboard.\n{admin}',
   'msg.owner_late_subject': 'Action needed: payment received after the deadline',
-  'msg.owner_late_body': '{name} paid {amount} for booking {ref} ({when}) after the slot had been released and taken. Contact the customer to rebook or refund.\n{admin}',
+  'msg.owner_late_body': '{name} paid {amount} for booking {ref} ({when}) after the slot had been released and taken. Contact the customer to rebook, or refund the payment on the booking’s page.\n{admin}',
 
   'biz.category': 'Massage',
   'biz.category@salon': 'Hair salon',
@@ -355,4 +373,27 @@ const TOWN_ARTICLE: Record<string, 'no' | 'na'> = Object.fromEntries([
 export function inTown(town: string, l: Locale = 'pt'): string {
   if (l === 'en') return `in ${town}`;
   return `${TOWN_ARTICLE[town.trim().toLowerCase()] ?? 'em'} ${town}`;
+}
+
+/**
+ * Why Stripe refused or failed a refund, for the owner. Codes are Stripe's
+ * (API error codes and refund failure reasons) plus a few of ours.
+ */
+export function refundFailureText(l: Locale, code: string | null): string {
+  const pt: Record<string, [string, string]> = {
+    charge_already_refunded: ['o pagamento já tinha sido devolvido na Stripe.', 'the payment had already been refunded in Stripe.'],
+    charge_disputed: ['o cliente abriu uma disputa deste pagamento; trate-a no painel da Stripe.', 'the customer disputed this payment; handle it in the Stripe Dashboard.'],
+    charge_for_pending_refund_disputed: ['o cliente abriu uma disputa deste pagamento; trate-a no painel da Stripe.', 'the customer disputed this payment; handle it in the Stripe Dashboard.'],
+    insufficient_funds: ['o saldo da conta Stripe não chega para a devolução.', 'the Stripe balance doesn’t cover the refund.'],
+    balance_insufficient: ['o saldo da conta Stripe não chega para a devolução.', 'the Stripe balance doesn’t cover the refund.'],
+    lost_or_stolen_card: ['o cartão do cliente já não está ativo; combine outra forma de devolução com o cliente.', 'the customer’s card is no longer active; agree another way to refund with them.'],
+    expired_or_canceled_card: ['o cartão do cliente já não está ativo; combine outra forma de devolução com o cliente.', 'the customer’s card is no longer active; agree another way to refund with them.'],
+    declined: ['o banco do cliente recusou a devolução.', 'the customer’s bank declined the refund.'],
+    no_stripe_account: ['a conta Stripe já não está ligada ao painel.', 'the Stripe account is no longer connected to the dashboard.'],
+    no_payment_intent: ['a Stripe não tem a referência deste pagamento.', 'Stripe has no reference for this payment.'],
+    stripe_unreachable: ['não foi possível contactar a Stripe durante 24 horas.', 'Stripe couldn’t be reached for 24 hours.'],
+  };
+  const known = code ? pt[code] : undefined;
+  if (known) return l === 'en' ? known[1] : known[0];
+  return l === 'en' ? `Stripe refused the refund (${code ?? 'unknown'}).` : `a Stripe recusou a devolução (${code ?? 'motivo desconhecido'}).`;
 }

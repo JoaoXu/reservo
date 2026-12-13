@@ -202,7 +202,11 @@ test('Stripe: connecting the business, checkout on its own account, webhooks, ca
   // A small fake of the Stripe API: sessions and payment intents in memory.
   type S = { id: string; url: string; status: string; payment_status: string; amount_total: number; payment_intent: Record<string, unknown> | null };
   const sessions = new Map<string, S>();
-  const calls: { method: string; path: string; account: string | null; params: URLSearchParams; json?: Record<string, any> }[] = [];
+  const calls: { method: string; path: string; account: string | null; key: string | null; params: URLSearchParams; json?: Record<string, any> }[] = [];
+  // Refunds: 'ok' succeeds at once, 'pending' waits, 'refuse' is a Stripe 400, 'down' a network failure.
+  type R = { id: string; amount: number; status: string; payment_intent: string | null; failure_reason: string | null; metadata: Record<string, string>; key?: string };
+  const stripeRefunds: R[] = [];
+  let refundMode: 'ok' | 'pending' | 'refuse' | 'down' = 'ok';
   let n = 0;
   const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -213,7 +217,19 @@ test('Stripe: connecting the business, checkout on its own account, webhooks, ca
     const params = new URLSearchParams(method === 'POST' && !v2 ? String(init?.body ?? '') : url.search);
     const headers = init?.headers as Record<string, string>;
     const account = headers['stripe-account'] ?? null;
-    calls.push({ method, path: url.pathname, account, params, json: v2 && init?.body ? JSON.parse(String(init.body)) : undefined });
+    calls.push({ method, path: url.pathname, account, key: headers['idempotency-key'] ?? null, params, json: v2 && init?.body ? JSON.parse(String(init.body)) : undefined });
+    if (url.pathname === '/v1/refunds' && method === 'POST') {
+      if (refundMode === 'down') throw new TypeError('fetch failed');
+      if (refundMode === 'refuse') return json({ error: { message: 'Charge has already been refunded.', code: 'charge_already_refunded' } }, 400);
+      const key = headers['idempotency-key'];
+      const same = stripeRefunds.find((r) => r.key === key);
+      if (same) return json(same);
+      const r: R = { id: `re_${++n}`, amount: Number(params.get('amount')), status: refundMode === 'pending' ? 'pending' : 'succeeded', payment_intent: params.get('payment_intent'),
+        failure_reason: null, metadata: { refund_id: params.get('metadata[refund_id]') ?? '', payment_id: params.get('metadata[payment_id]') ?? '' }, key };
+      stripeRefunds.push(r);
+      return json(r);
+    }
+    if (url.pathname === '/v1/refunds' && method === 'GET') return json({ data: stripeRefunds.filter((r) => r.payment_intent === url.searchParams.get('payment_intent')) });
     if (v2 && !headers['stripe-version']) return json({ error: { message: 'Stripe-Version required', code: 'invalid_request' } }, 400);
     const m = url.pathname.match(/^\/v1\/checkout\/sessions\/([^/]+)(\/expire)?$/);
     if (url.pathname === '/v2/core/accounts' && method === 'POST') return json({ id: 'acct_fake1', object: 'v2.core.account' });
@@ -304,10 +320,13 @@ test('Stripe: connecting the business, checkout on its own account, webhooks, ca
     const [cp] = await sql<{ method: string; stripe_payment_intent: string }[]>`select method, stripe_payment_intent from payments where booking_id = ${cardId}`;
     assert.deepEqual(cp, { method: 'card', stripe_payment_intent: `pi_${cardSession}` });
 
-    // A full refund in the business's Stripe Dashboard shows up on the booking.
+    // A full refund in the business's Stripe Dashboard shows up on the booking (read back from Stripe; retries change nothing).
+    stripeRefunds.push({ id: 're_dashboard', amount: 1650, status: 'succeeded', payment_intent: `pi_${cardSession}`, failure_reason: null, metadata: {} });
+    await event('charge.refunded', { id: 'ch_1', payment_intent: `pi_${cardSession}`, refunded: true, amount_refunded: 1650 });
     await event('charge.refunded', { id: 'ch_1', payment_intent: `pi_${cardSession}`, refunded: true, amount_refunded: 1650 });
     assert.equal((await bookingOf(cardId)).paid_cents, 0);
-    assert.equal((await sql<{ status: string }[]>`select status from payments where booking_id = ${cardId}`)[0].status, 'refunded');
+    assert.deepEqual((await sql`select status, refunded_cents from payments where booking_id = ${cardId}`)[0], { status: 'refunded', refunded_cents: 1650 });
+    assert.deepEqual((await sql`select r.reason, r.status from refunds r join payments p on p.id = r.payment_id where p.booking_id = ${cardId}`).map((r) => `${r.reason} ${r.status}`), ['stripe_dashboard succeeded']);
 
     // "Back" on Stripe's page: the session is expired at Stripe and the slot freed.
     const leave = await createBooking(tenant, { serviceId, staffId: ines, start: zonedToUtc(day, 16 * 60, 'Europe/Lisbon'), customer: customer('+351913777001'), source: 'online', payment: 'online' });
@@ -335,6 +354,103 @@ test('Stripe: connecting the business, checkout on its own account, webhooks, ca
     await sql`update payments set created_at = now() - interval '5 minutes' where id = ${missed.payment!.id}`;
     await runJobs();
     assert.equal((await bookingOf(missed.booking.id)).status, 'confirmed');
+
+    // --- Refunds -----------------------------------------------------------
+    let made = 0;
+    const paidBooking = async (phone: string) => {
+      const i = made++; // Thursdays 1–3 weeks after `day`, 14:30 and 17:30 (inside Inês's hours and the 60-day limit)
+      const c = await createBooking(tenant, { serviceId, staffId: ines, start: zonedToUtc(addDays(day, 7 * (1 + Math.floor(i / 2))), i % 2 ? 17 * 60 + 30 : 14 * 60 + 30, 'Europe/Lisbon'), customer: customer(phone), source: 'online', payment: 'online' });
+      pay(c.payment!.provider_request_id!, 'card');
+      await event('checkout.session.completed', { id: c.payment!.provider_request_id! });
+      assert.equal((await bookingOf(c.booking.id)).status, 'confirmed');
+      return c;
+    };
+    const refundRows = async (bookingId: string) => [...await sql<{ reason: string; status: string; amount_cents: number; failure_reason: string | null }[]>`
+      select r.reason, r.status, r.amount_cents, r.failure_reason from refunds r join payments p on p.id = r.payment_id where p.booking_id = ${bookingId} order by r.created_at`];
+    const customerCancel = (c: { booking: { ref: string }; manageToken: string }) =>
+      realFetch(`${base}/reserva/${c.booking.ref}/cancelar?t=${c.manageToken}`, { method: 'POST', redirect: 'manual', headers: { origin: base } });
+    const ownerPost = async (path: string, form: Record<string, string>) => call('POST', path, { cookie, form: { _csrf: await csrf('localhost', cookie), ...form } });
+
+    // A customer cancelling in time is refunded automatically, on the business's account, once.
+    const self = await paidBooking('+351913777101');
+    const before = await call('GET', `/reserva/${self.booking.ref}?t=${self.manageToken}`);
+    assert.ok(before.text.includes('devolvemos 16,50'), 'the confirm dialog says what comes back');
+    assert.equal((await customerCancel(self)).status, 303);
+    const sent = calls.filter((c) => c.path === '/v1/refunds' && c.method === 'POST').at(-1)!;
+    assert.equal(sent.account, 'acct_fake1');
+    assert.equal(sent.params.get('payment_intent'), `pi_${self.payment!.provider_request_id}`);
+    assert.equal(sent.params.get('amount'), '1650');
+    assert.match(sent.key!, /^refund-[0-9a-f-]{36}$/, 'an idempotency key, so a retry can never pay twice');
+    assert.deepEqual(await refundRows(self.booking.id), [{ reason: 'customer_cancelled', status: 'succeeded', amount_cents: 1650, failure_reason: null }]);
+    assert.equal((await bookingOf(self.booking.id)).paid_cents, 0);
+    const after = await call('GET', `/reserva/${self.booking.ref}?t=${self.manageToken}&cancelado=1`);
+    assert.match(after.text, /Devolução<\/dt><dd>16,50\s*€, feita a/);
+    let sentTo: string[] = [];
+    for (let i = 0; i < 40 && sentTo.length < 2; i++) { // messages go out in the background, customer first
+      if (i) await new Promise((r) => setTimeout(r, 50));
+      sentTo = (await sql`select template from notifications where booking_id = ${self.booking.id} and template in ('cancelled', 'owner_cancel') order by template`).map((r) => r.template);
+    }
+    assert.deepEqual(sentTo, ['cancelled', 'owner_cancel'], 'the customer and the owner are both told');
+    await event('charge.refunded', { id: 'ch_2', payment_intent: `pi_${self.payment!.provider_request_id}`, refunded: true, amount_refunded: 1650 });
+    assert.equal((await refundRows(self.booking.id)).length, 1, 'the webhook for our own refund adds nothing');
+    assert.equal((await bookingOf(self.booking.id)).paid_cents, 0);
+
+    // The owner cancels and keeps the payment (a late cancellation): nothing is refunded.
+    const kept = await paidBooking('+351913777102');
+    const detail = await call('GET', `/admin/bookings/${kept.booking.id}`, { cookie });
+    assert.match(detail.text, /name="refund" value="yes" checked/);
+    assert.equal((await ownerPost(`/admin/bookings/${kept.booking.id}/action`, { action: 'cancel', refund: 'no' })).headers.location, `/admin/bookings/${kept.booking.id}?ok=cancelled`);
+    assert.deepEqual(await refundRows(kept.booking.id), []);
+    assert.equal((await bookingOf(kept.booking.id)).paid_cents, 1650);
+
+    // Partial refunds from the booking page, then the rest; never more than was paid.
+    const part = await paidBooking('+351913777103');
+    const paymentId = part.payment!.id;
+    assert.equal((await ownerPost(`/admin/bookings/${part.booking.id}/refund`, { payment: paymentId, amount: '5,00' })).headers.location, `/admin/bookings/${part.booking.id}?ok=refunded`);
+    assert.deepEqual((await sql`select status, refunded_cents from payments where id = ${paymentId}`)[0], { status: 'paid', refunded_cents: 500 });
+    assert.equal((await bookingOf(part.booking.id)).paid_cents, 1150);
+    assert.match(String((await ownerPost(`/admin/bookings/${part.booking.id}/refund`, { payment: paymentId, amount: '12,00' })).headers.location), /ok=refund_bad_amount$/);
+    await ownerPost(`/admin/bookings/${part.booking.id}/refund`, { payment: paymentId, amount: '11,50' });
+    assert.deepEqual((await sql`select status, refunded_cents from payments where id = ${paymentId}`)[0], { status: 'refunded', refunded_cents: 1650 });
+    assert.equal((await bookingOf(part.booking.id)).paid_cents, 0);
+    assert.equal((await bookingOf(part.booking.id)).status, 'confirmed', 'a refund alone doesn’t cancel the booking');
+
+    // Stripe refuses: the cancellation stands, the refund is marked failed and the owner emailed once.
+    refundMode = 'refuse';
+    const refused = await paidBooking('+351913777104');
+    assert.match(String((await ownerPost(`/admin/bookings/${refused.booking.id}/action`, { action: 'cancel', refund: 'yes' })).headers.location), /ok=cancelled_refund_failed$/);
+    assert.equal((await bookingOf(refused.booking.id)).status, 'cancelled');
+    assert.deepEqual(await refundRows(refused.booking.id), [{ reason: 'owner_cancelled', status: 'failed', amount_cents: 1650, failure_reason: 'charge_already_refunded' }]);
+    assert.equal((await bookingOf(refused.booking.id)).paid_cents, 1650, 'nothing left the account');
+    assert.match((await call('GET', `/admin/bookings/${refused.booking.id}`, { cookie })).text, /o pagamento já tinha sido devolvido na Stripe/);
+    await runJobs();
+    await runJobs();
+    assert.equal((await sql`select count(*)::int as n from notifications where booking_id = ${refused.booking.id} and template = 'owner_refund_failed'`)[0].n, 1);
+
+    // Stripe unreachable: the refund waits as 'requested' and the job sends it, with the same key.
+    refundMode = 'down';
+    const offline = await paidBooking('+351913777105');
+    await customerCancel(offline);
+    assert.deepEqual((await refundRows(offline.booking.id)).map((r) => r.status), ['requested']);
+    refundMode = 'ok';
+    await sql`update refunds set created_at = now() - interval '2 minutes', checked_at = now() - interval '2 minutes'
+              where payment_id = ${offline.payment!.id}`;
+    await runJobs();
+    assert.deepEqual((await refundRows(offline.booking.id)).map((r) => r.status), ['succeeded']);
+    assert.equal(stripeRefunds.filter((r) => r.payment_intent === `pi_${offline.payment!.provider_request_id}`).length, 1);
+    assert.equal((await bookingOf(offline.booking.id)).paid_cents, 0);
+
+    // A pending refund (MB WAY can take a while) completes when Stripe says so.
+    refundMode = 'pending';
+    const slow = await paidBooking('+351913777106');
+    assert.match(String((await ownerPost(`/admin/bookings/${slow.booking.id}/refund`, { payment: slow.payment!.id, amount: '16,50' })).headers.location), /ok=refund_pending$/);
+    assert.equal((await bookingOf(slow.booking.id)).paid_cents, 1650, 'held until Stripe confirms');
+    stripeRefunds.at(-1)!.status = 'succeeded';
+    await sql`update refunds set checked_at = now() - interval '11 minutes' where payment_id = ${slow.payment!.id}`;
+    await runJobs();
+    assert.deepEqual((await refundRows(slow.booking.id)).map((r) => r.status), ['succeeded']);
+    assert.equal((await bookingOf(slow.booking.id)).paid_cents, 0);
+    refundMode = 'ok';
   } finally {
     globalThis.fetch = realFetch;
     Object.assign(stripeCfg, saved);
@@ -1593,7 +1709,7 @@ test('a booking note needs consent for health details, recorded with the booking
 test('data processing agreement: the standard clauses on /dpa; businesses accept the new version from the dashboard', async () => {
   const page = await call('GET', '/dpa', { host: 'app.localhost' });
   assert.equal(page.status, 200);
-  for (const s of ['Cláusula 10', 'Anexo IV', 'Sendinblue SAS', '2021/915', '[a indicar]', 'dpa-2026-12']) assert.ok(page.text.includes(s), s);
+  for (const s of ['Cláusula 10', 'Anexo IV', 'Sendinblue SAS', '2021/915', '[a indicar]', 'dpa-2026-12-13']) assert.ok(page.text.includes(s), s);
   assert.doesNotMatch(page.text, /\{\{/, 'every placeholder is filled');
   assert.match(page.text, /<meta name="robots" content="noindex/, 'annex I names a person: not indexed');
 
@@ -1606,8 +1722,8 @@ test('data processing agreement: the standard clauses on /dpa; businesses accept
   const accept = await call('POST', '/admin/legal', { host: BARBER_HOST, cookie, form: { _csrf: await csrf(BARBER_HOST, cookie) } });
   assert.equal(accept.status, 303);
   const [t] = await sql`select terms_version, terms_accepted_at, dpa_version, dpa_accepted_at from tenants where slug = 'corte-fino'`;
-  assert.equal(t.terms_version, 'termos-2026-12');
-  assert.equal(t.dpa_version, 'dpa-2026-12');
+  assert.equal(t.terms_version, 'termos-2026-12-13');
+  assert.equal(t.dpa_version, 'dpa-2026-12-13');
   assert.ok(t.dpa_accepted_at instanceof Date && t.terms_accepted_at instanceof Date);
   const after = await call('GET', '/admin', { host: BARBER_HOST, cookie });
   assert.doesNotMatch(after.text, /Aceito o/);
@@ -1622,14 +1738,38 @@ test('data processing agreement: the standard clauses on /dpa; businesses accept
   assert.match(termsOnly.text, /href="[^"]*\/termos"/);
   await call('POST', '/admin/dpa', { host: BARBER_HOST, cookie, form: { _csrf: await csrf(BARBER_HOST, cookie) } });
   const [t2] = await sql`select terms_version, dpa_accepted_at from tenants where slug = 'corte-fino'`;
-  assert.equal(t2.terms_version, 'termos-2026-12');
+  assert.equal(t2.terms_version, 'termos-2026-12-13');
   assert.equal(t2.dpa_accepted_at.getTime(), t.dpa_accepted_at.getTime());
 });
 
 test('terms of service: the final text on /termos, filled in and indexable', async () => {
   const page = await call('GET', '/termos', { host: 'app.localhost' });
   assert.equal(page.status, 200);
-  for (const s of ['termos-2026-12', '1. Quem somos', '10.6', 'comarca de Lisboa', 'acresce à taxa legal', 'href="/dpa"', 'href="https://www.cnpd.pt"']) assert.ok(page.text.includes(s), s);
+  for (const s of ['termos-2026-12-13', '1. Quem somos', '10.6', 'comarca de Lisboa', 'acresce à taxa legal', 'href="/dpa"', 'href="https://www.cnpd.pt"']) assert.ok(page.text.includes(s), s);
   assert.doesNotMatch(page.text, /\{\{|provisório|advogado/);
   assert.doesNotMatch(page.text, /<meta name="robots" content="noindex/);
+});
+
+test('refunds in demos: simulated payments refund at once; another business can never refund them', async () => {
+  const tenant = (await tenantById(tenantId))!;
+  const { serviceId, ines } = await ids();
+  const { settlePayment } = await import('../src/domain/events.ts');
+  const paid = async (phone: string, hour: number) => {
+    const c = await createBooking(tenant, { serviceId, staffId: ines, start: zonedToUtc(addDays(nextThursday(), 35), hour * 60, 'Europe/Lisbon'), customer: customer(phone), source: 'online', payment: 'online' });
+    const [p] = await sql`select * from payments where id = ${c.payment!.id}`;
+    await settlePayment(p as never, 'paid', 'mock card');
+    return c;
+  };
+  const a = await paid('+351915550001', 12);
+  const cancel = await realFetch(`${base}/reserva/${a.booking.ref}/cancelar?t=${a.manageToken}`, { method: 'POST', redirect: 'manual', headers: { origin: base } });
+  assert.equal(cancel.status, 303);
+  const [r] = await sql`select r.status, r.reason, r.stripe_refund_id from refunds r where r.payment_id = ${a.payment!.id}`;
+  assert.deepEqual(r, { status: 'succeeded', reason: 'customer_cancelled', stripe_refund_id: null });
+  assert.equal((await sql`select paid_cents from bookings where id = ${a.booking.id}`)[0].paid_cents, 0);
+
+  const b = await paid('+351915550002', 16);
+  const barberCookie = await login(BARBER_HOST, BARBER.owner.email, barberPassword);
+  const cross = await call('POST', `/admin/bookings/${b.booking.id}/refund`, { host: BARBER_HOST, cookie: barberCookie, form: { _csrf: await csrf(BARBER_HOST, barberCookie), payment: b.payment!.id, amount: '1,00' } });
+  assert.equal(cross.status, 404);
+  assert.equal((await sql`select count(*)::int as n from refunds where payment_id = ${b.payment!.id}`)[0].n, 0);
 });

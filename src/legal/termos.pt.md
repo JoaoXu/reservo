@@ -46,11 +46,13 @@
 
 **4.3** O dinheiro dos clientes nunca passa pela plataforma. As comissões da Stripe são cobradas pela Stripe ao negócio.
 
-**4.4** Transferências para o banco, reembolsos, disputas e verificação de identidade são feitos na conta Stripe do negócio, segundo as regras da Stripe. Quando o negócio faz um reembolso na Stripe, a plataforma regista-o na marcação.
+**4.4** Transferências para o banco, disputas e verificação de identidade são tratadas na conta Stripe do negócio, segundo as regras da Stripe.
 
-**4.5** As regras de sinal, cancelamento e reembolso são do negócio. Cabe ao negócio configurá-las no painel e informá-las aos clientes.
+**4.5** O negócio instrui a plataforma a pedir à Stripe, em seu nome, a devolução do valor pago online: automaticamente, quando um cliente cancela dentro do prazo de cancelamento; quando o negócio cancela uma marcação e escolhe devolver; e quando o negócio a pede no painel. As devoluções saem do saldo Stripe do negócio, e a Stripe não devolve as comissões do pagamento original. As devoluções que o negócio faça diretamente na Stripe ficam também registadas na marcação. Se a Stripe recusar uma devolução, avisamos o negócio por email.
 
-**4.6** A plataforma não responde por recusas, bloqueios ou retenções de fundos decididos pela Stripe.
+**4.6** O sinal, o prazo de cancelamento e as condições de devolução são do negócio. Cabe ao negócio configurá-los no painel e informá-los aos clientes; a página de política de cancelamento do site mostra-os.
+
+**4.7** A plataforma não responde por recusas, bloqueios ou retenções de fundos decididos pela Stripe.
 
 ## 5. Obrigações do negócio e uso aceitável
 

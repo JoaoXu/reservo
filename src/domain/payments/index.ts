@@ -31,6 +31,7 @@ export interface PaymentRow {
   paid_at: Date | null;
   last_checked_at: Date | null;
   status_detail: string | null;
+  refunded_cents: number;
   created_at: Date;
 }
 
@@ -215,18 +216,5 @@ export async function applyPaymentOutcome(paymentId: string, outcome: 'paid' | '
     }
     await tx`insert into audit_log (tenant_id, action, details) values (${p.tenant_id}, 'payment.paid', ${tx.json({ payment: p.id, booking: p.booking_id, method: p.method, amount: p.amount_cents, detail })})`;
     return result;
-  });
-}
-
-/** A full refund made in the business's Stripe Dashboard. */
-export async function markRefunded(tenantId: string, intent: string, amountRefunded: number): Promise<boolean> {
-  return sql.begin(async (tx) => {
-    const [p] = await tx<PaymentRow[]>`
-      select * from payments where tenant_id = ${tenantId} and stripe_payment_intent = ${intent} and status = 'paid' for update`;
-    if (!p || amountRefunded < p.amount_cents) return false;
-    await tx`update payments set status = 'refunded', status_detail = 'refunded in Stripe' where id = ${p.id}`;
-    await tx`update bookings set paid_cents = greatest(0, paid_cents - ${p.amount_cents}), updated_at = now() where id = ${p.booking_id}`;
-    await tx`insert into audit_log (tenant_id, action, details) values (${tenantId}, 'payment.refunded', ${tx.json({ payment: p.id, booking: p.booking_id, amount: p.amount_cents })})`;
-    return true;
   });
 }

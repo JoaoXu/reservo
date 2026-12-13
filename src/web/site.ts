@@ -124,8 +124,8 @@ export function policyPage(ctx: Ctx): Reply {
   const custom = loc(tenant.content as Record<string, unknown>, 'policy', l);
   const h = tenant.cancel_window_hours;
   const fallback = l === 'en'
-    ? `You can cancel or change your booking free of charge up to ${h} hours before it starts, using the link in your confirmation message. ${tenant.payment_mode === 'deposit' ? `If you cancel in time, your deposit is refunded. Later cancellations and no-shows keep the deposit.` : ''}`
-    : `Pode cancelar ou alterar a sua marcação sem custos até ${h} horas antes, pelo link da mensagem de confirmação. ${tenant.payment_mode === 'deposit' ? `Se cancelar dentro do prazo, devolvemos o sinal. Cancelamentos fora do prazo e faltas não têm devolução do sinal.` : ''}`;
+    ? `You can cancel or change your booking free of charge up to ${h} hours before it starts, using the link in your confirmation message. ${tenant.payment_mode === 'deposit' ? `If you cancel in time, your deposit is refunded automatically to the payment method you used. Later cancellations and no-shows keep the deposit.` : tenant.payment_mode === 'full' ? `If you cancel in time, what you paid is refunded automatically to the payment method you used. Later cancellations and no-shows aren’t refunded.` : ''}`
+    : `Pode cancelar ou alterar a sua marcação sem custos até ${h} horas antes, pelo link da mensagem de confirmação. ${tenant.payment_mode === 'deposit' ? `Se cancelar dentro do prazo, o sinal é devolvido automaticamente pelo meio de pagamento que usou. Cancelamentos fora do prazo e faltas não têm devolução do sinal.` : tenant.payment_mode === 'full' ? `Se cancelar dentro do prazo, o valor pago é devolvido automaticamente pelo meio de pagamento que usou. Cancelamentos fora do prazo e faltas não têm devolução.` : ''}`;
   const body = html`<article class="section prose">
     <h1>${t(l, 'footer.policy')}</h1>
     ${paragraphs(custom || fallback)}

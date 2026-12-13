@@ -1,16 +1,17 @@
 import { sql } from '../../db.ts';
 import { html, raw, type SafeHtml } from '../../lib/html.ts';
-import { loc, tb, type Locale } from '../../lib/i18n.ts';
-import { addDays, formatDateLong, formatMoney, formatTime, hhmmToMinutes, isDateStr, localDateStr, minutesToHHMM, toLocalParts, zonedToUtc } from '../../lib/time.ts';
+import { loc, refundFailureText, tb, type Locale } from '../../lib/i18n.ts';
+import { addDays, formatDateLong, formatDayMonth, formatMoney, formatTime, hhmmToMinutes, isDateStr, localDateStr, minutesToHHMM, toLocalParts, zonedToUtc } from '../../lib/time.ts';
 import { FieldErrors, bool, email as emailField, euros, isUuid, oneOf, phone as phoneField, str, uuid } from '../../lib/validate.ts';
 import { HttpError, htmlReply, jsonReply, readBody, redirect, type Ctx, type Reply } from '../../http/core.ts';
 import {
-  BookingError, bookingView, cancelBooking, createBooking, getSlots, listServices, listStaff, manageTokenFor, manageUrl,
+  BookingError, bookingView, createBooking, getSlots, listServices, listStaff, manageTokenFor, manageUrl,
   paymentsForBooking, recordManualPayment, setBookingStatus, type BookingView,
 } from '../../domain/bookings.ts';
 import { onlinePaymentsOn } from '../../domain/payments/index.ts';
 import { tenantBaseUrl } from '../../domain/tenants.ts';
-import { afterBookingCancelled, afterBookingCreated } from '../../domain/events.ts';
+import { afterBookingCreated, cancelAndRefund } from '../../domain/events.ts';
+import { RefundError, refundableCents, refundsForBooking, requestRefund, type RefundRow } from '../../domain/payments/refunds.ts';
 import { notifyConfirmed } from '../../domain/notify.ts';
 import { whatsappLink } from '../layout.ts';
 import { adminPage, csrfField, fieldError, flashFrom, staffWord, tr } from './layout.ts';
@@ -174,6 +175,11 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
   const b = await bookingView(tenant.id, { id: ctx.params.id });
   if (!b) throw new HttpError(404, tr(l, 'Marcação não encontrada.', 'Booking not found.'));
   const payments = await paymentsForBooking(b.id);
+  const refunds = await refundsForBooking(b.id);
+  // Refunds move the business's money: the owner only, never the platform team logged in as them.
+  const canRefund = ctx.session!.role === 'owner' && !ctx.session!.impersonatedBy;
+  const refundable = payments.reduce((sum, p) => sum + refundableCents(p, refunds), 0);
+  const inPerson = payments.filter((p) => p.provider === 'manual' && p.status === 'paid').reduce((sum, p) => sum + p.amount_cents, 0);
   const payLink = `${tenantBaseUrl(tenant)}/reserva/${b.ref}/pagamento?t=${manageTokenFor(b.id)}`;
   const remaining = Math.max(0, b.price_cents - b.paid_cents);
   const when = `${formatDateLong(b.starts_at, tz, b.locale)}, ${formatTime(b.starts_at, tz, b.locale)}`;
@@ -197,7 +203,7 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
       <div><dt>${tr(l, 'Preço', 'Price')}</dt><dd>${formatMoney(b.price_cents, l)}</dd></div>
       <div><dt>${tr(l, 'Pago', 'Paid')}</dt><dd>${formatMoney(b.paid_cents, l)}${remaining > 0 && b.status !== 'cancelled' ? html` <span class="muted">(${tr(l, 'falta', 'remaining')} ${formatMoney(remaining, l)})</span>` : ''}</dd></div>
       <div><dt>${tr(l, 'Código', 'Code')}</dt><dd>${b.ref}, ${b.source === 'online' ? tr(l, 'marcada online', 'booked online') : tr(l, 'marcada pela equipa', 'booked by staff')}</dd></div>
-      ${b.cancel_reason === 'paid_after_slot_taken' ? html`<div class="warn"><dt>${tr(l, 'Atenção', 'Action needed')}</dt><dd>${tr(l, 'O cliente pagou depois do prazo e o horário já estava ocupado. Contacte-o para remarcar ou devolva o dinheiro no painel da Stripe.', 'The customer paid after the deadline and the slot was already taken. Contact them to rebook, or refund in the Stripe Dashboard.')}</dd></div>` : ''}
+      ${b.cancel_reason === 'paid_after_slot_taken' ? html`<div class="warn"><dt>${tr(l, 'Atenção', 'Action needed')}</dt><dd>${tr(l, 'O cliente pagou depois do prazo e o horário já estava ocupado. Contacte-o para remarcar, ou devolva o pagamento em Pagamentos.', 'The customer paid after the deadline and the slot was already taken. Contact them to rebook, or refund the payment under Payments.')}</dd></div>` : ''}
     </dl>
     <p class="actions-row">
       <a class="btn btn-quiet" href="${whatsappLink(b.customer_phone, waText)}" target="_blank" rel="noopener">WhatsApp</a>
@@ -224,10 +230,16 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
       ${b.status === 'confirmed' && b.starts_at.getTime() < Date.now() ? actionButton(ctx, b.id, 'no_show', tr(l, 'Faltou', 'No-show')) : ''}
       ${b.status === 'confirmed' ? actionButton(ctx, b.id, 'resend', tr(l, 'Reenviar confirmação', 'Resend confirmation')) : ''}
     </div>
-    <form method="post" action="/admin/bookings/${b.id}/action" class="danger-zone" data-confirm="${tr(l, 'Cancelar esta marcação e avisar o cliente?', 'Cancel this booking and tell the customer?')}">${csrfField(ctx)}
+    <form method="post" action="/admin/bookings/${b.id}/action" class="form danger-zone" data-confirm="${tr(l, 'Cancelar esta marcação e avisar o cliente?', 'Cancel this booking and tell the customer?')}">${csrfField(ctx)}
       <input type="hidden" name="action" value="cancel">
+      ${refundable > 0 && canRefund ? html`<fieldset>
+        <legend>${tr(l, `Pagamento online de ${formatMoney(refundable, l)}`, `Online payment of ${formatMoney(refundable, l)}`)}</legend>
+        <label class="check"><input type="radio" name="refund" value="yes" checked> <span>${tr(l, `Devolver ${formatMoney(refundable, l)} ao cliente`, `Refund ${formatMoney(refundable, l)} to the customer`)}</span></label>
+        <label class="check"><input type="radio" name="refund" value="no"> <span>${tr(l, 'Não devolver (por exemplo, cancelamento fora do prazo)', 'Don’t refund (for example, a late cancellation)')}</span></label>
+      </fieldset>` : ''}
+      ${refundable > 0 && !canRefund ? html`<input type="hidden" name="refund" value="no"><p class="muted">${tr(l, 'O pagamento online não é devolvido: só o responsável pode fazer devoluções, depois, em Pagamentos.', 'The online payment isn’t refunded: only the owner can make refunds, later, under Payments.')}</p>` : ''}
       <button class="btn btn-danger" type="submit">${tr(l, 'Cancelar marcação', 'Cancel booking')}</button>
-      ${b.paid_cents > 0 ? html`<p class="muted">${tr(l, 'Devoluções de pagamentos online fazem-se no painel da Stripe (Pagamentos › Devolver).', 'Refunds of online payments are made in the Stripe Dashboard (Payments › Refund).')}</p>` : ''}
+      ${inPerson > 0 ? html`<p class="muted">${tr(l, `Os ${formatMoney(inPerson, l)} recebidos em mão devolvem-se em mão.`, `The ${formatMoney(inPerson, l)} taken in person is refunded in person.`)}</p>` : ''}
     </form>` : html`<p class="muted">${tr(l, 'Sem ações disponíveis.', 'No actions available.')}</p>`}
   </section>
 
@@ -237,10 +249,61 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
       <strong>${tr(l, (METHOD[p.method] ?? [p.method, p.method])[0], (METHOD[p.method] ?? [p.method, p.method])[1])}</strong>,
       ${formatMoney(p.amount_cents, l)}, ${tr(l, (PSTATUS[p.status] ?? [p.status, p.status])[0], (PSTATUS[p.status] ?? [p.status, p.status])[1])}
       ${p.status === 'pending' && b.status === 'pending_payment' ? html`<br><span class="muted">${tr(l, 'Link de pagamento para enviar ao cliente:', 'Payment link to send the customer:')}</span> <code class="copy">${payLink}</code>` : ''}
+      ${refunds.filter((r) => r.payment_id === p.id).map((r) => html`<br><span class="${r.status === 'failed' ? 'refund-failed' : 'muted'}">${refundLine(r, l, tz)}</span>`)}
+      ${canRefund && refundableCents(p, refunds) > 0 ? html`<form method="post" action="/admin/bookings/${b.id}/refund" class="form form-inline refund-form"
+          data-confirm="${tr(l, 'Devolver este valor ao cliente, da sua conta Stripe?', 'Refund this amount to the customer from your Stripe account?')}">${csrfField(ctx)}
+        <input type="hidden" name="payment" value="${p.id}">
+        <label>${tr(l, 'Devolver (€)', 'Refund (€)')}<input name="amount" inputmode="decimal" value="${(refundableCents(p, refunds) / 100).toFixed(2).replace('.', l === 'pt' ? ',' : '.')}" required></label>
+        <button class="btn btn-quiet" type="submit">${tr(l, 'Devolver', 'Refund')}</button>
+      </form>` : ''}
     </li>`)}</ul>` : html`<p class="muted">${tr(l, 'Ainda sem pagamentos.', 'No payments yet.')}</p>`}
   </section>
 </div>`;
   return htmlReply(adminPage(ctx, { title: b.customer_name, body, flash: flashFrom(ctx) }));
+}
+
+const REFUND_WHO: Record<RefundRow['reason'], [string, string]> = {
+  customer_cancelled: ['o cliente cancelou dentro do prazo', 'the customer cancelled in time'],
+  owner_cancelled: ['ao cancelar a marcação', 'when the booking was cancelled'],
+  owner: ['pedida no painel', 'made in the dashboard'],
+  stripe_dashboard: ['feita no painel da Stripe', 'made in the Stripe Dashboard'],
+};
+
+function refundLine(r: RefundRow, l: Locale, tz: string): string {
+  const who = tr(l, REFUND_WHO[r.reason][0], REFUND_WHO[r.reason][1]);
+  const amount = formatMoney(r.amount_cents, l);
+  switch (r.status) {
+    case 'succeeded': return tr(l, `Devolução de ${amount} concluída a ${formatDayMonth(r.updated_at, tz, l)} (${who}).`, `${amount} refunded on ${formatDayMonth(r.updated_at, tz, l)} (${who}).`);
+    case 'failed': return tr(l, `Devolução de ${amount} falhou: ${refundFailureText(l, r.failure_reason)}`, `Refund of ${amount} failed: ${refundFailureText(l, r.failure_reason)}`);
+    case 'canceled': return tr(l, `Devolução de ${amount} cancelada na Stripe.`, `Refund of ${amount} cancelled in Stripe.`);
+    default: return r.failure_reason === 'requires_action'
+      ? tr(l, `Devolução de ${amount} em curso: a Stripe pediu ao cliente os dados para a receber.`, `Refund of ${amount} on its way: Stripe asked the customer for details to receive it.`)
+      : tr(l, `Devolução de ${amount} em curso (${who}).`, `Refund of ${amount} on its way (${who}).`);
+  }
+}
+
+/** The owner refunds part or all of an online payment. */
+export async function bookingRefund(ctx: Ctx): Promise<Reply> {
+  const tenant = ctx.tenant!;
+  const l = ctx.locale;
+  const id = ctx.params.id;
+  if (!isUuid(id)) throw new HttpError(404, 'Not found');
+  if (ctx.session!.impersonatedBy) throw new HttpError(403, tr(l, 'A equipa da plataforma não faz devoluções em nome do negócio.', 'The platform team doesn’t make refunds on the business’s behalf.'));
+  const body = await readBody(ctx);
+  const errs = new FieldErrors();
+  const paymentId = uuid(body, 'payment', errs);
+  const cents = euros(body, 'amount', errs);
+  if (!errs.ok || !paymentId || cents <= 0) return redirect(`/admin/bookings/${id}?ok=refund_bad_amount`);
+  const [p] = await sql`select id from payments where tenant_id = ${tenant.id} and id = ${paymentId} and booking_id = ${id}`;
+  if (!p) throw new HttpError(404, tr(l, 'Pagamento não encontrado.', 'Payment not found.'));
+  try {
+    const r = await requestRefund(tenant, paymentId, 'owner', { amountCents: cents, userId: ctx.session!.userId });
+    const ok = r?.status === 'succeeded' ? 'refunded' : r?.status === 'failed' || r?.status === 'canceled' ? 'refund_failed' : 'refund_pending';
+    return redirect(`/admin/bookings/${id}?ok=${ok}`);
+  } catch (err) {
+    if (err instanceof RefundError) return redirect(`/admin/bookings/${id}?ok=refund_bad_amount`);
+    throw err;
+  }
 }
 
 function actionButton(ctx: Ctx, id: string, action: string, label: string): SafeHtml {
@@ -254,9 +317,14 @@ export async function bookingAction(ctx: Ctx): Promise<Reply> {
   const id = ctx.params.id;
   const userId = ctx.session!.userId;
   switch (body.action) {
-    case 'cancel':
-      if (await cancelBooking(tenant.id, id, 'owner', userId)) afterBookingCancelled(tenant.id, id, 'owner');
-      return redirect(`/admin/bookings/${id}?ok=cancelled`);
+    case 'cancel': {
+      // Refunding needs the owner (see bookingDetail); anyone else cancels without it.
+      const refund = body.refund !== 'no' && ctx.session!.role === 'owner' && !ctx.session!.impersonatedBy;
+      await cancelAndRefund(tenant, id, 'owner', { refund, userId });
+      const mine = (refund ? await refundsForBooking(id) : []).filter((r) => r.reason === 'owner_cancelled');
+      const ok = !mine.length ? 'cancelled' : mine.some((r) => r.status === 'failed') ? 'cancelled_refund_failed' : 'cancelled_refund';
+      return redirect(`/admin/bookings/${id}?ok=${ok}`);
+    }
     case 'complete': await setBookingStatus(tenant.id, id, 'completed', userId); break;
     case 'no_show': await setBookingStatus(tenant.id, id, 'no_show', userId); break;
     case 'confirm': await setBookingStatus(tenant.id, id, 'confirmed', userId); await notifyConfirmed(tenant.id, id); break;

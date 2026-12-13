@@ -6,7 +6,8 @@ import { sql } from '../db.ts';
 import { config } from '../config.ts';
 import { log } from '../lib/log.ts';
 import { releaseExpiredHolds } from './bookings.ts';
-import { notifyReminder } from './notify.ts';
+import { notifyRefundFailed, notifyReminder } from './notify.ts';
+import { sendRefund, syncRefunds, type RefundRow } from './payments/refunds.ts';
 import { refreshPayment } from './events.ts';
 import { tenantById } from './tenants.ts';
 import type { PaymentRow } from './payments/index.ts';
@@ -72,6 +73,53 @@ export async function jobReconcilePayments(): Promise<number> {
   return changed;
 }
 
+/**
+ * Refunds that need another look:
+ *   - 'requested' ones Stripe never answered (timeout, crash): first read the
+ *     payment's refunds back from Stripe (the request may have gone through),
+ *     then send it again with the same idempotency key; after 23 hours (Stripe
+ *     keeps keys for 24) it fails rather than risk paying twice;
+ *   - 'pending' ones, until Stripe says they succeeded or failed;
+ *   - failed ones the platform asked for: the owner is emailed, once.
+ */
+export async function jobRefunds(): Promise<number> {
+  let done = 0;
+  const open = await sql<(RefundRow & { booking_id: string; provider: string })[]>`
+    select r.*, p.booking_id, p.provider from refunds r join payments p on p.id = r.payment_id
+    where (r.status = 'requested' and r.created_at < now() - interval '30 seconds' and (r.checked_at is null or r.checked_at < now() - interval '1 minute'))
+       or (r.status = 'pending' and (r.checked_at is null or r.checked_at < now() - interval '10 minutes'))
+    order by r.checked_at nulls first limit 50`;
+  for (const r of open) {
+    try {
+      const t = await tenantById(r.tenant_id);
+      if (!t) continue;
+      const [p] = await sql<PaymentRow[]>`select * from payments where id = ${r.payment_id}`;
+      if (r.provider === 'stripe') await syncRefunds(t, p);
+      const [now] = await sql<RefundRow[]>`select * from refunds where id = ${r.id}`;
+      if (now.status === 'requested') {
+        if (now.created_at.getTime() < Date.now() - 23 * 3_600_000) {
+          await sql`update refunds set status = 'failed', failure_reason = 'stripe_unreachable', updated_at = now() where id = ${r.id} and status = 'requested'`;
+        } else {
+          await sendRefund(t, now);
+        }
+      }
+      done++;
+    } catch (err) {
+      log.warn('refund check failed', { refund: r.id, err });
+      await sql`update refunds set checked_at = now() where id = ${r.id}`;
+    }
+  }
+  // Claim before sending, so two passes never email twice.
+  const failed = await sql<{ tenant_id: string; booking_id: string; amount_cents: number; failure_reason: string | null }[]>`
+    update refunds r set owner_notified_at = now() from payments p
+    where p.id = r.payment_id and r.status = 'failed' and r.owner_notified_at is null and r.reason <> 'stripe_dashboard'
+    returning r.tenant_id, p.booking_id, r.amount_cents, r.failure_reason`;
+  for (const f of failed) {
+    try { await notifyRefundFailed(f.tenant_id, f.booking_id, f.amount_cents, f.failure_reason); } catch (err) { log.warn('refund failure email failed', { err }); }
+  }
+  return done + failed.length;
+}
+
 /** GDPR housekeeping: anonymise long-inactive customers, drop old sessions. */
 export async function jobHousekeeping(): Promise<void> {
   await sql`delete from sessions where expires_at < now()`;
@@ -106,6 +154,7 @@ export async function runJobs(): Promise<Record<string, number | boolean>> {
   out.holds = await withLock(1, async () => { out.released = await jobReleaseHolds(); });
   out.reconcile = await withLock(2, async () => { out.settled = await jobReconcilePayments(); });
   out.reminders = await withLock(3, async () => { out.reminded = await jobReminders(); });
+  out.refunds = await withLock(5, async () => { out.refunded = await jobRefunds(); });
   if (Date.now() - lastHousekeeping > 3_600_000) {
     lastHousekeeping = Date.now();
     out.housekeeping = await withLock(4, jobHousekeeping);

@@ -186,7 +186,7 @@ As cláusulas seguintes acrescentam garantias, nos termos da cláusula 2, alíne
 
 **A.2 Prazo de notificação de violações.** A notificação prevista na cláusula 9.2 é enviada por email para o endereço do responsável pelo tratamento registado na plataforma, sem demora injustificada e, em qualquer caso, no prazo de 48 horas após o subcontratante ter tomado conhecimento da violação.
 
-**A.3 Pagamentos.** Os pagamentos online são processados pela Stripe na conta Stripe do próprio responsável pelo tratamento, ao abrigo do contrato que este celebra diretamente com a Stripe. A Stripe não é subcontratante ulterior do subcontratante. O subcontratante limita-se a criar, nessa conta e por instrução do responsável pelo tratamento, a página de pagamento de cada marcação e a ler o resultado do pagamento.
+**A.3 Pagamentos.** Os pagamentos online são processados pela Stripe na conta Stripe do próprio responsável pelo tratamento, ao abrigo do contrato que este celebra diretamente com a Stripe. A Stripe não é subcontratante ulterior do subcontratante. O subcontratante limita-se a criar, nessa conta e por instrução do responsável pelo tratamento, a página de pagamento de cada marcação, a ler o resultado do pagamento e a pedir as devoluções previstas nos termos de serviço.
 
 **A.4 Fim do contrato.** Para efeitos da cláusula 10, alínea d): até ao fim do contrato, o responsável pelo tratamento pode exportar a lista de clientes no painel; a pedido feito até 30 dias após o fim do contrato, o subcontratante devolve também o histórico de marcações em formato CSV. Decorrido esse prazo, o subcontratante apaga os dados pessoais e certifica-o por email. As cópias de segurança automáticas são apagadas no ciclo previsto no anexo III.
 

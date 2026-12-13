@@ -202,6 +202,35 @@ export function methodFromStripe(type: string): 'mbway' | 'card' | 'online' {
   return 'online';
 }
 
+// --- Refunds -------------------------------------------------------------------
+// Made on the business's account (the charge is theirs): the money comes out of
+// its Stripe balance and goes back to the customer's card or MB WAY.
+
+export interface StripeRefund {
+  id: string;
+  amount: number;
+  status: 'pending' | 'requires_action' | 'succeeded' | 'failed' | 'canceled';
+  payment_intent: string | null;
+  failure_reason?: string | null;
+  metadata?: Record<string, string>;
+}
+
+/** The idempotency key is our refund row's id, so a retry can never refund twice. */
+export function createRefund(account: string, p: { paymentIntent: string; amountCents: number; refundId: string; paymentId: string }): Promise<StripeRefund> {
+  return stripeApi('POST', '/v1/refunds', {
+    payment_intent: p.paymentIntent,
+    amount: p.amountCents,
+    reason: 'requested_by_customer',
+    metadata: { refund_id: p.refundId, payment_id: p.paymentId },
+  }, { account, idempotencyKey: `refund-${p.refundId}` });
+}
+
+/** Every refund of a payment, whoever made it (us or the business in its Dashboard). */
+export async function listRefunds(account: string, paymentIntent: string): Promise<StripeRefund[]> {
+  const r = await stripeApi<{ data: StripeRefund[] }>('GET', '/v1/refunds', { payment_intent: paymentIntent, limit: 100 }, { account });
+  return r.data;
+}
+
 // --- Webhooks ------------------------------------------------------------------
 export interface StripeEvent {
   id: string;

@@ -7,10 +7,10 @@ import { config } from '../config.ts';
  * either means a new version and date; owners accept it from the dashboard
  * notice (src/web/admin/layout.ts).
  */
-export const TERMS_VERSION = 'termos-2026-12';
+export const TERMS_VERSION = 'termos-2026-12-13';
 export const TERMS_DATE = '2026-12-13';
-export const DPA_VERSION = 'dpa-2026-12';
-export const DPA_DATE = '2026-12-12';
+export const DPA_VERSION = 'dpa-2026-12-13';
+export const DPA_DATE = '2026-12-13';
 
 /** The platform's home page (the bare domain). */
 export function platformHomeUrl(): string {

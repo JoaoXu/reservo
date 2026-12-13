@@ -333,10 +333,18 @@ platform subdomain kept as preview/fallback; S3 access signed by hand with
 5. Hardening: Postgres row-level security; wider cross-tenant and caching
    tests; `sslmode=verify-full`.
 
-Other open items: GitHub Actions deploy to AWS with OIDC; Stripe release
-and an RDS restore test before the first paying business; Multi-AZ
-(~€14/month); refund wording on cancelled bookings (refunds are made in the
-studio's Stripe Dashboard).
+Other open items: GitHub Actions deploy to AWS with OIDC; Multi-AZ
+(~€14/month). (Stripe live, the RDS restore test and automatic refunds are
+done.)
+- **Refunds** (`src/domain/payments/refunds.ts`, migration `014`): a
+  customer cancelling inside the window is refunded automatically; the owner
+  chooses refund or keep when cancelling, and can refund (fully or partly)
+  from the booking page. Refunds are made on the studio's Stripe account,
+  recorded as `requested` before Stripe is called (the row id is the
+  idempotency key), finished by `jobRefunds` if the call fails, and read back
+  from Stripe on `charge.refunded` (Dashboard refunds included). Never change
+  `payments.refunded_cents` or `bookings.paid_cents` around
+  `applyRefundTotals`. Only the owner (not an impersonating founder) refunds.
 
 ## Safety rules for infrastructure work
 
