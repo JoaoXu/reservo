@@ -1597,19 +1597,39 @@ test('data processing agreement: the standard clauses on /dpa; businesses accept
   assert.doesNotMatch(page.text, /\{\{/, 'every placeholder is filled');
   assert.match(page.text, /<meta name="robots" content="noindex/, 'annex I names a person: not indexed');
 
-  // A business that accepted an older version (or none) sees the notice; only the owner can accept.
-  await sql`update tenants set dpa_version = 'dpa-rascunho-2026-11', dpa_accepted_at = null where slug = 'corte-fino'`;
+  // A business that accepted older versions (or none) sees one notice for both; only the owner can accept.
+  await sql`update tenants set terms_version = 'termos-rascunho-2026-11', dpa_version = 'dpa-rascunho-2026-11', dpa_accepted_at = null where slug = 'corte-fino'`;
   invalidateTenantCache();
   const cookie = await login(BARBER_HOST, BARBER.owner.email, barberPassword);
   const before = await call('GET', '/admin', { host: BARBER_HOST, cookie });
-  assert.match(before.text, /Aceito o acordo/);
-  const accept = await call('POST', '/admin/dpa', { host: BARBER_HOST, cookie, form: { _csrf: await csrf(BARBER_HOST, cookie) } });
+  assert.match(before.text, /Aceito os termos e o acordo/);
+  const accept = await call('POST', '/admin/legal', { host: BARBER_HOST, cookie, form: { _csrf: await csrf(BARBER_HOST, cookie) } });
   assert.equal(accept.status, 303);
-  const [t] = await sql`select dpa_version, dpa_accepted_at from tenants where slug = 'corte-fino'`;
+  const [t] = await sql`select terms_version, terms_accepted_at, dpa_version, dpa_accepted_at from tenants where slug = 'corte-fino'`;
+  assert.equal(t.terms_version, 'termos-2026-12');
   assert.equal(t.dpa_version, 'dpa-2026-12');
-  assert.ok(t.dpa_accepted_at instanceof Date);
+  assert.ok(t.dpa_accepted_at instanceof Date && t.terms_accepted_at instanceof Date);
   const after = await call('GET', '/admin', { host: BARBER_HOST, cookie });
-  assert.doesNotMatch(after.text, /Aceito o acordo/);
-  const [audit] = await sql`select action from audit_log where action = 'dpa.accepted' and tenant_id = (select id from tenants where slug = 'corte-fino')`;
-  assert.equal(audit.action, 'dpa.accepted');
+  assert.doesNotMatch(after.text, /Aceito o/);
+  const audits = await sql`select action from audit_log where action in ('terms.accepted', 'dpa.accepted') and tenant_id = (select id from tenants where slug = 'corte-fino') order by action`;
+  assert.deepEqual(audits.map((a) => a.action), ['dpa.accepted', 'terms.accepted']);
+
+  // Only the terms outdated: accepting them leaves the agreement's acceptance date alone (old address still works).
+  await sql`update tenants set terms_version = 'termos-rascunho-2026-11' where slug = 'corte-fino'`;
+  invalidateTenantCache();
+  const termsOnly = await call('GET', '/admin', { host: BARBER_HOST, cookie });
+  assert.match(termsOnly.text, /Aceito os termos</);
+  assert.match(termsOnly.text, /href="[^"]*\/termos"/);
+  await call('POST', '/admin/dpa', { host: BARBER_HOST, cookie, form: { _csrf: await csrf(BARBER_HOST, cookie) } });
+  const [t2] = await sql`select terms_version, dpa_accepted_at from tenants where slug = 'corte-fino'`;
+  assert.equal(t2.terms_version, 'termos-2026-12');
+  assert.equal(t2.dpa_accepted_at.getTime(), t.dpa_accepted_at.getTime());
+});
+
+test('terms of service: the final text on /termos, filled in and indexable', async () => {
+  const page = await call('GET', '/termos', { host: 'app.localhost' });
+  assert.equal(page.status, 200);
+  for (const s of ['termos-2026-12', '1. Quem somos', '10.6', 'comarca de Lisboa', 'acresce à taxa legal', 'href="/dpa"', 'href="https://www.cnpd.pt"']) assert.ok(page.text.includes(s), s);
+  assert.doesNotMatch(page.text, /\{\{|provisório|advogado/);
+  assert.doesNotMatch(page.text, /<meta name="robots" content="noindex/);
 });

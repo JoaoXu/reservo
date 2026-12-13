@@ -1,12 +1,13 @@
 // The small part of Markdown that the legal texts in src/legal use: headings
-// (## and ###), paragraphs, **bold**, https links, "- " and "1. "/"1) " lists
-// and pipe tables. Everything is escaped first, so a text can't inject markup.
+// (## and ###), paragraphs, **bold**, links (http(s) or a path on the same
+// host), "- " and "1. "/"1) " lists and pipe tables. Everything is escaped
+// first, so a text can't inject markup.
 import { escapeHtml, raw, type SafeHtml } from './html.ts';
 
 function inline(s: string): string {
   return escapeHtml(s)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" rel="noopener">$1</a>');
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/(?!\/)[^)\s]*)\)/g, '<a href="$2" rel="noopener">$1</a>');
 }
 
 const cells = (row: string): string[] => row.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());

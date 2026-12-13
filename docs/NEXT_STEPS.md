@@ -23,7 +23,18 @@ Without these, a real studio can't safely go live.
    (owner only). Online booking notes need explicit health-data consent.
    Annex I names the founder as a sole trader (Terraform `legal_*`, set 12
    Dec; `/dpa` is `noindex`). Left (**founder**): check the AWS, Brevo and
-   Zoho DPAs are accepted. The terms of service (`/termos`) are still a placeholder.
+   Zoho DPAs are accepted.
+   **Terms of service** done 13 Dec 2026 (no lawyer; the founder delegated
+   the open points): `src/legal/termos.pt.md` on `/termos` (version
+   `termos-2026-12`), accepted with the DPA from the same dashboard notice.
+   They also cover the owners' own data (section 6.2), so there is no
+   separate platform privacy policy. Decisions and their reasons are in the
+   Claude Doc "Termos de serviço". Before the first charge (**founder**):
+   register the activity at Finanças and confirm the VAT regime with an
+   accountant; choose how invoices are issued and paid; send each business
+   the end-of-trial email of clause 3.2 by hand (nothing sends it yet).
+   Later: a job that closes accounts suspended over 90 days (clause 9.3
+   allows it, with 14 days' notice).
 3. **RDS restore test**: restore a snapshot to a temporary instance, check
    the data, and delete only that temporary instance with the founder's
    explicit OK.

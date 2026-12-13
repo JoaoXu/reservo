@@ -165,7 +165,10 @@ EventBridge, all in Terraform (`deploy/aws/`).
   art. 28 agreement is the EU standard clauses (Decision 2021/915) with the
   platform's annexes (`src/legal/dpa.pt.md`, rendered on `/dpa` by
   `src/lib/markdown.ts`); owners accept it at sign-up or from a dashboard
-  notice when `DPA_VERSION` (`src/domain/legal.ts`) changes. Sub-processors:
+  notice when `DPA_VERSION` (`src/domain/legal.ts`) changes. The terms of
+  service (`src/legal/termos.pt.md`, `/termos`, `TERMS_VERSION`) work the
+  same way and share the notice; their section 6.2 is the privacy notice for
+  owners' own data, where the platform is the controller. Sub-processors:
   AWS (eu-west-1; public images also cached at CloudFront edges in Europe and
   North America), Brevo, Zoho (support mailbox), Meta only if WhatsApp is
   switched on. Stripe runs on the studio's own account, so it is the studio's

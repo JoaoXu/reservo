@@ -397,11 +397,11 @@ test('towns take the right preposition in Portuguese', async () => {
   assert.equal(fill('Haircuts in {town}.', { name: 'X', town: 'Porto' }), 'Haircuts in Porto.');
 });
 
-test('legal Markdown: headings, lists, tables, bold and https links; everything else escaped', () => {
+test('legal Markdown: headings, lists, tables, bold and links; everything else escaped', () => {
   const out = renderMarkdown([
     '## Anexo I', '', 'Texto com **negrito** e [EUR-Lex](https://eur-lex.europa.eu/x) e <script>x</script>.', '',
     '- um', '- dois', '', '2. b', '3. c', '', '1) primeiro', '',
-    '| A | B |', '| --- | --- |', '| <b>1</b> | 2 |', '', '[mau](javascript:alert(1))',
+    '| A | B |', '| --- | --- |', '| <b>1</b> | 2 |', '', '[mau](javascript:alert(1))', '', '[acordo](/dpa) e [fora](//evil.example/x)',
   ].join('\n')).value;
   assert.match(out, /<h2>Anexo I<\/h2>/);
   assert.match(out, /<strong>negrito<\/strong>/);
@@ -412,4 +412,6 @@ test('legal Markdown: headings, lists, tables, bold and https links; everything 
   assert.match(out, /<ol><li>primeiro<\/li><\/ol>/);
   assert.match(out, /<th>A<\/th><th>B<\/th>.*<td>&lt;b&gt;1&lt;\/b&gt;<\/td>/s);
   assert.doesNotMatch(out, /href="javascript/);
+  assert.match(out, /<a href="\/dpa" rel="noopener">acordo<\/a>/, 'a path on the same host');
+  assert.doesNotMatch(out, /href="\/\//, 'never a protocol-relative link');
 });

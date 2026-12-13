@@ -114,18 +114,32 @@ export async function setPasswordSubmit(ctx: Ctx): Promise<Reply> {
   return redirect('/admin?ok=password', 303, { 'set-cookie': setCookie });
 }
 
-/** Sends a new "confirm your email" link (from the dashboard's checklist). */
-/** The owner accepts the current data processing agreement (dashboard notice). */
-export async function acceptDpa(ctx: Ctx): Promise<Reply> {
-  const { DPA_VERSION } = await import('../../domain/legal.ts');
-  if (ctx.session!.impersonatedBy) throw new HttpError(403, tr(ctx.locale, 'Só o responsável pode aceitar o acordo.', 'Only the owner can accept the agreement.'));
+/**
+ * The owner accepts the current terms of service and data processing
+ * agreement (dashboard notice). Only an outdated document gets a new version
+ * and date, so an earlier acceptance of a current one keeps its date.
+ */
+export async function acceptLegal(ctx: Ctx): Promise<Reply> {
+  const { DPA_VERSION, TERMS_VERSION } = await import('../../domain/legal.ts');
+  if (ctx.session!.impersonatedBy) throw new HttpError(403, tr(ctx.locale, 'Só o responsável pode aceitar os termos e o acordo.', 'Only the owner can accept the terms and the agreement.'));
   const t = ctx.tenant!;
-  await sql`update tenants set dpa_version = ${DPA_VERSION}, dpa_accepted_at = now(), updated_at = now() where id = ${t.id}`;
-  await sql`insert into audit_log (tenant_id, user_id, action, details) values (${t.id}, ${ctx.session!.userId}, 'dpa.accepted', ${sql.json({ version: DPA_VERSION })})`;
+  await sql.begin(async (tx) => {
+    const [before] = await tx<{ terms_version: string | null; dpa_version: string | null }[]>`
+      select terms_version, dpa_version from tenants where id = ${t.id} for update`;
+    if (before.terms_version !== TERMS_VERSION) {
+      await tx`update tenants set terms_version = ${TERMS_VERSION}, terms_accepted_at = now(), updated_at = now() where id = ${t.id}`;
+      await tx`insert into audit_log (tenant_id, user_id, action, details) values (${t.id}, ${ctx.session!.userId}, 'terms.accepted', ${tx.json({ version: TERMS_VERSION })})`;
+    }
+    if (before.dpa_version !== DPA_VERSION) {
+      await tx`update tenants set dpa_version = ${DPA_VERSION}, dpa_accepted_at = now(), updated_at = now() where id = ${t.id}`;
+      await tx`insert into audit_log (tenant_id, user_id, action, details) values (${t.id}, ${ctx.session!.userId}, 'dpa.accepted', ${tx.json({ version: DPA_VERSION })})`;
+    }
+  });
   invalidateTenantCache();
   return redirect('/admin');
 }
 
+/** Sends a new "confirm your email" link (from the dashboard's checklist). */
 export async function resendVerification(ctx: Ctx): Promise<Reply> {
   const { emailAccount } = await import('../../domain/notify.ts');
   const { platformBaseUrl } = await import('../../domain/signup.ts');

@@ -6,6 +6,7 @@
 // days later loses nothing.
 import { html, raw, type SafeHtml } from '../lib/html.ts';
 import { renderMarkdown } from '../lib/markdown.ts';
+import { TERMS_DATE, platformHomeUrl } from '../domain/legal.ts';
 import { readFileSync } from 'node:fs';
 import { FieldErrors, email as emailField, phone as phoneField, str } from '../lib/validate.ts';
 import { config } from '../config.ts';
@@ -561,29 +562,42 @@ export async function verifyEmail(ctx: Ctx): Promise<Reply> {
     <p><a class="btn" href="https://${tenant.slug}.${config.platformDomain}/admin">${tr(l, 'Ir para o painel', 'Go to the dashboard')}</a></p>` });
 }
 
-export function termsPage(ctx: Ctx): Reply {
-  const l = ctx.locale;
-  return platformPage(ctx, { title: tr(l, 'Termos de serviço', 'Terms of service'), body: html`<article class="prose"><h1>${tr(l, 'Termos de serviço', 'Terms of service')}</h1>
-    <p class="flash flash-reminder">${tr(l, `Documento provisório (versão ${TERMS_VERSION}). A versão final, revista por um advogado, substitui-o antes do lançamento.`, `Provisional document (version ${TERMS_VERSION}). The final version, reviewed by a lawyer, replaces it before launch.`)}</p>
-    <p>${tr(l, `${config.platformName} fornece o site, as marcações online e o painel do seu negócio. O período experimental é de 30 dias, sem compromisso. Pode exportar os dados dos seus clientes e cancelar a qualquer momento.`, `${config.platformName} provides your business’s website, online booking and dashboard. The trial lasts 30 days, with no commitment. You can export your customers’ data and cancel at any time.`)}</p></article>` });
-}
-
+const TERMS_SOURCE = readFileSync(new URL('../legal/termos.pt.md', import.meta.url), 'utf8');
 const DPA_SOURCE = readFileSync(new URL('../legal/dpa.pt.md', import.meta.url), 'utf8');
 
-/** The DPA's text with the platform's own details filled in (annex I). */
-export function dpaText(): string {
+/** A legal text with the platform's own details filled in. */
+function fillLegal(source: string): string {
   const unknown = '[a indicar]';
-  return DPA_SOURCE
+  return source
     .replaceAll('{{PLATFORM}}', config.platformName)
+    .replaceAll('{{DOMAIN}}', config.platformDomain)
+    .replaceAll('{{HOME_URL}}', platformHomeUrl())
     .replaceAll('{{LEGAL_NAME}}', config.legal.name || unknown)
     .replaceAll('{{LEGAL_NIF}}', config.legal.nif || unknown)
     .replaceAll('{{LEGAL_ADDRESS}}', config.legal.address || unknown)
     .replaceAll('{{CONTACT_EMAIL}}', config.contactEmail || unknown);
 }
 
+/** The terms of service, filled in. */
+export const termsText = (): string => fillLegal(TERMS_SOURCE);
+/** The DPA's text with the platform's own details filled in (annex I). */
+export const dpaText = (): string => fillLegal(DPA_SOURCE);
+
+const legalDate = (l: string, iso: string): string =>
+  new Intl.DateTimeFormat(l === 'en' ? 'en-GB' : 'pt-PT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
+
+export function termsPage(ctx: Ctx): Reply {
+  const l = ctx.locale;
+  const date = legalDate(l, TERMS_DATE);
+  return platformPage(ctx, { title: tr(l, 'Termos de serviço', 'Terms of service'), body: html`<article class="prose legal">
+    <h1>Termos de serviço</h1>
+    <p class="muted">${tr(l, `Versão ${TERMS_VERSION}, de ${date}.`, `Version ${TERMS_VERSION}, ${date}. These terms are in Portuguese.`)}</p>
+    ${renderMarkdown(termsText())}</article>` });
+}
+
 export function dpaPage(ctx: Ctx): Reply {
   const l = ctx.locale;
-  const date = new Intl.DateTimeFormat(l === 'en' ? 'en-GB' : 'pt-PT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(DPA_DATE));
+  const date = legalDate(l, DPA_DATE);
   return platformPage(ctx, { title: tr(l, 'Acordo de tratamento de dados', 'Data processing agreement'), body: html`<article class="prose legal">
     <h1>Acordo de Tratamento de Dados Pessoais</h1>
     <p class="muted">${tr(l, `Versão ${DPA_VERSION}, de ${date}.`, `Version ${DPA_VERSION}, ${date}. This agreement is in Portuguese.`)}</p>

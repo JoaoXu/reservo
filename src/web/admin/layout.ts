@@ -4,7 +4,7 @@ import type { Ctx } from '../../http/core.ts';
 import { ASSET_VERSION, themeStyle } from '../layout.ts';
 import { config } from '../../config.ts';
 import { formatTime } from '../../lib/time.ts';
-import { DPA_VERSION, platformBaseUrl } from '../../domain/legal.ts';
+import { DPA_VERSION, TERMS_VERSION, platformBaseUrl } from '../../domain/legal.ts';
 
 /** Inline bilingual text for the owner dashboard. */
 export function tr(l: Locale, pt: string, en: string): string {
@@ -70,12 +70,7 @@ ${s ? html`<nav class="adm-nav" aria-label="${tr(l, 'Painel', 'Dashboard')}">
 <main class="adm-main" id="main">
   ${s?.impersonatedBy ? html`<div class="adm-impersonating" role="status"><p>${tr(l, `Está no painel como ${s.name}, pela equipa ${config.platformName} (${s.impersonatedBy}). Termina às ${formatTime(s.expiresAt, tenant.timezone, l)}.`, `You’re in the dashboard as ${s.name}, on behalf of the ${config.platformName} team (${s.impersonatedBy}). Ends at ${formatTime(s.expiresAt, tenant.timezone, l)}.`)}</p>
     <form method="post" action="/admin/logout">${csrfField(ctx)}<button type="submit" class="btn btn-quiet">${tr(l, 'Terminar agora', 'End now')}</button></form></div>` : ''}
-  ${s && tenant.status !== 'demo' && tenant.dpa_version !== DPA_VERSION ? html`<div class="adm-demo adm-dpa" role="status">
-    <p>${tr(l, 'Há uma nova versão do acordo de tratamento de dados dos seus clientes (cláusulas-tipo da Comissão Europeia).', 'There is a new version of the agreement on how we process your customers’ data (the European Commission’s standard clauses).')}
-      <a href="${platformBaseUrl()}/dpa" target="_blank" rel="noopener">${tr(l, 'Ler o acordo', 'Read the agreement')}</a></p>
-    ${s.role === 'owner' && !s.impersonatedBy
-      ? html`<form method="post" action="/admin/dpa">${csrfField(ctx)}<button type="submit" class="btn">${tr(l, 'Aceito o acordo', 'I accept the agreement')}</button></form>`
-      : html`<p class="muted">${tr(l, 'Só o responsável pode aceitá-lo.', 'Only the owner can accept it.')}</p>`}</div>` : ''}
+  ${s ? legalNotice(ctx, tenant, s) : ''}
   ${tenant.status === 'demo' ? html`<p class="adm-demo">${tr(l, 'Modo demonstração: os pagamentos são simulados e não são enviadas mensagens reais.', 'Demo mode: payments are simulated and no real messages are sent.')}</p>` : ''}
   ${opts.flash ? html`<p class="flash flash-${opts.flash.kind}" role="status">${opts.flash.text}</p>` : ''}
   ${opts.body}
@@ -130,4 +125,32 @@ export function fieldError(errors: Record<string, string>, field: string, l: Loc
   if (!e) return '';
   const text = e === 'required' ? tr(l, 'Preencha este campo.', 'Fill in this field.') : tr(l, 'Verifique este valor.', 'Check this value.');
   return html`<span class="field-error" role="alert">${text}</span>`;
+}
+
+/**
+ * Asks the owner to accept the current terms of service and/or data
+ * processing agreement when the business accepted an older version (or none,
+ * for businesses set up from client files). Demos never see it.
+ */
+function legalNotice(ctx: Ctx, tenant: NonNullable<Ctx['tenant']>, s: NonNullable<Ctx['session']>): SafeHtml | '' {
+  if (tenant.status === 'demo') return '';
+  const terms = tenant.terms_version !== TERMS_VERSION;
+  const dpa = tenant.dpa_version !== DPA_VERSION;
+  if (!terms && !dpa) return '';
+  const l = ctx.locale;
+  const base = platformBaseUrl();
+  const text = terms && dpa
+    ? tr(l, 'Há novas versões dos termos de serviço da plataforma e do acordo de tratamento dos dados dos seus clientes.', 'There are new versions of the platform’s terms of service and of the agreement on how we process your customers’ data.')
+    : terms
+      ? tr(l, 'Há uma nova versão dos termos de serviço da plataforma.', 'There is a new version of the platform’s terms of service.')
+      : tr(l, 'Há uma nova versão do acordo de tratamento de dados dos seus clientes (cláusulas-tipo da Comissão Europeia).', 'There is a new version of the agreement on how we process your customers’ data (the European Commission’s standard clauses).');
+  const button = terms && dpa ? tr(l, 'Aceito os termos e o acordo', 'I accept the terms and the agreement')
+    : terms ? tr(l, 'Aceito os termos', 'I accept the terms') : tr(l, 'Aceito o acordo', 'I accept the agreement');
+  return html`<div class="adm-demo adm-dpa" role="status">
+    <p>${text}
+      ${terms ? html`<a href="${base}/termos" target="_blank" rel="noopener">${tr(l, 'Ler os termos', 'Read the terms')}</a>` : ''}
+      ${dpa ? html`<a href="${base}/dpa" target="_blank" rel="noopener">${tr(l, 'Ler o acordo', 'Read the agreement')}</a>` : ''}</p>
+    ${s.role === 'owner' && !s.impersonatedBy
+      ? html`<form method="post" action="/admin/legal">${csrfField(ctx)}<button type="submit" class="btn">${button}</button></form>`
+      : html`<p class="muted">${tr(l, 'Só o responsável pode aceitá-los.', 'Only the owner can accept them.')}</p>`}</div>`;
 }
