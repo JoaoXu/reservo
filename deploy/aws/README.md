@@ -47,8 +47,12 @@ region = eu-west-1
 credential_process = env AWS_CONFIG_FILE=/Users/YOU/.aws/config aws configure export-credentials --format process
 ```
 
-Use AWS CLI v2 (`aws login` needs it); `AWS=/opt/homebrew/bin/aws make ...`
-if an older `aws` comes first on your PATH.
+Use AWS CLI v2 (`aws login` needs it). The Makefile picks
+`/opt/homebrew/bin/aws` when it exists and exports
+`AWS_CONFIG_FILE=~/.aws/terraform.config` when that file exists, so `make`
+works straight from an `aws login` session (the founder's Mac has both
+since 13 Dec 2026). Plain `terraform` or `./run-task.sh` calls still need
+`export AWS_CONFIG_FILE=~/.aws/terraform.config` (and `AWS=/opt/homebrew/bin/aws`).
 
 ## First deploy
 
@@ -132,6 +136,32 @@ The webhook endpoint (Stripe Dashboard › Developers › Webhooks): URL
 `checkout.session.async_payment_failed`, `checkout.session.expired`,
 `charge.refunded`, `account.updated`. Test mode and live mode each have their
 own key and endpoint. $0.80/month for the two secrets.
+
+## Restoring the database
+
+Tested 13 Dec 2026: a point-in-time restore of `reservo-pg` to its latest
+restorable time (about 5 minutes behind) took 8.5 minutes, and every table's
+row count matched production. The exception is the unlogged `rate_limits`
+table, which a restore always empties (harmless: login-attempt counters).
+
+```bash
+export AWS_CONFIG_FILE=~/.aws/terraform.config AWS=/opt/homebrew/bin/aws
+$AWS rds restore-db-instance-to-point-in-time --region eu-west-1 \
+  --source-db-instance-identifier reservo-pg --target-db-instance-identifier reservo-restore-test \
+  --use-latest-restorable-time \
+  --db-instance-class db.t4g.micro --db-subnet-group-name reservo \
+  --vpc-security-group-ids <the RDS security group> --db-parameter-group-name reservo-pg16 \
+  --no-publicly-accessible --no-multi-az --no-deletion-protection --backup-retention-period 0
+# or --restore-time 2026-12-13T04:40:00Z for a moment before a bad change
+```
+
+Check it from inside the VPC with `./run-task.sh`, taking `DATABASE_URL` and
+swapping only the host (the users and passwords are restored with the
+data), and print counts, never rows. In a real recovery, point the
+`reservo/DATABASE_URL` secret at the new host and restart the service
+(`aws ecs update-service --force-new-deployment`), then bring the instance
+under Terraform or rename it. Delete a test instance only with the founder's
+OK.
 
 ## Known limits
 

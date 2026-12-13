@@ -3,8 +3,13 @@
 #   make release                build + push, migrate, roll out (prompts before each apply)
 #   make seed / make smoke      demo studio on the ALB hostname, smoke test
 
-AWS ?= aws
+# CLI v2 (an older `aws` may come first on PATH), and the Terraform profile
+# from README.md when it exists, so plan/apply work from an `aws login` session.
+AWS ?= $(firstword $(wildcard /opt/homebrew/bin/aws) aws)
 export AWS
+ifneq ($(wildcard $(HOME)/.aws/terraform.config),)
+export AWS_CONFIG_FILE ?= $(HOME)/.aws/terraform.config
+endif
 TAG ?= $(shell git rev-parse --short HEAD)
 TF_VARS = -var image_tag=$(TAG)
 out = $(shell terraform output -raw $(1))

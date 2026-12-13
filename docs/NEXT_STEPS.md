@@ -35,9 +35,8 @@ Without these, a real studio can't safely go live.
    the end-of-trial email of clause 3.2 by hand (nothing sends it yet).
    Later: a job that closes accounts suspended over 90 days (clause 9.3
    allows it, with 14 days' notice).
-3. **RDS restore test**: restore a snapshot to a temporary instance, check
-   the data, and delete only that temporary instance with the founder's
-   explicit OK.
+3. **RDS restore test.** Done 13 Dec 2026: point-in-time restore in 8.5
+   minutes, row counts identical (steps in `deploy/aws/README.md`).
 4. **Refund wording** on cancelled paid bookings: say that refunds are done
    by the studio.
 5. **Laptop backup** (**founder**): Time Machine or similar. Nothing
