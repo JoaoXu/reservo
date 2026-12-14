@@ -24,6 +24,8 @@ import {
 import {
   dpaPage, signInPage, signInSubmit, signupPreview, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
 } from './web/signup.ts';
+import { designGallery } from './web/design-gallery.ts';
+import { platformRobotsTxt, robotsTxt, sitemapXml } from './web/seo.ts';
 import { editorPage } from './web/admin/editor.ts';
 import { adminSlots, agenda, bookingAction, bookingDetail, bookingList, bookingPay, bookingRefund, newBookingForm, newBookingSubmit } from './web/admin/bookings.ts';
 import { serviceForm, serviceSave, servicesPage, staffForm, staffSave, teamPage, timeOffAdd, timeOffDelete, timeOffPage } from './web/admin/catalog.ts';
@@ -64,6 +66,8 @@ const signup = new Router()
   .post('/entrar', signInSubmit)
   .get('/verificar/:token', verifyEmail)
   .get('/termos', termsPage)
+  .get('/robots.txt', platformRobotsTxt)
+  .get('/_design', designGallery)
   .get('/dpa', dpaPage);
 
 /** The founder admin, only on app.<domain> (its cookie is host-only and SameSite=Strict). */
@@ -189,6 +193,8 @@ const site = new Router()
   .post('/admin/account/language', a(changeLanguage))
   .post('/admin/legal', o(acceptLegal))
   .post('/admin/dpa', o(acceptLegal)) // the notice's address until 13 Dec 2026
+  .get('/robots.txt', robotsTxt)
+  .get('/sitemap.xml', sitemapXml)
   // Pages the business added (/<address>); last, so the app's own paths win.
   .get('/:page', customPage);
 

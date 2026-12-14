@@ -8,11 +8,11 @@ import { FieldErrors, email as emailField, hexColor, httpUrl, isUuid, phone as p
 import { HttpError, htmlReply, readBody, redirect, type Ctx, type Reply } from '../../http/core.ts';
 import type { SiteConfig, Tenant, TenantContent } from '../../domain/tenants.ts';
 import {
-  SiteError, discardDraft, draftVersion, fontFor, listVersions, publishDraft, publishedVersion, restoreVersion, saveDraft, siteOf, withVersion,
+  SiteError, discardDraft, draftVersion, listVersions, publishDraft, publishedVersion, restoreVersion, saveDraft, siteOf, withVersion,
   type SiteVersion,
 } from '../../domain/sites.ts';
 import { PAGE_TEMPLATES, addPage, deletePage, movePage } from '../../domain/site-edit.ts';
-import { FONT_INFO, PALETTES, THEMES, THEME_INFO, contrastProblems, type Theme } from '../../domain/design.ts';
+import { DIRECTIONS, DIRECTION_INFO, FONT_INFO, PALETTES, contrastProblems, directionOf, fontPairFor, type Direction } from '../../domain/design.ts';
 import { listMedia, ownFiles } from '../../domain/media.ts';
 import { mediaPicker } from './media.ts';
 import { adminPage, csrfField, fieldError, flashFrom, tr } from './layout.ts';
@@ -112,20 +112,20 @@ export function moveButton(ctx: Ctx, action: string, dir: 'up' | 'down'): SafeHt
   return html`<form method="post" action="${action}" class="inline">${csrfField(ctx)}<input type="hidden" name="dir" value="${dir}"><button class="btn btn-quiet btn-small" type="submit" aria-label="${dir === 'up' ? tr(l, 'Subir', 'Move up') : tr(l, 'Descer', 'Move down')}">${dir === 'up' ? '↑' : '↓'}</button></form>`;
 }
 
-/** A small drawing of the owner's own name and headline in each theme, so the choice is concrete. */
-function themeCard(ctx: Ctx, t: Tenant, site: SiteConfig, k: Theme): SafeHtml {
+/** A small drawing of the owner's own name and headline in each style (direction), so the choice is concrete. */
+function themeCard(ctx: Ctx, t: Tenant, site: SiteConfig, k: Direction): SafeHtml {
   const l = ctx.locale;
   const hero = site.pages[0].sections.find((s) => s.type === 'hero');
   const headline = (hero && typeof hero.data.headline_pt === 'string' && hero.data.headline_pt) || t.name;
   return html`<label class="theme-card">
-    <input type="radio" name="theme" value="${k}" ${site.theme === k ? 'checked' : ''}>
+    <input type="radio" name="theme" value="${k}" ${site.design.direction === k ? 'checked' : ''}>
     <span class="mini mini-${k}" aria-hidden="true">
       <span class="mini-bar"><span class="mini-name">${t.name}</span><span class="mini-btn"></span></span>
       <span class="mini-hero"><span class="mini-title">${headline.length > 48 ? `${headline.slice(0, 46)}…` : headline}</span><span class="mini-photo"></span></span>
       <span class="mini-rows"><i></i><i></i><i></i></span>
     </span>
-    <span class="theme-card-text"><strong>${tr(l, THEME_INFO[k].pt, THEME_INFO[k].en)}</strong><small>${tr(l, THEME_INFO[k].hint_pt, THEME_INFO[k].hint_en)}</small>
-      <a href="/?preview=1&amp;theme=${k}" target="_blank" rel="noopener">${tr(l, 'Ver o meu site com este tema', 'See my site in this theme')}</a></span>
+    <span class="theme-card-text"><strong>${tr(l, DIRECTION_INFO[k].pt, DIRECTION_INFO[k].en)}</strong><small>${tr(l, DIRECTION_INFO[k].hint_pt, DIRECTION_INFO[k].hint_en)}</small>
+      <a href="/?preview=1&amp;theme=${k}" target="_blank" rel="noopener">${tr(l, 'Ver o meu site neste estilo', 'See my site in this style')}</a></span>
   </label>`;
 }
 
@@ -133,21 +133,22 @@ async function lookTab(ctx: Ctx, t: Tenant, site: SiteConfig, errors: Record<str
   const l = ctx.locale;
   const th = t.theme;
   const media = await listMedia(ctx.tenant!.id);
-  const font = fontFor(site.theme, th.font);
+  const font = site.design.font;
   // Re-shown after rejected custom colours: keep "custom" selected with what they typed.
   const palette = values ? 'custom' : th.palette && (th.palette === 'custom' || PALETTES[th.palette]) ? th.palette : 'custom';
   // Swatch colours go in a nonce'd style block: the CSP forbids style="".
   const swatches = Object.entries(PALETTES).map(([k, p]) => `.sw-${k} i:nth-child(1){background:${p.ink}}.sw-${k} i:nth-child(2){background:${p.paper}}.sw-${k} i:nth-child(3){background:${p.accent}}.sw-${k} i:nth-child(4){background:${p.soft}}`).join('');
   const v = (k: 'ink' | 'paper' | 'accent' | 'soft', d: string) => String(values?.[k] ?? th[k] ?? d);
-  const ordered = [...THEME_INFO[site.theme].palettes.map((k) => [k, PALETTES[k]] as const), ...Object.entries(PALETTES).filter(([k]) => !THEME_INFO[site.theme].palettes.includes(k))];
+  const dir = DIRECTION_INFO[site.design.direction];
+  const ordered = [...dir.palettes.map((k) => [k, PALETTES[k]] as const), ...Object.entries(PALETTES).filter(([k]) => !dir.palettes.includes(k))];
   return html`${raw(`<style nonce="${ctx.nonce}">${swatches}</style>`)}<form method="post" action="/admin/site?s=look" class="form">${csrfField(ctx)}
-    <fieldset><legend>${tr(l, 'Tema', 'Theme')}</legend>
-      <small>${tr(l, 'O tema muda a disposição e as letras do site inteiro. Guarde e pré-visualize antes de publicar.', 'The theme changes the layout and type of the whole site. Save and preview before publishing.')}</small>
-      <div class="theme-cards">${THEMES.map((k) => themeCard(ctx, t, site, k))}</div>
+    <fieldset><legend>${tr(l, 'Estilo', 'Style')}</legend>
+      <small>${tr(l, 'O estilo muda a disposição e as letras do site inteiro. Guarde e pré-visualize antes de publicar.', 'The style changes the layout and type of the whole site. Save and preview before publishing.')}</small>
+      <div class="theme-cards">${DIRECTIONS.map((k) => themeCard(ctx, t, site, k))}</div>
     </fieldset>
     <fieldset><legend>${tr(l, 'Letra', 'Font')}</legend>
-      ${THEME_INFO[site.theme].fonts.map((k) => html`<label class="check"><input type="radio" name="font" value="${k}" ${font === k ? 'checked' : ''}> ${tr(l, FONT_INFO[k].pt, FONT_INFO[k].en)}</label>`)}
-      <small>${tr(l, 'Cada tema tem as suas letras; ao mudar de tema, usa-se a primeira até escolher outra.', 'Each theme has its own fonts; after changing theme, its first font is used until you pick another.')}</small>
+      ${dir.fonts.map((k) => html`<label class="check"><input type="radio" name="font" value="${k}" ${font === k ? 'checked' : ''}> ${tr(l, FONT_INFO[k].pt, FONT_INFO[k].en)}</label>`)}
+      <small>${tr(l, 'Cada estilo tem as suas letras; ao mudar de estilo, usa-se a primeira até escolher outra.', 'Each style has its own fonts; after changing style, its first font is used until you pick another.')}</small>
     </fieldset>
     <fieldset><legend>${tr(l, 'Cores', 'Colours')}</legend>
       <div class="palettes">${ordered.map(([k, p]) => html`<label class="check choice palette sw-${k}"><input type="radio" name="palette" value="${k}" ${palette === k ? 'checked' : ''}>
@@ -240,8 +241,8 @@ export async function siteSave(ctx: Ctx): Promise<Reply> {
     return redirect('/admin/site?s=business&ok=draft');
   }
   if (tab === 'look') {
-    const theme = (THEMES as readonly string[]).includes(String(body.theme)) ? (body.theme as Theme) : 'spa';
-    const font = fontFor(theme, body.font);
+    const direction = directionOf(body.theme);
+    const font = fontPairFor(direction, body.font);
     const key = String(body.palette ?? 'custom');
     const preset = PALETTES[key];
     const colours = preset
@@ -255,7 +256,8 @@ export async function siteSave(ctx: Ctx): Promise<Reply> {
       const msg = bad.map(({ rule, ratio }) => `${tr(l, rule.pt, rule.en)} ${ratio.toFixed(1).replace('.', l === 'pt' ? ',' : '.')}:1`).join('; ');
       return siteAdminPage(ctx, { colors: tr(l, `Estas cores não se leem bem: ${msg}. O mínimo é 4,5:1.`, `These colours aren’t readable enough: ${msg}. The minimum is 4.5:1.`) }, colours);
     }
-    await saveDraft(ctx.tenant!.id, (cur) => ({ ...cur, theme: { ...cur.theme, ...colours, palette: preset ? key : 'custom', font, logo_file }, site: { ...cur.site, theme } }), by);
+    const palette = preset ? key : 'custom';
+    await saveDraft(ctx.tenant!.id, (cur) => ({ ...cur, theme: { ...cur.theme, ...colours, palette, font, logo_file }, site: { ...cur.site, design: { direction, palette, font } } }), by);
     return redirect('/admin/site?s=look&ok=draft');
   }
   throw new HttpError(400, 'Unknown section');

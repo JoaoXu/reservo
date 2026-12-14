@@ -83,9 +83,10 @@ Each business is one file, `clients/<slug>.json`: theme, colours, pages and sect
 services, team and hours, gathered from their Instagram, Google listing or
 price sheet. Owners rarely do this themselves, and a site with their real
 prices is what sells it. Start from the fictional demo closest to them:
-`clients/mare.json` (massage, spa theme), `clients/navalha.json` (barbershop,
-barbearia theme) or `clients/esmalte.json` (nail salon, salão theme, with a
-second page).
+`clients/mare.json` (massage, organic direction), `clients/navalha.json`
+(barbershop, dark direction) or `clients/esmalte.json` (nail salon, soft
+direction, with a second page). Client files name the design with
+`"direction"` (older files with `"theme"` still work).
 
 ```bash
 cp clients/mare.json clients/casa-lotus.json   # then edit it

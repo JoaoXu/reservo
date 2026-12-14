@@ -4,7 +4,7 @@
 // market data. Starter texts use only what the owner told us (name, town) and
 // invent nothing (no founding year, awards or client counts).
 import type { BusinessType } from './tenants.ts';
-import type { Theme } from './design.ts';
+import type { Direction } from './design.ts';
 import { inTown } from '../lib/i18n.ts';
 
 export const TRADES = ['massagem', 'cabeleireiro', 'barbearia', 'unhas'] as const;
@@ -15,7 +15,7 @@ export interface PresetService { category: string; category_en: string; name_pt:
 export interface Preset {
   pt: string; en: string;
   business_type: BusinessType;
-  theme: Theme;
+  direction: Direction;
   /** weekday (0 = Sunday) -> [open, close] in minutes after midnight */
   hours: Record<number, [number, number]>;
   services: PresetService[];
@@ -36,7 +36,7 @@ const massagens = svc('Massagens', 'Massages', 15), terapias = svc('Terapias', '
 
 export const PRESETS: Record<Trade, Preset> = {
   barbearia: {
-    pt: 'Barbearia', en: 'Barbershop', business_type: 'barber', theme: 'barbearia',
+    pt: 'Barbearia', en: 'Barbershop', business_type: 'barber', direction: 'dark',
     hours: days(2, 6, '09:00', '19:00'),
     services: [
       cortes('Corte de cabelo', 'Haircut', 30, 15), cortes('Corte à máquina', 'Clipper cut', 20, 12), cortes('Corte + barba', 'Haircut + beard', 45, 22),
@@ -47,7 +47,7 @@ export const PRESETS: Record<Trade, Preset> = {
     intro: { pt: '{name}: escolha o serviço, o barbeiro e a hora, e marque em dois minutos.', en: '{name}: pick the service, the barber and the time, and book in two minutes.' },
   },
   cabeleireiro: {
-    pt: 'Cabeleireiro', en: 'Hair salon', business_type: 'salon', theme: 'salao',
+    pt: 'Cabeleireiro', en: 'Hair salon', business_type: 'salon', direction: 'soft',
     hours: days(2, 6, '09:30', '19:00'),
     services: [
       sCortes('Corte senhora', 'Women’s cut', 45, 25), sCortes('Brushing', 'Blow-dry', 30, 18), sCortes('Corte + brushing', 'Cut + blow-dry', 60, 35),
@@ -58,7 +58,7 @@ export const PRESETS: Record<Trade, Preset> = {
     intro: { pt: '{name}: cortes, cor e tratamentos. Escolha o serviço, a pessoa e a hora, e marque em dois minutos.', en: '{name}: cuts, colour and treatments. Pick the service, the stylist and the time, and book in two minutes.' },
   },
   unhas: {
-    pt: 'Unhas', en: 'Nail salon', business_type: 'nails', theme: 'salao',
+    pt: 'Unhas', en: 'Nail salon', business_type: 'nails', direction: 'soft',
     hours: days(1, 6, '10:00', '19:00'),
     services: [
       maos('Manicure simples', 'Classic manicure', 30, 12), maos('Verniz gel mãos', 'Gel polish, hands', 45, 20),
@@ -69,7 +69,7 @@ export const PRESETS: Record<Trade, Preset> = {
     intro: { pt: '{name}: manicure, pedicure e gel. Escolha o serviço e a hora, e marque em dois minutos.', en: '{name}: manicures, pedicures and gel. Pick the service and the time, and book in two minutes.' },
   },
   massagem: {
-    pt: 'Massagem', en: 'Massage', business_type: 'massage', theme: 'spa',
+    pt: 'Massagem', en: 'Massage', business_type: 'massage', direction: 'organic',
     hours: days(1, 6, '10:00', '20:00'),
     services: [
       massagens('Massagem de relaxamento', 'Relaxing massage', 60, 45), massagens('Massagem de relaxamento', 'Relaxing massage', 90, 65),

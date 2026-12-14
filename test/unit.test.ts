@@ -9,7 +9,7 @@ import { SignatureError, formEncode, methodFromStripe, readCheckout, signWebhook
 import { encryptJson, decryptJson, hashPassword, verifyPassword } from '../src/lib/crypto.ts';
 import { RESERVED_SLUGS, checkSite, normalizeSite, sameFields } from '../src/domain/sites.ts';
 import { SECTION_SPECS, SECTION_TYPES, checkSection, mapSectionPhotos, youtubeId } from '../src/domain/sections.ts';
-import { PALETTES, THEMES, THEME_INFO, contrast, contrastProblems } from '../src/domain/design.ts';
+import { DIRECTIONS, DIRECTION_INFO, FONT_PAIRS, PALETTES, contrast, contrastProblems } from '../src/domain/design.ts';
 import { ImageError, processImage, sniffImage } from '../src/lib/images.ts';
 import { signRequest } from '../src/lib/sigv4.ts';
 import sharp from 'sharp';
@@ -151,8 +151,9 @@ test('sites in the older shape are read as a home page of sections, with the tex
     template: 'studio',
     sections: [{ type: 'visit', enabled: true }, { type: 'services', enabled: false }, { type: 'bogus' }, { type: 'visit', enabled: false }, { type: 'team', enabled: false }],
     gallery: [{ file, alt_pt: 'Sala' }, { file: '../../etc/passwd.jpg' }], testimonials: [{ quote_pt: 'Ótimo', author: 'Ana' }], faq: [{ q_pt: 'P?', a_pt: 'R.' }],
-  }, { content: { tagline_pt: 'Corte clássico', intro_pt: 'Desde 2016.', about_pt: 'Sobre.', hours_note_pt: 'Fechado ao domingo.' }, theme: { cover_file: file } });
-  assert.equal(s.theme, 'barbearia', 'Studio became the barbershop theme');
+  }, { content: { tagline_pt: 'Corte clássico', intro_pt: 'Desde 2016.', about_pt: 'Sobre.', hours_note_pt: 'Fechado ao domingo.' }, theme: { cover_file: file, palette: 'carvao', font: 'condensed' } });
+  assert.deepEqual(s.design, { direction: 'dark', palette: 'carvao', font: 'oswald' }, 'Studio became the dark direction; palette kept, old font name mapped');
+  assert.equal(s.schema, 2);
   assert.equal(s.pages.length, 1);
   const home = s.pages[0];
   assert.equal(home.slug, '');
@@ -167,7 +168,12 @@ test('sites in the older shape are read as a home page of sections, with the tex
   assert.deepEqual(by('gallery').data.photos, [{ file, alt_pt: 'Sala' }], 'paths that are not library photos are dropped');
   assert.deepEqual(by('reviews').data.items, [{ quote_pt: 'Ótimo', name: 'Ana' }]);
   assert.equal(by('hours_location').data.note_pt, 'Fechado ao domingo.');
-  assert.equal(normalizeSite(null).theme, 'spa');
+  assert.equal(normalizeSite(null).design.direction, 'organic');
+  // Schema 1 documents with pages: theme -> direction, the tenant's palette and font carried over.
+  const v1 = normalizeSite({ theme: 'salao', pages: [{ id: 'home', slug: '', title_pt: 'Início', sections: [] }] }, { theme: { palette: 'lilas', font: 'geometric' } });
+  assert.deepEqual(v1.design, { direction: 'soft', palette: 'lilas', font: 'jost' });
+  // A font the direction doesn't offer falls back to its first.
+  assert.equal(normalizeSite({ design: { direction: 'dark', palette: 'noite', font: 'jost' }, pages: [] }).design.font, 'oswald');
   assert.ok(normalizeSite(null).pages[0].sections.every((x) => x.visible));
 });
 
@@ -215,7 +221,7 @@ test('pages: the home page first, addresses unique and not taken by the app, lim
     { slug: 'equipa', title_pt: 'A' }, { slug: 'equipa', title_pt: 'B' }, { slug: 'sem-titulo' },
   ] });
   assert.deepEqual(bad.problems, [
-    'theme: must be one of spa, salao, barbearia',
+    'design.direction: must be one of organic, soft, dark',
     'pages[0].slug: the first page is the home page and has no address',
     'pages[1].slug: this address is used by the site itself',
     'pages[2].slug: use 2 to 40 lowercase letters, digits and hyphens',
@@ -227,11 +233,12 @@ test('pages: the home page first, addresses unique and not taken by the app, lim
   assert.deepEqual(checkSite({ pages: Array.from({ length: 11 }, (_, i) => ({ slug: i ? `p${i}x` : '', title_pt: 'P' })) }).problems, ['pages: at most 10']);
 });
 
-test('themes: three, each with its own fonts and readable palettes', () => {
-  assert.deepEqual([...THEMES], ['spa', 'salao', 'barbearia']);
-  for (const k of THEMES) {
-    assert.ok(THEME_INFO[k].fonts.length >= 2 && THEME_INFO[k].palettes.length >= 3, k);
-    for (const p of THEME_INFO[k].palettes) assert.ok(PALETTES[p], `${k}: ${p}`);
+test('directions: each with its own fonts and readable palettes', () => {
+  assert.ok(DIRECTIONS.length >= 3);
+  for (const k of DIRECTIONS) {
+    assert.ok(DIRECTION_INFO[k].fonts.length >= 2 && DIRECTION_INFO[k].palettes.length >= 3, k);
+    for (const f of DIRECTION_INFO[k].fonts) assert.ok(FONT_PAIRS.includes(f), `${k}: ${f}`);
+    for (const p of DIRECTION_INFO[k].palettes) assert.ok(PALETTES[p], `${k}: ${p}`);
   }
 });
 
@@ -269,12 +276,12 @@ test('client files: the Maré template is valid', () => {
   assert.ok(!ines.services.includes('Massagem pré-natal'));
 });
 
-test('client files: the Navalha barbershop demo is valid and uses the barbershop theme', () => {
+test('client files: the Navalha barbershop demo is valid and uses the dark direction', () => {
   const spec = parseClientSpec(JSON.parse(readFileSync(join(import.meta.dirname, '..', 'clients', 'navalha.json'), 'utf8')));
   assert.equal(spec.business_type, 'barber');
-  assert.equal(spec.site.layout.theme, 'barbearia');
+  assert.equal(spec.site.layout.design.direction, 'dark');
   assert.equal(spec.site.layout.pages[0].sections.find((x) => x.type === 'services')!.variant, 'board');
-  assert.deepEqual([spec.site.theme.palette, spec.site.theme.font, spec.site.theme.accent], ['carvao', 'condensed', PALETTES.carvao.accent]);
+  assert.deepEqual([spec.site.layout.design.palette, spec.site.layout.design.font, spec.site.theme.accent], ['carvao', 'oswald', PALETTES.carvao.accent]);
   assert.equal(spec.owner.password, 'navalha-demo-2026');
   assert.ok(spec.services.every((s) => s.category_en));
 });
@@ -282,7 +289,7 @@ test('client files: the Navalha barbershop demo is valid and uses the barbershop
 test('client files: the Esmalte nail salon demo is valid, with two pages', () => {
   const spec = parseClientSpec(JSON.parse(readFileSync(join(import.meta.dirname, '..', 'clients', 'esmalte.json'), 'utf8')));
   assert.equal(spec.business_type, 'nails');
-  assert.equal(spec.site.layout.theme, 'salao');
+  assert.equal(spec.site.layout.design.direction, 'soft');
   assert.deepEqual(spec.site.layout.pages.map((p) => p.slug), ['', 'historia']);
   assert.ok(spec.site.images.paths.every((p) => p.startsWith('esmalte/')));
   assert.equal(spec.services.length, 7);
@@ -304,7 +311,7 @@ test('client files: every problem is reported with where it is', () => {
   try { parseClientSpec(bad); } catch (e) { err = e as SpecError; }
   assert.ok(err instanceof SpecError);
   const expected = ['slug:', 'business_type:', 'owner.email:', 'payments.provider:', 'site.content.whatsapp:', 'site.content.colour:',
-    'site.look.ink:', 'site.look: text on the background has contrast', 'site.pages[0].sections[0].type:', 'site.theme:',
+    'site.look.ink:', 'site.look: text on the background has contrast', 'site.pages[0].sections[0].type:', 'site.direction:',
     'site.pages[0].sections[1].data.photos[0].file:', 'site.pages[0].sections[2].data.items[0].a_pt:', 'owner.password:', 'services[0].price_eur:', 'services[1].name_pt:', 'services[1].duration_min:',
     'staff[0].services:', 'staff[0].hours.mon:', 'staff[0].hours.funday:'];
   for (const p of expected) assert.ok(err.problems.some((x) => x.startsWith(p)), `expected a problem for ${p}\n${err.problems.join('\n')}`);

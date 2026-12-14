@@ -60,7 +60,7 @@ export async function bookingPage(ctx: Ctx): Promise<Reply> {
   <div id="booking-app" class="book-app" aria-live="polite"></div>
   <script type="application/json" id="booking-data">${jsonForScript(data)}</script>
 </section>`;
-  return htmlReply(sitePage(ctx, { title: `${tb(l, tenant.business_type, 'book.title')} | ${tenant.name}`, body, bodyClass: 'booking', scripts: ['/static/js/booking.js'], noindex: false }));
+  return htmlReply(sitePage(ctx, { title: `${tb(l, tenant.business_type, 'book.title')} | ${tenant.name}`, body, bodyClass: 'booking', scripts: ['/static/js/booking.js'], noindex: false, seo: { path: '/marcar' } }));
 }
 
 // Strings the browser script needs.

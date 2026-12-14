@@ -15,7 +15,7 @@ import { enforceRateLimit, rateLimit } from '../http/guards.ts';
 import { readMultipart } from '../http/multipart.ts';
 import { IMAGE_ACCEPT, ImageError, looksHeic } from '../lib/images.ts';
 import { MediaError, addMedia, deleteDraftMedia, draftMedia, mediaThumbUrl, type Media } from '../domain/media.ts';
-import { PALETTES, THEMES, THEME_INFO, type Theme } from '../domain/design.ts';
+import { DIRECTIONS, DIRECTION_INFO, LEGACY_THEME, PALETTES, directionOf, type Direction } from '../domain/design.ts';
 import { PRESETS, TRADES, uniqueNames, type Trade } from '../domain/presets.ts';
 import {
   DPA_DATE, DPA_VERSION, SignupError, TERMS_VERSION, checkSlug, createDraft, draftSpec, emailSignInLinks, findDraft, presetLook, presetServices, presetTeam,
@@ -350,8 +350,8 @@ async function stepTeam(ctx: Ctx, d: Draft, errors: Record<string, string>): Pro
 // --- Step 4: look --------------------------------------------------------------------------
 async function readLook(body: Record<string, string>, d: Draft, uploaded: Record<string, string[]>): Promise<DraftLook> {
   const before = d.data.look ?? presetLook(d.data.business!.trade);
-  const theme = (THEMES as readonly string[]).includes(body.theme) ? (body.theme as Theme) : before.theme;
-  const palette = THEME_INFO[theme].palettes.includes(body.palette) ? body.palette : THEME_INFO[theme].palettes.includes(before.palette) ? before.palette : THEME_INFO[theme].palettes[0];
+  const theme: Direction = (DIRECTIONS as readonly string[]).includes(body.theme) ? (body.theme as Direction) : directionOf(before.theme);
+  const palette = DIRECTION_INFO[theme].palettes.includes(body.palette) ? body.palette : DIRECTION_INFO[theme].palettes.includes(before.palette) ? before.palette : DIRECTION_INFO[theme].palettes[0];
   // Photos the person took out are deleted (files too); new ones are added, up to the limit.
   const removed = new Set(Object.keys(body).filter((k) => k.startsWith('drop_') && body[k] === 'on').map((k) => k.slice(5)));
   for (const file of removed) await deleteDraftMedia(d.id, d.tenant_id, file);
@@ -365,7 +365,7 @@ async function readLook(body: Record<string, string>, d: Draft, uploaded: Record
 }
 
 /** A small drawing of the person's own site in a theme: name, headline, cover. */
-function themeMini(name: string, headline: string, k: Theme, cover?: Media): SafeHtml {
+function themeMini(name: string, headline: string, k: Direction, cover?: Media): SafeHtml {
   return html`<span class="mini mini-${k}" aria-hidden="true">
     <span class="mini-bar"><span class="mini-name">${name}</span><span class="mini-btn"></span></span>
     <span class="mini-hero"><span class="mini-title">${headline}</span>${cover ? html`<img class="mini-photo" src="${mediaThumbUrl(cover)}" alt="">` : html`<span class="mini-photo"></span>`}</span>
@@ -385,20 +385,21 @@ async function stepLook(ctx: Ctx, d: Draft, errors: Record<string, string>): Pro
   };
   // Swatches go in a nonce'd style block: the CSP forbids style="".
   const swatches = Object.entries(PALETTES).map(([k, p]) => `.sw-${k} i:nth-child(1){background:${p.ink}}.sw-${k} i:nth-child(2){background:${p.paper}}.sw-${k} i:nth-child(3){background:${p.accent}}.sw-${k} i:nth-child(4){background:${p.soft}}`).join('');
-  const p0 = PALETTES[look.palette] ?? PALETTES[THEME_INFO[look.theme].palettes[0]];
+  const current = directionOf(look.theme);
+  const p0 = PALETTES[look.palette] ?? PALETTES[DIRECTION_INFO[current].palettes[0]];
   const vars = `:root{--ink:${p0.ink};--paper:${p0.paper};--accent:${p0.accent};--soft:${p0.soft}}`;
   const inner = html`${raw(`<style nonce="${ctx.nonce}">${swatches}${vars}</style>`)}
     <p class="muted">${tr(l, 'Pode saltar este passo e escolher depois. Sem fotos, o site usa um topo só com texto.', 'You can skip this step and choose later. Without photos, the site uses a text-only top.')}</p>
-    <fieldset><legend>${tr(l, 'Tema', 'Theme')}</legend>
-      <div class="theme-cards">${THEMES.map((k) => html`<label class="theme-card">
-        <input type="radio" name="theme" value="${k}" ${look.theme === k ? 'checked' : ''}>
+    <fieldset><legend>${tr(l, 'Estilo', 'Style')}</legend>
+      <div class="theme-cards">${DIRECTIONS.map((k) => html`<label class="theme-card">
+        <input type="radio" name="theme" value="${k}" ${current === k ? 'checked' : ''}>
         ${themeMini(b.name, headline, k, look.cover ? media.get(look.cover) : undefined)}
-        <span class="theme-card-text"><strong>${tr(l, THEME_INFO[k].pt, THEME_INFO[k].en)}</strong><small>${tr(l, THEME_INFO[k].hint_pt, THEME_INFO[k].hint_en)}</small>
+        <span class="theme-card-text"><strong>${tr(l, DIRECTION_INFO[k].pt, DIRECTION_INFO[k].en)}</strong><small>${tr(l, DIRECTION_INFO[k].hint_pt, DIRECTION_INFO[k].hint_en)}</small>
           <a href="/criar/previa?tema=${k}" target="_blank" rel="noopener">${tr(l, 'Ver o meu site neste tema', 'See my site in this theme')}</a></span>
       </label>`)}</div>
     </fieldset>
     <fieldset><legend>${tr(l, 'Cores', 'Colours')}</legend>
-      <div class="palettes">${THEME_INFO[look.theme].palettes.map((k) => html`<label class="check choice palette sw-${k}"><input type="radio" name="palette" value="${k}" ${look.palette === k ? 'checked' : ''}>
+      <div class="palettes">${DIRECTION_INFO[current].palettes.map((k) => html`<label class="check choice palette sw-${k}"><input type="radio" name="palette" value="${k}" ${look.palette === k ? 'checked' : ''}>
         <span class="swatch" aria-hidden="true"><i></i><i></i><i></i><i></i></span> ${tr(l, PALETTES[k].pt, PALETTES[k].en)}</label>`)}</div>
       <small>${tr(l, 'Se mudar de tema, as cores passam às desse tema.', 'If you change theme, the colours switch to that theme’s.')}</small>
     </fieldset>
@@ -417,8 +418,9 @@ async function stepLook(ctx: Ctx, d: Draft, errors: Record<string, string>): Pro
 export async function signupPreview(ctx: Ctx): Promise<Reply> {
   const d = await findDraft(ctx.cookies[COOKIE]);
   if (!d?.data.business || !d.data.look || !d.data.services || !d.data.team) return redirect('/criar', 302);
-  const theme = (THEMES as readonly string[]).includes(ctx.query.get('tema') ?? '') ? (ctx.query.get('tema') as Theme) : d.data.look.theme;
-  const look = { ...d.data.look, theme, palette: THEME_INFO[theme].palettes.includes(d.data.look.palette) ? d.data.look.palette : THEME_INFO[theme].palettes[0] };
+  const asked = ctx.query.get('tema') ?? '';
+  const theme: Direction = (DIRECTIONS as readonly string[]).includes(asked) || asked in LEGACY_THEME ? directionOf(asked) : directionOf(d.data.look.theme);
+  const look = { ...d.data.look, theme, palette: DIRECTION_INFO[theme].palettes.includes(d.data.look.palette) ? d.data.look.palette : DIRECTION_INFO[theme].palettes[0] };
   const spec = draftSpec({ ...d, data: { ...d.data, look, slug: d.data.slug || 'previa' } });
   // No free times exist before the business does: the preview leaves that panel out.
   for (const sec of spec.site.layout.pages[0].sections) if (sec.type === 'hero') sec.data.openings = false;
@@ -456,7 +458,7 @@ async function stepAddress(ctx: Ctx, d: Draft, errors: Record<string, string>, v
         <div><dt>${tr(l, 'Negócio', 'Business')}</dt><dd>${b.name}, ${tr(l, PRESETS[b.trade].pt, PRESETS[b.trade].en).toLowerCase()} · ${b.city}</dd></div>
         <div><dt>${tr(l, 'Serviços', 'Services')}</dt><dd>${(d.data.services ?? []).length} <a href="/criar/2">${tr(l, 'mudar', 'change')}</a></dd></div>
         <div><dt>${tr(l, 'Equipa', 'Team')}</dt><dd>${(d.data.team?.people ?? []).map((p) => p.name).join(', ')} <a href="/criar/3">${tr(l, 'mudar', 'change')}</a></dd></div>
-        <div><dt>${tr(l, 'Tema', 'Theme')}</dt><dd>${tr(l, THEME_INFO[look.theme].pt, THEME_INFO[look.theme].en)}, ${tr(l, `${look.photos.length + (look.cover ? 1 : 0)} fotos`, `${look.photos.length + (look.cover ? 1 : 0)} photos`)} <a href="/criar/4">${tr(l, 'mudar', 'change')}</a></dd></div>
+        <div><dt>${tr(l, 'Estilo', 'Style')}</dt><dd>${tr(l, DIRECTION_INFO[directionOf(look.theme)].pt, DIRECTION_INFO[directionOf(look.theme)].en)}, ${tr(l, `${look.photos.length + (look.cover ? 1 : 0)} fotos`, `${look.photos.length + (look.cover ? 1 : 0)} photos`)} <a href="/criar/4">${tr(l, 'mudar', 'change')}</a></dd></div>
         <div><dt>${tr(l, 'Pagamentos', 'Payments')}</dt><dd>${tr(l, 'No dia, no espaço. Os pagamentos online ligam-se depois, no painel.', 'On the day, at your place. Online payments are switched on later, in the dashboard.')}</dd></div>
       </dl>
       <p class="muted">${tr(l, 'Fica em período experimental de 30 dias, sem compromisso. Os textos iniciais do site são um ponto de partida: reveja-os no painel.', 'It starts with a 30-day trial, no commitment. The site’s starter texts are a starting point: review them in the dashboard.')}</p>

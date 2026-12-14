@@ -121,7 +121,7 @@ export interface BusinessRow {
 export async function listBusinesses(q = '', status = ''): Promise<BusinessRow[]> {
   const needle = q.trim().toLowerCase().slice(0, 100);
   return sql<BusinessRow[]>`
-    select t.id, t.slug, t.name, t.business_type, t.status, t.site->>'theme' as theme, t.trial_ends_at, t.email_verified_at,
+    select t.id, t.slug, t.name, t.business_type, t.status, coalesce(t.site->'design'->>'direction', t.site->>'theme') as theme, t.trial_ends_at, t.email_verified_at,
       t.created_via, t.created_at, t.suspended_reason,
       (select domain from tenant_domains p where p.tenant_id = t.id and p.is_primary and p.status = 'active') as primary_domain,
       (select email from users u where u.tenant_id = t.id and u.role = 'owner' order by u.created_at limit 1) as owner_email,
@@ -143,7 +143,7 @@ export interface BusinessDetail extends BusinessRow {
 export async function businessDetail(id: string): Promise<BusinessDetail | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const [b] = await sql<BusinessDetail[]>`
-    select t.id, t.slug, t.name, t.business_type, t.status, t.site->>'theme' as theme, t.trial_ends_at, t.email_verified_at,
+    select t.id, t.slug, t.name, t.business_type, t.status, coalesce(t.site->'design'->>'direction', t.site->>'theme') as theme, t.trial_ends_at, t.email_verified_at,
       t.created_via, t.created_at, t.suspended_reason, t.suspended_from, t.verify_grace_until, t.terms_version, t.terms_accepted_at, t.dpa_version, t.dpa_accepted_at,
       t.stripe_charges_enabled,
       (select domain from tenant_domains p where p.tenant_id = t.id and p.is_primary and p.status = 'active') as primary_domain,

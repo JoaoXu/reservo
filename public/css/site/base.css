@@ -1,7 +1,7 @@
 /* Business sites: the shared base. Colours come from the business's palette
    via --ink / --paper / --accent / --soft (set in a nonce'd <style> per page);
    --serif is the heading font, which the font pairing may point elsewhere.
-   This base is the spa look; each theme (css/themes/<theme>.css) is loaded
+   This base is the organic look; each direction (css/site/<direction>.css) is loaded
    after it and changes layout and type for its own feel. */
 
 @font-face {
@@ -390,8 +390,8 @@ p { margin: 0 0 1em; }
 .faq-item > p:last-child { padding-bottom: 8px; }
 
 /* Sans font pairing: headings in Figtree need more weight than the serif */
-.font-sans h1, .font-sans h2, .font-sans h3, .font-sans .hero-title, .font-sans .section-title { font-weight: 600; letter-spacing: -0.02em; }
-.font-sans .about, .font-sans .quote-list blockquote { font-weight: 400; }
+.font-figtree h1, .font-figtree h2, .font-figtree h3, .font-figtree .hero-title, .font-figtree .section-title { font-weight: 600; letter-spacing: -0.02em; }
+.font-figtree .about, .font-figtree .quote-list blockquote { font-weight: 400; }
 
 /* Cover photo: a wide band under the hero */
 .cover { margin: 0 auto; max-width: var(--wrap); padding: 0 var(--gutter); }

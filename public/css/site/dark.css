@@ -24,7 +24,7 @@
   font-family: var(--serif); font-weight: 600; text-transform: uppercase;
   font-size: clamp(2.7rem, 7vw, 5.75rem); line-height: 1; letter-spacing: 0; max-width: 13ch;
 }
-.font-sans .hero-title { font-weight: 800; letter-spacing: -0.02em; line-height: 0.95; }
+.font-figtree .hero-title { font-weight: 800; letter-spacing: -0.02em; line-height: 0.95; }
 .hero-intro { color: color-mix(in oklab, var(--paper) 84%, var(--ink)); }
 .tide { display: none; }
 .openings { background: color-mix(in oklab, var(--paper) 7%, var(--ink)); border-color: color-mix(in oklab, var(--paper) 22%, var(--ink)); }
@@ -49,7 +49,7 @@
 
 /* Headings: condensed, uppercase, like signage */
 .section-title { font-family: var(--serif); font-weight: 600; text-transform: uppercase; letter-spacing: 0.01em; font-size: clamp(2rem, 4.2vw, 3.1rem); line-height: 1; }
-.font-sans .section-title { font-weight: 800; font-size: clamp(1.7rem, 3.4vw, 2.4rem); }
+.font-figtree .section-title { font-weight: 800; font-size: clamp(1.7rem, 3.4vw, 2.4rem); }
 h3 { font-family: var(--sans); font-weight: 700; }
 .home .section + .section { border-top-color: var(--ink); }
 #tratamentos { background: var(--paper); }

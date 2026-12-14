@@ -29,6 +29,9 @@ export interface Media {
   /** Widths of the smaller copies stored next to the main file. */
   variants: number[];
   color: string | null;
+  /** Focal point, percent from the left and from the top (50/50 = centre). */
+  focal_x: number;
+  focal_y: number;
   alt_pt: string;
   alt_en: string;
   name: string;
@@ -147,6 +150,14 @@ export async function listMedia(tenantId: string): Promise<Media[]> {
 /** This business's images by file name, for rendering pages (sizes, copies, colours, descriptions). */
 export async function mediaIndex(tenantId: string): Promise<Map<string, Media>> {
   return new Map((await listMedia(tenantId)).map((m) => [m.file, m]));
+}
+
+/** Sets a photo's focal point (percent, clamped to 0–100). Returns false if the photo isn't this business's. */
+export async function setFocalPoint(tenantId: string, file: string, x: number, y: number): Promise<boolean> {
+  const fx = Math.round(Math.min(100, Math.max(0, x))), fy = Math.round(Math.min(100, Math.max(0, y)));
+  if (!FILE_RE.test(file) || !Number.isFinite(fx) || !Number.isFinite(fy)) return false;
+  const rows = await sql`update media set focal_x = ${fx}, focal_y = ${fy} where tenant_id = ${tenantId} and file = ${file} returning id`;
+  return rows.length > 0;
 }
 
 /** Which of these file names belong to this business. */

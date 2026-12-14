@@ -9,7 +9,7 @@ import { config } from '../config.ts';
 import { log } from '../lib/log.ts';
 import { randomToken, sha256 } from '../lib/crypto.ts';
 import { applyClient, type ClientSpec } from './provision.ts';
-import { PALETTES, THEME_INFO, type Theme } from './design.ts';
+import { DIRECTION_INFO, PALETTES, directionOf, type Direction } from './design.ts';
 import { PRESETS, STARTER, fill, type Trade } from './presets.ts';
 import { checkSite, slugProblem } from './sites.ts';
 import { checkSection, type Section } from './sections.ts';
@@ -30,7 +30,8 @@ export interface DraftBusiness {
 export interface DraftService { name_pt: string; name_en: string; category: string; category_en: string; duration_min: number; price_eur: number; buffer_min: number }
 export interface DraftPerson { name: string; photo: string; services: 'all' | string[] }
 export interface DraftTeam { people: DraftPerson[]; hours: Record<string, [number, number] | null>; lunch: boolean }
-export interface DraftLook { theme: Theme; palette: string; logo: string; cover: string; photos: string[] }
+/** `theme` holds the direction (older drafts hold an old theme name; read it with directionOf). */
+export interface DraftLook { theme: Direction; palette: string; logo: string; cover: string; photos: string[] }
 export interface DraftData { business?: DraftBusiness; services?: DraftService[]; team?: DraftTeam; look?: DraftLook; slug?: string }
 
 export interface Draft {
@@ -80,8 +81,8 @@ export function presetTeam(trade: Trade, ownerName: string): DraftTeam {
   return { people: [{ name: ownerName, photo: '', services: 'all' }], hours, lunch: false };
 }
 export function presetLook(trade: Trade): DraftLook {
-  const theme = PRESETS[trade].theme;
-  return { theme, palette: THEME_INFO[theme].palettes[0], logo: '', cover: '', photos: [] };
+  const theme = PRESETS[trade].direction;
+  return { theme, palette: DIRECTION_INFO[theme].palettes[0], logo: '', cover: '', photos: [] };
 }
 
 // --- Addresses -----------------------------------------------------------------------
@@ -119,30 +120,30 @@ export function starterSite(d: Required<Pick<DraftData, 'business' | 'look'>> & 
   const vars = { name: b.name, town: b.city };
   const photos = look.photos.filter(Boolean);
   const people = d.team?.people ?? [];
-  const theme = look.theme;
+  const theme = directionOf(look.theme);
   const section = (raw: Omit<Section, 'id' | 'visible'>): Section => checkSection({ ...raw, id: raw.type.replace(/_/g, '-'), visible: true }).section!;
   const sections: Section[] = [
-    section({ type: 'hero', variant: look.cover ? (theme === 'salao' ? 'split' : 'photo') : 'text', data: {
+    section({ type: 'hero', variant: look.cover ? (theme === 'soft' ? 'split' : 'photo') : 'text', data: {
       headline_pt: fill(preset.headline.pt, vars), headline_en: fill(preset.headline.en, vars),
       intro_pt: fill(preset.intro.pt, vars), intro_en: fill(preset.intro.en, vars), photo: look.cover || undefined, openings: true,
     } }),
-    section({ type: 'services', variant: theme === 'barbearia' ? 'board' : theme === 'salao' ? 'cards' : 'list', data: {} }),
+    section({ type: 'services', variant: theme === 'dark' ? 'board' : theme === 'soft' ? 'cards' : 'list', data: {} }),
     section({ type: 'team', variant: people.some((p) => p.photo) ? 'grid' : 'list', data: {} }),
     section({ type: 'about', variant: photos.length >= 1 ? 'photo_right' : 'text', data: {
       body_pt: fill(STARTER.about.pt, vars), body_en: fill(STARTER.about.en, vars), photo: photos[0] || undefined,
     } }),
-    ...(photos.length ? [section({ type: 'gallery', variant: theme === 'salao' ? 'masonry' : 'grid', data: { photos: photos.map((file) => ({ file })) } })] : []),
+    ...(photos.length ? [section({ type: 'gallery', variant: theme === 'soft' ? 'masonry' : 'grid', data: { photos: photos.map((file) => ({ file })) } })] : []),
     section({ type: 'hours_location', variant: 'columns', data: {} }),
     section({ type: 'cta', variant: 'centred', data: { title_pt: STARTER.cta.title.pt, title_en: STARTER.cta.title.en, text_pt: STARTER.cta.text.pt, text_en: STARTER.cta.text.en } }),
   ];
-  return checkSite({ theme, pages: [{ id: 'home', slug: '', title_pt: 'Início', title_en: 'Home', sections }] }).site;
+  return checkSite({ design: { direction: theme, palette: look.palette, font: DIRECTION_INFO[theme].fonts[0] }, pages: [{ id: 'home', slug: '', title_pt: 'Início', title_en: 'Home', sections }] }).site;
 }
 
 /** The business described the same way as a client file, so applyClient can create it. */
 export function draftSpec(d: Draft): ClientSpec {
   const { business: b, services, team, look, slug } = d.data;
   if (!b || !services?.length || !team?.people.length || !look || !slug) throw new SignupError('incomplete');
-  const palette = PALETTES[look.palette] ?? PALETTES[THEME_INFO[look.theme].palettes[0]];
+  const palette = PALETTES[look.palette] ?? PALETTES[DIRECTION_INFO[directionOf(look.theme)].palettes[0]];
   const lunch = team.lunch ? [13 * 60, 14 * 60] as const : null;
   const shifts = (wd: number): [number, number, number][] => {
     const h = team.hours[wd];
@@ -162,7 +163,7 @@ export function draftSpec(d: Draft): ClientSpec {
         address: b.address, postal_code: b.postal_code, city: b.city, phone: b.phone, whatsapp: b.whatsapp, email: b.owner_email,
         instagram: b.instagram, legal_name: b.name,
       },
-      theme: { ink: palette.ink, paper: palette.paper, accent: palette.accent, soft: palette.soft, palette: look.palette, font: THEME_INFO[look.theme].fonts[0], ...(look.logo ? { logo_file: look.logo } : {}) },
+      theme: { ink: palette.ink, paper: palette.paper, accent: palette.accent, soft: palette.soft, palette: look.palette, font: DIRECTION_INFO[directionOf(look.theme)].fonts[0], ...(look.logo ? { logo_file: look.logo } : {}) },
       layout: starterSite({ ...d.data, business: b, look }),
       images: { logo: null, paths: [] },
     },

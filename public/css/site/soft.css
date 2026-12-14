@@ -6,7 +6,7 @@
 .home .section + .section, .page .section + .section { border-top: 0; }
 .section { padding-block: clamp(52px, 8vw, 112px); }
 h1, h2, h3 { font-weight: 400; letter-spacing: -0.01em; }
-.font-geometric h1, .font-geometric h2 { font-weight: 300; }
+.font-jost h1, .font-jost h2 { font-weight: 300; }
 
 .topbar { padding-block: 22px; }
 .wordmark { font: 500 1.55rem/1 var(--serif); letter-spacing: 0.01em; }

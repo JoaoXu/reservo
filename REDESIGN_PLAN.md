@@ -91,7 +91,7 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 | # | Phase | Status | Accepted when |
 |---|---|---|---|
 | 1 | Quick fixes and spikes | ✅ | Spikes work in desktop Chromium and in WebKit at iPhone size; the screenshot script runs; the home page makes no false claim |
-| 2 | Foundations: platform tokens and components, wordmark, schema v2, conversion of all sites, focal-point migration, SEO and sharing head, OG image | ⬜ | All sites on the new pipeline, old renderer deleted; WhatsApp link preview; no inline styles; tests pass |
+| 2 | Foundations: platform tokens and components, wordmark, schema v2, conversion of all sites, focal-point migration, SEO and sharing head, OG image | ✅ | All sites on the new pipeline, old renderer deleted; WhatsApp link preview; no inline styles; tests pass |
 | 3 | Site design: 5 directions (Organic, Soft, Dark, Editorial, Minimal), ~26 layouts, 8 font pairings, ~15 palettes plus accent, content rules, booking restyle, 5 fixtures, demos rebuilt | ⬜ | No overflow at 9 widths and no empty blocks in any fixture and direction; directions read as different brands; Lighthouse on phone at least 90 for performance and 95 for accessibility |
 | 4 | Editor: panel or sheet over the live draft, layout thumbnails, image (focal point), button and business panels, undo, history, publish dialog | ⬜ | Hero photo, headline, palette and a layout changed on a phone and published without help; live site unchanged before Publish |
 | 5 | Creation flow: email first, three proposals plus nudges, checklist (paste a price list), optional address, publish, resumable links | ⬜ | Three proposals within 60 seconds on a phone; an email link resumes the draft (including from the Instagram in-app browser) |
@@ -144,9 +144,60 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
   - the two-column bilingual fields are cramped in a 360 px panel; stack them;
   - status text in `editor.js` is hard-coded Portuguese; move it to pt and en strings.
 
+### Phase 2: foundations (done 14 Dec 2026)
+
+**SEO and sharing** (`src/web/seo.ts`):
+- canonical, Open Graph and Twitter tags (`seoHead`), with the hero photo or the logo as the card image;
+- LocalBusiness JSON-LD on the home page (`businessJsonLd`: only owner-entered facts, opening hours from shifts, schema type by business type);
+- `robots.txt` and `sitemap.xml` per studio host (nothing indexable until the email is verified, or while suspended);
+- a platform `robots.txt`.
+
+Wired through `PageOpts.seo` in `layout.ts`, never on previews.
+
+**Focal points:**
+- migration `015_media_focal.sql`;
+- `setFocalPoint()` (tenant-scoped, clamped);
+- `photos()` emits a `.ph-<file>` rule (colour and `object-position`) in the nonce style block.
+
+**Site schema v2:**
+- `site.design = { direction, palette, font }` replaces `site.theme` (types `SiteDesign` and `SiteConfig` in `tenants.ts`).
+- `design.ts`:
+  - `DIRECTIONS` (organic, soft, dark for now), `DIRECTION_INFO`;
+  - `FONT_PAIRS` (newsreader, figtree, oswald, jost), `FONT_INFO`;
+  - `LEGACY_THEME`, `LEGACY_FONT`, `directionOf()`, `fontPairFor()`.
+- `sites.ts`: `designOf()` builds the design from v2 or v1, plus the tenant's palette and font; `checkSite` and `normalizeSite` return schema 2.
+- `convertToSchema2()` publishes a v1 site as a new v2 version (the v1 one stays in history) and converts drafts in place.
+- `scripts/convert-sites.ts` runs it for all businesses. Already run on the local dev database: 4 sites, 1 draft.
+- CSS moved:
+  - `public/css/site.css` → `public/css/site/base.css`;
+  - `themes/{spa,salao,barbearia}.css` → `site/{organic,soft,dark}.css`;
+  - classes `.dir-*` and `.font-<pair>`.
+- Updated: `layout.ts`, `site.ts` (`?theme=` accepts directions and old names), `signup.ts` (domain and web; drafts keep `look.theme`, read with `directionOf`), `admin/site.ts` (Look tab shown as «Estilo»), `provision.ts` (client files: `"direction"`, `"theme"` still accepted; fonts accept old names), `presets.ts`, `ops.ts` (SQL reads `design.direction` or `theme`), `hooks.ts`, `export-demo.ts`, the client files, CLAUDE.md, ARCHITECTURE, ONBOARDING.
+
+**Platform design system** (`public/css/platform.css`):
+- `--mc-*` tokens: colour (petróleo accent), type (Instrument Sans for the UI, Fraunces for display), 4 px spacing, radii, a single shadow, motion.
+- `.mc-*` components:
+  - wordmark, buttons, fields, checks and switch;
+  - segmented control, tabs, panel, list, table, tags;
+  - notices, toast, dialog that becomes a bottom sheet under 640 px, menu;
+  - empty state, skeleton, stepper, choice tiles.
+- Fonts self-hosted in `public/fonts`: `instrument-sans.woff2` and `fraunces.woff2`, with their OFL licences.
+- `src/web/brand.ts`: `mark()`, and `wordmark()`, which puts the mark in place of the hyphen in `PLATFORM_NAME`.
+- Dev-only gallery: `src/web/design-gallery.ts` at `app.<domain>/_design`.
+
+**Verification:**
+- 67/67 tests; typecheck clean.
+- New tests: sharing and search; focal points; schema-2 conversion (same HTML before and after, v1 kept in history, idempotent).
+- `npm run shots -- --label phase2-schema`: every target 200, no overflow at nine widths; Navalha unchanged on a phone.
+- Design gallery reviewed at 1440 px. Switch, segmented-control width and gallery alignment were fixed after the first screenshot.
+
+**Release steps for when it ships:** run migrations up to `015`, then `./run-task.sh node scripts/convert-sites.ts`.
+
+**Not done (moved to phase 3):** a generated share image for sites without photos. The Alpine image has no fonts, so it will use sharp's `text` input with a bundled TTF.
+
 ## 8. Remaining tasks
 
-Phases 2 to 9 (section 6). Next: **phase 2, foundations.**
+Phases 3 to 9 (section 6). Next: **phase 3, site design** (the biggest phase).
 
 ## 9. How to run and verify locally
 

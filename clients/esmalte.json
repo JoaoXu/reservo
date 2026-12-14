@@ -24,10 +24,10 @@
     "provider": "mock"
   },
   "site": {
-    "theme": "salao",
+    "direction": "soft",
     "look": {
       "palette": "lilas",
-      "font": "geometric"
+      "font": "jost"
     },
     "content": {
       "address": "Rua Ferreira Borges 41, Coimbra",

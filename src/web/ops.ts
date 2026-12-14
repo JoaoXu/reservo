@@ -12,7 +12,7 @@ import {
   IMPERSONATE_MIN, businessDetail, completeSetup, createFounderSession, destroyFounderSession, extendTrial, founderLogin, impersonationUrl,
   contactRequests, listBusinesses, loadFounder, markContactHandled, opsHistory, reactivateBusiness, setupFor, suspendBusiness, type BusinessRow, type Founder,
 } from '../domain/ops.ts';
-import { THEME_INFO, type Theme } from '../domain/design.ts';
+import { DIRECTION_INFO, directionOf } from '../domain/design.ts';
 import { tenantBaseUrl } from '../domain/tenants.ts';
 import { platformPage, startAssisted } from './signup.ts';
 import { tr } from './admin/layout.ts';
@@ -144,7 +144,7 @@ const VIA: Record<string, [string, string]> = { file: ['Ficheiro', 'Client file'
 
 const label = (ctx: Ctx, map: Record<string, [string, string]>, key: string | null) => (key && map[key] ? tr(ctx.locale, map[key][0], map[key][1]) : key ?? '');
 const day = (ctx: Ctx, d: Date | null) => (d ? formatDateShort(d, TZ, ctx.locale) : '');
-const themeName = (ctx: Ctx, t: string | null) => (t && t in THEME_INFO ? tr(ctx.locale, THEME_INFO[t as Theme].pt, THEME_INFO[t as Theme].en) : '');
+const themeName = (ctx: Ctx, t: string | null) => { if (!t) return ''; const d = DIRECTION_INFO[directionOf(t)]; return tr(ctx.locale, d.pt, d.en); };
 
 function statusBadge(ctx: Ctx, b: Pick<BusinessRow, 'status' | 'trial_ends_at'>): SafeHtml {
   const l = ctx.locale;

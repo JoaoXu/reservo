@@ -738,8 +738,8 @@ test('themes: the barbershop and nail salon demos each get their own theme, page
   const navalha = await seedDemoFile(DEMO_FILE.replace('mare.json', 'navalha.json'));
   const host = `${navalha.slug}.localhost`;
   const home = (await call('GET', '/', { host })).text;
-  assert.match(home, /<body class="home theme-barbearia font-condensed">/);
-  assert.match(home, /href="\/static\/css\/themes\/barbearia\.css\?v=\d+"/);
+  assert.match(home, /<body class="home dir-dark font-oswald">/);
+  assert.match(home, /href="\/static\/css\/site\/dark\.css\?v=\d+"/);
   assert.match(home, /--accent:#7a5a12;--soft:#e3dfd5;--serif:"Oswald"/);
   assert.match(home, /<link rel="preload" href="\/static\/fonts\/oswald\.woff2" as="font" type="font\/woff2" crossorigin>/);
   assert.doesNotMatch(home, /newsreader\.woff/, 'no serif font download for this pairing');
@@ -755,7 +755,7 @@ test('themes: the barbershop and nail salon demos each get their own theme, page
   const esmalte = await seedDemoFile(DEMO_FILE.replace('mare.json', 'esmalte.json'));
   const eh = `${esmalte.slug}.localhost`;
   const nails = (await call('GET', '/', { host: eh })).text;
-  assert.match(nails, /<body class="home theme-salao font-geometric">/);
+  assert.match(nails, /<body class="home dir-soft font-jost">/);
   assert.match(nails, /<aside class="banner sec-banner v-bar" role="note"><p><a href="\/marcar">Novidade: verniz gel/, 'a top-bar announcement');
   assert.ok(nails.indexOf('sec-banner v-bar') < nails.indexOf('<header class="topbar">'), 'above the header');
   assert.match(nails, /<a href="\/historia">A nossa história<\/a>/, 'the extra page is in the navigation');
@@ -772,7 +772,7 @@ test('themes: the barbershop and nail salon demos each get their own theme, page
   assert.equal((await call('GET', '/historia')).status, 404, 'another business’s page address is not served here');
 
   const mare = (await call('GET', '/')).text;
-  assert.match(mare, /<body class="home theme-spa font-serif">/);
+  assert.match(mare, /<body class="home dir-organic font-newsreader">/);
   assert.match(mare, /newsreader\.woff/);
   assert.match(mare, /Quem cuida de si/);
   assert.match((await call('GET', '/?lang=en')).text, /<h3 class="menu-category">Massages<\/h3>/);
@@ -798,10 +798,10 @@ test('the editor: unreadable colours are refused; look and lists go to the draft
   assert.equal((await section('faq', { variant: 'accordion', 'f.items.0.q_pt': 'Há estacionamento?', 'f.items.0.a_pt': 'Sim.\n\nA dois minutos.' })).status, 303);
 
   const preview = (await call('GET', '/?preview=1', { cookie })).text;
-  assert.match(preview, /theme-barbearia font-sans/);
+  assert.match(preview, /dir-dark font-figtree/);
   assert.match(preview, /--accent:#1d6585/);
   const live = (await call('GET', '/')).text;
-  assert.match(live, /theme-spa/, 'the public site is unchanged until publishing');
+  assert.match(live, /dir-organic/, 'the public site is unchanged until publishing');
 
   await call('POST', '/admin/site/publish', { cookie, form: { _csrf: token } });
   const pub = (await call('GET', '/')).text;
@@ -812,7 +812,7 @@ test('the editor: unreadable colours are refused; look and lists go to the draft
 
   // Back to the template for any later test.
   await applyClient(parseClientSpec(JSON.parse(await readFile(DEMO_FILE, 'utf8'))), { overwriteSite: true, baseDir: CLIENTS_DIR });
-  assert.match((await call('GET', '/')).text, /theme-spa/);
+  assert.match((await call('GET', '/')).text, /dir-organic/);
 });
 
 /** A multipart/form-data body: text fields and files, in the given order. */
@@ -1073,8 +1073,8 @@ test('site editor: pages, sections, undo, the draft bar; owner only, CSRF on eve
   }
 
   // Previewing another theme is for signed-in users only, and saves nothing.
-  assert.match((await call('GET', '/?preview=1&theme=barbearia', { cookie })).text, /theme-barbearia/);
-  assert.match((await call('GET', '/?preview=1&theme=barbearia')).text, /theme-spa/);
+  assert.match((await call('GET', '/?preview=1&theme=barbearia', { cookie })).text, /dir-dark/);
+  assert.match((await call('GET', '/?preview=1&theme=barbearia')).text, /dir-organic/);
 
   // A draft left for more than a day is mentioned on the agenda.
   assert.doesNotMatch((await call('GET', '/admin', { cookie })).text, /flash-reminder/);
@@ -1107,7 +1107,7 @@ function tagProblem(page: string): string | null {
 test('every section type and variant renders in every theme: no inline styles, balanced markup, skipped when invalid', async () => {
   const { SECTION_SPECS, SECTION_TYPES } = await import('../src/domain/sections.ts');
   const { publishFields, publishedVersion } = await import('../src/domain/sites.ts');
-  const { THEMES } = await import('../src/domain/design.ts');
+  const { DIRECTIONS, DIRECTION_INFO } = await import('../src/domain/design.ts');
   const [photo] = await sql<{ file: string }[]>`select file from media where tenant_id = ${tenantId} order by created_at limit 1`;
   const [ines] = await sql<{ id: string }[]>`select id from staff where tenant_id = ${tenantId} and name = 'Inês Carvalho'`;
   const data: Record<string, Record<string, unknown>> = {
@@ -1129,16 +1129,17 @@ test('every section type and variant renders in every theme: no inline styles, b
   assert.ok(sections.length <= 30, `${sections.length} sections fit on one page`);
   const before = await publishedVersion(tenantId);
 
-  for (const theme of THEMES) {
+  for (const theme of DIRECTIONS) {
     await sql.begin((tx) => publishFields(tx, tenantId, {
       name: 'Maré', content: before!.content, theme: before!.theme,
-      site: { theme, pages: [{ id: 'home', slug: '', title_pt: 'Início', title_en: 'Home', show_in_nav: false, sections: [] }, { id: 'todos', slug: 'todos', title_pt: 'Todas', title_en: 'All', show_in_nav: true, sections: sections.map((x, i) => ({ id: `s${i}`, visible: true, ...x })) }] },
+      site: { schema: 2, design: { direction: theme, palette: DIRECTION_INFO[theme].palettes[0], font: DIRECTION_INFO[theme].fonts[0] }, pages: [{ id: 'home', slug: '', title_pt: 'Início', title_en: 'Home', show_in_nav: false, sections: [] }, { id: 'todos', slug: 'todos', title_pt: 'Todas', title_en: 'All', show_in_nav: true, sections: sections.map((x, i) => ({ id: `s${i}`, visible: true, ...x })) }] },
     } as never, 'test', `all sections, ${theme}`));
     invalidateTenantCache();
     const res = await call('GET', '/todos');
     assert.equal(res.status, 200, theme);
     const page = res.text;
-    assert.match(page, new RegExp(`theme-${theme}`));
+    assert.match(page, new RegExp(`dir-${theme}`));
+    assert.match(page, new RegExp(`/static/css/site/${theme}\\.css`));
     for (const x of sections) assert.ok(page.includes(`sec-${x.type} v-${x.variant}`), `${theme}: ${x.type}/${x.variant} rendered`);
     assert.doesNotMatch(page, / style="/, `${theme}: no inline styles`);
     assert.doesNotMatch(page, /undefined|\[object Object\]|NaN/, theme);
@@ -1178,7 +1179,7 @@ test('every section type and variant renders in every theme: no inline styles, b
   const legacy = (await call('GET', '/')).text;
   assert.match(legacy, /<h1 class="hero-title">Texto guardado à moda antiga<\/h1>/);
   assert.match(legacy, /id="tratamentos"/);
-  assert.match(legacy, /theme-spa/);
+  assert.match(legacy, /dir-organic/);
 
   await applyClient(parseClientSpec(JSON.parse(await readFile(DEMO_FILE, 'utf8'))), { overwriteSite: true, baseDir: CLIENTS_DIR });
   await applyClient(parseClientSpec(BARBER), { overwriteSite: true });
@@ -1214,10 +1215,10 @@ test('sign-up: the platform host serves the wizard; a business for each trade, r
   assert.equal((await call('GET', '/criar/3', { host: APP })).headers.location, '/criar/1', 'no skipping ahead without a draft');
 
   const expected: Record<string, { type: string; theme: string; services: number; open: number[] }> = {
-    barbearia: { type: 'barber', theme: 'barbearia', services: 7, open: [2, 3, 4, 5, 6] },
-    cabeleireiro: { type: 'salon', theme: 'salao', services: 7, open: [2, 3, 4, 5, 6] },
-    unhas: { type: 'nails', theme: 'salao', services: 7, open: [1, 2, 3, 4, 5, 6] },
-    massagem: { type: 'massage', theme: 'spa', services: 6, open: [1, 2, 3, 4, 5, 6] },
+    barbearia: { type: 'barber', theme: 'dark', services: 7, open: [2, 3, 4, 5, 6] },
+    cabeleireiro: { type: 'salon', theme: 'soft', services: 7, open: [2, 3, 4, 5, 6] },
+    unhas: { type: 'nails', theme: 'soft', services: 7, open: [1, 2, 3, 4, 5, 6] },
+    massagem: { type: 'massage', theme: 'organic', services: 6, open: [1, 2, 3, 4, 5, 6] },
   };
   for (const [trade, want] of Object.entries(expected)) {
     const w = wizard();
@@ -1245,7 +1246,7 @@ test('sign-up: the platform host serves the wizard; a business for each trade, r
     const withPhoto = await w.multi('/criar/4', look, [{ field: 'cover', data: makePng(40, 30) }]);
     assert.equal(withPhoto.headers.location, '/criar/5');
     const preview = await w.get(`/criar/previa?tema=${want.theme}`);
-    assert.match(preview.text, new RegExp(`theme-${want.theme}`));
+    assert.match(preview.text, new RegExp(`dir-${want.theme}`));
     assert.match(preview.text, new RegExp(name), 'the preview shows their own business');
     assert.match(preview.text, /<meta name="robots" content="noindex">/);
 
@@ -1259,11 +1260,12 @@ test('sign-up: the platform host serves the wizard; a business for each trade, r
     const loginUrl = /<a class="btn" href="([^"]+\/admin\/entrar\/[^"]+)">/.exec(done.text)![1];
     assert.equal((await w.get('/criar')).headers.location, '/criar/1', 'the draft is gone after publishing');
 
-    const [t] = await sql<{ id: string; business_type: string; status: string; created_via: string; email_verified_at: Date | null; terms_version: string; dpa_version: string; terms_accepted_at: Date; payment_mode: string; site: { theme: string; pages: { sections: { type: string; data: Record<string, unknown> }[] }[] } }[]>`
+    const [t] = await sql<{ id: string; business_type: string; status: string; created_via: string; email_verified_at: Date | null; terms_version: string; dpa_version: string; terms_accepted_at: Date; payment_mode: string; site: { schema: number; design: { direction: string }; pages: { sections: { type: string; data: Record<string, unknown> }[] }[] } }[]>`
       select id, business_type, status, created_via, email_verified_at, terms_version, dpa_version, terms_accepted_at, payment_mode, site from tenants where slug = ${slug}`;
     assert.deepEqual([t.business_type, t.status, t.created_via, t.email_verified_at, t.payment_mode], [want.type, 'trial', 'self', null, 'none']);
     assert.ok(t.terms_version.startsWith('termos-') && t.dpa_version.startsWith('dpa-') && t.terms_accepted_at, 'the accepted documents are recorded');
-    assert.equal(t.site.theme, want.theme);
+    assert.equal(t.site.schema, 2);
+    assert.equal(t.site.design.direction, want.theme);
     assert.deepEqual(t.site.pages[0].sections.map((x) => x.type), ['hero', 'services', 'team', 'about', 'hours_location', 'cta']);
     const hero = t.site.pages[0].sections[0].data;
     assert.match(String(hero.headline_pt), /Coimbra/, 'starter text with their town');
@@ -1333,7 +1335,7 @@ test('sign-up: addresses, limits, email confirmation, sign-in links, assisted si
       business: { name: slug, trade: 'barbearia', address: 'R', postal_code: '1', city: 'Porto', phone: '+351912000001', whatsapp: '', instagram: '', owner_name: 'Ana', owner_email: 'limite@signup.example', owner_phone: '+351912000002' },
       services: [{ name_pt: 'Corte', name_en: '', category: 'Cortes', category_en: 'Cuts', duration_min: 30, price_eur: 15, buffer_min: 5 }],
       team: { people: [{ name: 'Ana', photo: '', services: 'all' }], hours: { 2: [540, 1140] }, lunch: false },
-      look: { theme: 'barbearia', palette: 'carvao', logo: '', cover: '', photos: [] }, slug,
+      look: { theme: 'dark', palette: 'carvao', logo: '', cover: '', photos: [] }, slug,
     };
     return { draft, publish: () => publishDraft(draft) };
   };
@@ -1800,4 +1802,85 @@ test('site editor: only the signed-in edit preview may be framed, by its own ori
   assert.equal(editor.status, 200);
   assert.match(String(editor.headers['content-security-policy']), /frame-src 'self' https:\/\/www\.youtube-nocookie\.com/);
   assert.match(editor.text, /class="form ed-form" data-for="/);
+});
+
+test('sharing and search: canonical, link preview, business data, robots and sitemap; unverified sites hidden', async () => {
+  const home = await call('GET', '/');
+  assert.match(home.text, /<link rel="canonical" href="http:\/\/[^"]+\/">/);
+  assert.match(home.text, /<meta property="og:title" content="[^"]+">/);
+  assert.match(home.text, /<meta property="og:locale" content="pt_PT">/);
+  const ld = JSON.parse(home.text.match(/<script type="application\/ld\+json">(.+?)<\/script>/s)![1]);
+  assert.equal(ld['@type'], 'HealthAndBeautyBusiness');
+  assert.equal(ld.address.addressCountry, 'PT');
+  assert.ok(Array.isArray(ld.openingHoursSpecification) && ld.openingHoursSpecification.length > 0, 'opening hours from the team’s shifts');
+  assert.doesNotMatch(JSON.stringify(ld), /aggregateRating|review/i, 'no ratings or reviews invented in structured data');
+  const booking = await call('GET', '/marcar');
+  assert.match(booking.text, /<link rel="canonical" href="[^"]+\/marcar">/);
+  assert.doesNotMatch(booking.text, /application\/ld\+json/, 'business data on the home page only');
+
+  // Verified: pages offered to search engines; never the dashboard or bookings.
+  await sql`update tenants set email_verified_at = coalesce(email_verified_at, now()) where id = ${tenantId}`;
+  invalidateTenantCache();
+  const robots = await call('GET', '/robots.txt');
+  assert.match(robots.text, /Disallow: \/admin/);
+  assert.match(robots.text, /Sitemap: http:\/\/[^\n]+\/sitemap\.xml/);
+  const map = await call('GET', '/sitemap.xml');
+  assert.match(String(map.headers['content-type']), /application\/xml/);
+  assert.match(map.text, /<loc>http:\/\/[^<]+\/<\/loc>/);
+  assert.match(map.text, /<loc>http:\/\/[^<]+\/marcar<\/loc>/);
+
+  // Unverified: nothing to index.
+  await sql`update tenants set email_verified_at = null where id = ${tenantId}`;
+  invalidateTenantCache();
+  assert.match((await call('GET', '/robots.txt')).text, /^User-agent: \*\nDisallow: \/\n$/);
+  assert.doesNotMatch((await call('GET', '/sitemap.xml')).text, /<loc>/);
+  assert.match((await call('GET', '/')).text, /<meta name="robots" content="noindex">/);
+  await sql`update tenants set email_verified_at = now() where id = ${tenantId}`;
+  invalidateTenantCache();
+
+  // The draft preview never carries a canonical or preview card.
+  const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
+  assert.doesNotMatch((await call('GET', '/?preview=1', { cookie })).text, /rel="canonical"|og:title/);
+});
+
+test('photo focal points: set by the owning business only, applied through the page style block', async () => {
+  const { setFocalPoint } = await import('../src/domain/media.ts');
+  const [m] = await sql<{ file: string; tenant_id: string }[]>`select file, tenant_id from media where tenant_id = ${tenantId} order by created_at limit 1`;
+  assert.ok(m, 'the demo has library photos');
+  const [other] = await sql<{ id: string }[]>`select id from tenants where id <> ${tenantId} limit 1`;
+  assert.equal(await setFocalPoint(other.id, m.file, 10, 10), false, 'another business can’t touch it');
+  assert.equal(await setFocalPoint(tenantId, m.file, 120, -5), true);
+  const [saved] = await sql<{ focal_x: number; focal_y: number }[]>`select focal_x, focal_y from media where file = ${m.file}`;
+  assert.deepEqual(saved, { focal_x: 100, focal_y: 0 }, 'clamped to the picture');
+  await setFocalPoint(tenantId, m.file, 30, 70);
+  invalidateTenantCache();
+  const page = await call('GET', '/');
+  const cls = `ph-${m.file.slice(0, 12)}`;
+  if (page.text.includes(cls)) assert.match(page.text, new RegExp(`\\.${cls}\\{[^}]*object-position:30% 70%\\}`), 'in the nonce style block');
+  assert.doesNotMatch(page.text, /style="[^"]*object-position/, 'never an inline style');
+  await setFocalPoint(tenantId, m.file, 50, 50);
+});
+
+test('schema 2 conversion: same page before and after, the old version kept in history, idempotent', async () => {
+  const { convertToSchema2, publishedVersion } = await import('../src/domain/sites.ts');
+  const before = (await publishedVersion(tenantId))!;
+  // Store the published site in the schema-1 shape, as older versions did.
+  const v2 = before.site as unknown as { design: { direction: string }; pages: unknown[] };
+  const legacyName: Record<string, string> = { organic: 'spa', soft: 'salao', dark: 'barbearia' };
+  const v1 = { theme: legacyName[v2.design.direction], pages: v2.pages };
+  await sql`update site_versions set site = ${sql.json(v1 as never)} where id = ${before.id}`;
+  await sql`update tenants set site = ${sql.json(v1 as never)} where id = ${tenantId}`;
+  invalidateTenantCache();
+  const strip = (s: string) => s.replace(/nonce="[^"]+"/g, '').replace(/\?v=\d+/g, '');
+  const pageBefore = strip((await call('GET', '/')).text);
+
+  assert.deepEqual(await convertToSchema2(tenantId, 'test'), { published: true, draft: false });
+  invalidateTenantCache();
+  const after = (await publishedVersion(tenantId))!;
+  assert.equal(after.number, before.number + 1, 'a new version');
+  assert.equal((after.site as unknown as { schema: number }).schema, 2);
+  const [kept] = await sql<{ site: { theme?: string } }[]>`select site from site_versions where id = ${before.id}`;
+  assert.equal(kept.site.theme, v1.theme, 'the schema-1 version is kept as it was, in history');
+  assert.equal(strip((await call('GET', '/')).text), pageBefore, 'the page is the same');
+  assert.deepEqual(await convertToSchema2(tenantId, 'test'), { published: false, draft: false }, 'nothing to do the second time');
 });

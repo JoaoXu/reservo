@@ -24,10 +24,10 @@
     "provider": "mock"
   },
   "site": {
-    "theme": "spa",
+    "direction": "organic",
     "look": {
       "palette": "salvia",
-      "font": "serif"
+      "font": "newsreader"
     },
     "content": {
       "address": "Rua dos Remédios, Alfama",

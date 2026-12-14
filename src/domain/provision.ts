@@ -14,9 +14,9 @@ import { addMedia, contentFileName } from './media.ts';
 import { config } from '../config.ts';
 import { hashPassword, randomToken } from '../lib/crypto.ts';
 import { BUSINESS_TYPES, invalidateTenantCache, type BusinessType, type SiteConfig, type TenantContent, type TenantTheme } from './tenants.ts';
-import { checkSite, draftVersion, fontFor, normalizeSite, publishFields, publishedVersion, sameFields, type SiteFields } from './sites.ts';
+import { checkSite, draftVersion, normalizeSite, publishFields, publishedVersion, sameFields, type SiteFields } from './sites.ts';
 import { mapSectionPhotos, sectionPhotos } from './sections.ts';
-import { FONTS, PALETTES, THEMES, THEME_INFO, contrastProblems, type Theme } from './design.ts';
+import { DIRECTIONS, DIRECTION_INFO, FONT_PAIRS, LEGACY_FONT, LEGACY_THEME, PALETTES, contrastProblems, directionOf, fontPairFor, type Direction } from './design.ts';
 
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 type Weekday = (typeof WEEKDAYS)[number];
@@ -197,11 +197,17 @@ export function parseClientSpec(raw: unknown): ClientSpec {
     if (v) content[key] = v;
   }
   for (const k of Object.keys(c)) if (!CONTENT_FIELDS.some(([f]) => f === k)) r.problems.push(`site.content.${k}: unknown field`);
-  const themeKey: Theme = r.oneOf(s, 'theme', 'site.', THEMES, business_type === 'barber' ? 'barbearia' : business_type === 'massage' ? 'spa' : 'salao');
+  // "direction" (or, in older files, "theme" with its old names).
+  const rawDirection = s.direction !== undefined ? s.direction : s.theme;
+  const known = (DIRECTIONS as readonly string[]).includes(rawDirection as string) || (typeof rawDirection === 'string' && rawDirection in LEGACY_THEME);
+  if (rawDirection !== undefined && !known) r.problems.push(`site.direction: must be one of ${DIRECTIONS.join(', ')}`);
+  const direction: Direction = rawDirection === undefined || !known
+    ? (business_type === 'barber' ? 'dark' : business_type === 'massage' ? 'organic' : 'soft')
+    : directionOf(rawDirection);
   const t = r.obj(s, 'look', 'site.', false);
   // A preset palette (the theme's first by default), optionally with colours overridden; custom colours must stay readable.
-  const palette = r.oneOf(t, 'palette', 'site.look.', [...Object.keys(PALETTES), 'custom'], THEME_INFO[themeKey].palettes[0]);
-  const base = PALETTES[palette] ?? PALETTES[THEME_INFO[themeKey].palettes[0]];
+  const palette = r.oneOf(t, 'palette', 'site.look.', [...Object.keys(PALETTES), 'custom'], DIRECTION_INFO[direction].palettes[0]);
+  const base = PALETTES[palette] ?? PALETTES[DIRECTION_INFO[direction].palettes[0]];
   const colours = { ink: base.ink, paper: base.paper, accent: base.accent, soft: base.soft };
   let customised = false;
   for (const k of ['ink', 'paper', 'accent', 'soft'] as const) {
@@ -211,8 +217,9 @@ export function parseClientSpec(raw: unknown): ClientSpec {
   for (const { rule, ratio } of contrastProblems(colours)) {
     r.problems.push(`site.look: ${rule.en} has contrast ${ratio.toFixed(1)}:1, needs at least 4.5:1 (${rule.a} ${colours[rule.a]} vs ${rule.b} ${colours[rule.b]})`);
   }
-  const font = t.font === undefined ? fontFor(themeKey, undefined) : r.oneOf(t, 'font', 'site.look.', FONTS);
-  if (!THEME_INFO[themeKey].fonts.includes(font)) r.problems.push(`site.look.font: the ${themeKey} theme uses ${THEME_INFO[themeKey].fonts.join(' or ')}`);
+  const fontIn = t.font === undefined ? undefined : r.oneOf(t, 'font', 'site.look.', [...FONT_PAIRS, ...Object.keys(LEGACY_FONT)]);
+  const font = fontPairFor(direction, fontIn);
+  if (fontIn !== undefined && font !== (LEGACY_FONT[fontIn] ?? fontIn)) r.problems.push(`site.look.font: the ${direction} direction uses ${DIRECTION_INFO[direction].fonts.join(' or ')}`);
   const theme: TenantTheme = { ...colours, palette: customised ? 'custom' : palette, font };
   const logo = r.str(t, 'logo', 'site.look.', { pattern: IMAGE_PATH, hint: IMAGE_HINT }) || null;
 
@@ -230,7 +237,7 @@ export function parseClientSpec(raw: unknown): ClientSpec {
       return { ...x, id: n.get(base)! > 1 ? `${base}-${n.get(base)}` : base };
     }) };
   });
-  const checked = checkSite({ theme: themeKey, pages: pagesIn }, { isPhoto: (v) => IMAGE_PATH.test(v), strict: true });
+  const checked = checkSite({ design: { direction, palette: theme.palette, font }, pages: pagesIn }, { isPhoto: (v) => IMAGE_PATH.test(v), strict: true });
   for (const p of checked.problems) r.problems.push(`site.${p}${/not a photo/.test(p) ? ` (${IMAGE_HINT})` : ''}`);
   const layout = checked.site;
   for (const [i, page] of layout.pages.entries()) {

@@ -1,43 +1,63 @@
-// The curated design choices for a business's site: theme (layout and type),
-// font pairing and colour palette. Owners pick from these (or custom colours
-// that pass the contrast rules), so every site stays readable and on-brand.
-// Themes differ in layout and typography, not just colour; each has its own
-// stylesheet (public/css/themes/<key>.css) on top of the shared base.
+// The curated design choices for a business's site: a direction (a complete
+// brand system: composition, type, buttons, corners, spacing, image
+// treatment), a font pairing and a colour palette. Owners pick from these (or
+// a custom palette that passes the contrast rules), so every site stays
+// readable and on-brand. Each direction has its own stylesheet
+// (public/css/site/<direction>.css) on top of the shared base (site/base.css).
 
-export const THEMES = ['spa', 'salao', 'barbearia'] as const;
-export type Theme = (typeof THEMES)[number];
+export const DIRECTIONS = ['organic', 'soft', 'dark'] as const;
+export type Direction = (typeof DIRECTIONS)[number];
+
+/** Site JSON before schema 2 named the design "theme"; this is the direction each became. */
+export const LEGACY_THEME: Record<string, Direction> = { spa: 'organic', salao: 'soft', barbearia: 'dark' };
 
 // All fonts are self-hosted (see public/fonts).
-export const FONTS = ['serif', 'sans', 'condensed', 'geometric'] as const;
-export type Font = (typeof FONTS)[number];
+export const FONT_PAIRS = ['newsreader', 'figtree', 'oswald', 'jost'] as const;
+export type FontPair = (typeof FONT_PAIRS)[number];
 
-export const FONT_INFO: Record<Font, { pt: string; en: string }> = {
-  serif: { pt: 'Serifada nos títulos (Newsreader + Figtree)', en: 'Serif headings (Newsreader + Figtree)' },
-  sans: { pt: 'Sem serifa (Figtree)', en: 'Sans-serif (Figtree)' },
-  condensed: { pt: 'Títulos estreitos e fortes (Oswald + Figtree)', en: 'Bold condensed headings (Oswald + Figtree)' },
-  geometric: { pt: 'Geométrica e leve (Jost)', en: 'Light geometric (Jost)' },
+/** Font settings before schema 2; this is the pairing each became. */
+export const LEGACY_FONT: Record<string, FontPair> = { serif: 'newsreader', sans: 'figtree', condensed: 'oswald', geometric: 'jost' };
+
+export const FONT_INFO: Record<FontPair, { pt: string; en: string }> = {
+  newsreader: { pt: 'Serifada nos títulos (Newsreader + Figtree)', en: 'Serif headings (Newsreader + Figtree)' },
+  figtree: { pt: 'Sem serifa (Figtree)', en: 'Sans-serif (Figtree)' },
+  oswald: { pt: 'Títulos estreitos e fortes (Oswald + Figtree)', en: 'Bold condensed headings (Oswald + Figtree)' },
+  jost: { pt: 'Geométrica e leve (Jost)', en: 'Light geometric (Jost)' },
 };
 
-export const THEME_INFO: Record<Theme, { pt: string; en: string; hint_pt: string; hint_en: string; fonts: Font[]; palettes: string[] }> = {
-  spa: {
-    pt: 'Spa', en: 'Spa',
-    hint_pt: 'Calmo e leve, títulos serifados e uma linha de maré. Para massagem, spa e estética.',
-    hint_en: 'Calm and light, serif headings and a tide line. For massage, spa and beauty.',
-    fonts: ['serif', 'sans'], palettes: ['salvia', 'terracota', 'oceano', 'oliva'],
+export const DIRECTION_INFO: Record<Direction, { pt: string; en: string; hint_pt: string; hint_en: string; fonts: FontPair[]; palettes: string[] }> = {
+  organic: {
+    pt: 'Orgânico', en: 'Organic',
+    hint_pt: 'Calmo e natural, títulos serifados e uma linha de maré. Para massagem, spa e bem-estar.',
+    hint_en: 'Calm and natural, serif headings and a tide line. For massage, spa and wellness.',
+    fonts: ['newsreader', 'figtree'], palettes: ['salvia', 'terracota', 'oceano', 'oliva'],
   },
-  salao: {
-    pt: 'Salão', en: 'Salon',
-    hint_pt: 'Claro e moderno, muito espaço e fotos em arco como um espelho. Para cabeleireiros e unhas.',
-    hint_en: 'Light and modern, lots of space and arched photos like a mirror. For hair and nail salons.',
-    fonts: ['geometric', 'serif'], palettes: ['rosa', 'lilas', 'menta', 'coral'],
+  soft: {
+    pt: 'Suave', en: 'Soft',
+    hint_pt: 'Claro e delicado, muito espaço e fotos em arco como um espelho. Para unhas, beleza e cabeleireiros.',
+    hint_en: 'Light and delicate, lots of space and arched photos like a mirror. For nails, beauty and hair.',
+    fonts: ['jost', 'newsreader'], palettes: ['rosa', 'lilas', 'menta', 'coral'],
   },
-  barbearia: {
-    pt: 'Barbearia', en: 'Barbershop',
+  dark: {
+    pt: 'Escuro', en: 'Dark',
     hint_pt: 'Escuro e forte, letras estreitas e uma tabela de preços como na montra. Para barbearias.',
     hint_en: 'Dark and bold, condensed type and a price board like a shop window. For barbers.',
-    fonts: ['condensed', 'sans'], palettes: ['carvao', 'noite', 'sangue', 'oficina'],
+    fonts: ['oswald', 'figtree'], palettes: ['carvao', 'noite', 'sangue', 'oficina'],
   },
 };
+
+/** A direction key from anything stored (a direction, or an older theme name). */
+export function directionOf(v: unknown): Direction {
+  if ((DIRECTIONS as readonly string[]).includes(v as string)) return v as Direction;
+  return LEGACY_THEME[v as string] ?? 'organic';
+}
+
+/** The font pairing a direction allows, from a pair or an older font name; defaults to the direction's first. */
+export function fontPairFor(direction: Direction, font: unknown): FontPair {
+  const pair = (FONT_PAIRS as readonly string[]).includes(font as string) ? (font as FontPair) : LEGACY_FONT[font as string];
+  const allowed = DIRECTION_INFO[direction].fonts;
+  return pair && allowed.includes(pair) ? pair : allowed[0];
+}
 
 export interface Palette { ink: string; paper: string; accent: string; soft: string }
 

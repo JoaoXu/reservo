@@ -275,17 +275,17 @@ form.panel { margin-top: 24px; }
 .mini-rows { display: grid; gap: 4px; }
 .mini-rows i { height: 5px; border-radius: 3px; background: color-mix(in oklab, var(--ink) 18%, var(--paper)); }
 .mini-rows i:nth-child(2) { width: 80%; } .mini-rows i:nth-child(3) { width: 60%; }
-.mini-salao .mini-hero { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 6px; }
-.mini-salao .mini-title { font: 300 0.98rem/1.05 "Jost", system-ui, sans-serif; letter-spacing: -0.02em; }
-.mini-salao .mini-photo { width: 70%; height: 46px; border-radius: 999px 999px 6px 6px; }
-.mini-salao .mini-btn { background: var(--accent); }
-.mini-salao .mini-name { font-family: "Jost", system-ui, sans-serif; }
-.mini-barbearia { background: var(--ink); color: var(--paper); border-radius: 3px; }
-.mini-barbearia .mini-name, .mini-barbearia .mini-title { font-family: "Oswald", "Arial Narrow", sans-serif; text-transform: uppercase; }
-.mini-barbearia .mini-title { font-weight: 600; font-size: 1.05rem; line-height: 1; }
-.mini-barbearia .mini-btn { background: var(--accent); border-radius: 1px; }
-.mini-barbearia .mini-photo { border-radius: 1px; background: color-mix(in oklab, var(--paper) 22%, var(--ink)); }
-.mini-barbearia .mini-rows i { background: color-mix(in oklab, var(--paper) 25%, var(--ink)); border-radius: 0; }
+.mini-soft .mini-hero { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 6px; }
+.mini-soft .mini-title { font: 300 0.98rem/1.05 "Jost", system-ui, sans-serif; letter-spacing: -0.02em; }
+.mini-soft .mini-photo { width: 70%; height: 46px; border-radius: 999px 999px 6px 6px; }
+.mini-soft .mini-btn { background: var(--accent); }
+.mini-soft .mini-name { font-family: "Jost", system-ui, sans-serif; }
+.mini-dark { background: var(--ink); color: var(--paper); border-radius: 3px; }
+.mini-dark .mini-name, .mini-dark .mini-title { font-family: "Oswald", "Arial Narrow", sans-serif; text-transform: uppercase; }
+.mini-dark .mini-title { font-weight: 600; font-size: 1.05rem; line-height: 1; }
+.mini-dark .mini-btn { background: var(--accent); border-radius: 1px; }
+.mini-dark .mini-photo { border-radius: 1px; background: color-mix(in oklab, var(--paper) 22%, var(--ink)); }
+.mini-dark .mini-rows i { background: color-mix(in oklab, var(--paper) 25%, var(--ink)); border-radius: 0; }
 
 /* ---------- Platform pages and the sign-up wizard ---------- */
 .platform { --bg: #f6f5f2; }

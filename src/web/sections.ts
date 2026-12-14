@@ -1,6 +1,6 @@
 // Renders the sections of a page. Markup is shared by every theme; each
 // section carries `sec-<type> v-<variant>` classes and the theme's stylesheet
-// lays it out (public/css/themes/<theme>.css). Section content is plain text,
+// lays it out (public/css/site/<direction>.css). Section content is plain text,
 // always escaped; photos come only from this business's own library.
 import { html, paragraphs, raw, safeUrl, type SafeHtml } from '../lib/html.ts';
 import { t, tb, loc, type Locale, type MsgKey } from '../lib/i18n.ts';
@@ -19,18 +19,22 @@ import { whatsappLink } from './layout.ts';
  * this business's library render nothing.
  */
 export function photos(media: Map<string, Media>) {
-  const colours = new Set<string>();
+  // One class per photo carries its placeholder colour and focal point, in the
+  // page's nonce'd style block (no inline styles; values come from the database
+  // as validated hex colours and integers).
+  const rules = new Set<string>();
   return {
     has: (file: unknown) => typeof file === 'string' && media.has(file),
     alt: (file: unknown, l: Locale) => (typeof file === 'string' && media.has(file) ? loc(media.get(file) as unknown as Obj, 'alt', l) : ''),
     img(file: unknown, o: { alt: string; sizes: string; cls?: string; eager?: boolean }): SafeHtml | '' {
       const m = typeof file === 'string' ? media.get(file) : undefined;
       if (!m) return '';
-      const ph = m.color ? `ph-${m.file.slice(0, 12)}` : '';
-      if (m.color) colours.add(`.${ph}{background-color:${m.color}}`);
+      const focal = (m.focal_x ?? 50) !== 50 || (m.focal_y ?? 50) !== 50;
+      const ph = m.color || focal ? `ph-${m.file.slice(0, 12)}` : '';
+      if (ph) rules.add(`.${ph}{${[m.color ? `background-color:${m.color}` : '', focal ? `object-position:${m.focal_x}% ${m.focal_y}%` : ''].filter(Boolean).join(';')}}`);
       return html`<img class="${[o.cls, ph].filter(Boolean).join(' ')}" src="${mediaUrl(m.tenant_id, m.file)}" srcset="${mediaSrcset(m)}" sizes="${o.sizes}" width="${m.width}" height="${m.height}" alt="${o.alt}" ${o.eager ? raw('fetchpriority="high"') : raw('loading="lazy" decoding="async"')}>`;
     },
-    css: () => [...colours].join(''),
+    css: () => [...rules].join(''),
   };
 }
 export type Photos = ReturnType<typeof photos>;

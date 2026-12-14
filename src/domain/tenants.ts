@@ -1,7 +1,7 @@
 import { sql, type Tx } from '../db.ts';
 import { config } from '../config.ts';
 import { isPlatformHost } from '../http/core.ts';
-import type { Font, Theme } from './design.ts';
+import type { Direction, FontPair } from './design.ts';
 import type { Section } from './sections.ts';
 
 export interface TenantContent {
@@ -26,7 +26,8 @@ export interface TenantTheme {
   cover_file?: string;
   /** Preset key from design.ts PALETTES, or 'custom'. */
   palette?: string;
-  font?: Font;
+  /** Before schema 2 (now site.design.font). */
+  font?: string;
 }
 
 // 'beauty' is no longer offered; kept for businesses created with it.
@@ -44,8 +45,18 @@ export interface Page {
 }
 
 /** The public site: a theme and its pages (see domain/sites.ts, domain/sections.ts). */
+/** What the owner chose for the site's look (the direction decides everything else). */
+export interface SiteDesign {
+  direction: Direction;
+  /** A preset key from design.ts PALETTES, or 'custom' (the colours in the tenant's theme). */
+  palette: string;
+  font: FontPair;
+}
+
+/** Schema 2 of the site JSON. Older documents (a `theme` key) are converted on read (sites.ts). */
 export interface SiteConfig {
-  theme: Theme;
+  schema: 2;
+  design: SiteDesign;
   pages: Page[];
 }
 

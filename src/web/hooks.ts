@@ -53,7 +53,7 @@ function mockPage(ctx: Ctx, payment: PaymentRow, back: string, error = ''): Repl
   const en = ctx.locale === 'en';
   const amount = formatMoney(payment.amount_cents, ctx.locale);
   const page = html`<!doctype html><html lang="${ctx.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${en ? 'Test checkout' : 'Pagamento de teste'}</title><link rel="stylesheet" href="/static/css/site.css"></head>
+<title>${en ? 'Test checkout' : 'Pagamento de teste'}</title><link rel="stylesheet" href="/static/css/site/base.css"></head>
 <body class="mock-gateway"><main class="section prose">
 <p><a href="${back}&result=cancel">← ${en ? 'Back' : 'Voltar'}</a></p>
 <h1>${en ? 'Test checkout' : 'Pagamento de teste'}: ${amount}</h1>

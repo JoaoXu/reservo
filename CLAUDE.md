@@ -114,19 +114,22 @@ running locally, and wait for the founder's approval before the next.
 - **Businesses are set up from client files** (`clients/<slug>.json`,
   `src/domain/provision.ts`, `npm run tenant:apply`): idempotent, matched by
   name, missing services/staff deactivated. The demos are fictional and must
-  always work end to end: Maré (massage, spa theme), Navalha (barbershop in
-  Porto, barbearia theme) and Esmalte (nail salon in Coimbra, salão theme,
-  two pages); `npm run seed:demo` resets all three.
+  always work end to end: Maré (massage, organic direction), Navalha
+  (barbershop in Porto, dark direction) and Esmalte (nail salon in Coimbra,
+  soft direction, two pages); `npm run seed:demo` resets all three.
 - **Sites are pages of sections** (`src/domain/sections.ts`, `sites.ts`,
   `src/web/sections.ts`): the site JSON (in `site_versions` / `tenants.site`)
-  is `{ theme, pages: [{ slug, sections: [{ id, type, variant, visible, data }] }] }`.
+  is schema 2: `{ schema: 2, design: { direction, palette, font }, pages: [{ slug, sections: [{ id, type, variant, visible, data }] }] }`.
+  Older documents (`{ theme, pages }`, themes spa/salao/barbearia) convert on
+  read (`designOf`); `scripts/convert-sites.ts` stores them as schema 2.
   Each section type is declared once as fields (`SECTION_SPECS`), which clean,
   validate and (phase 3) build the editor. Saving refuses problems
   (`checkSite`, `SiteError`); reading skips invalid sections and converts the
   older shape (`normalizeSite` / `siteOf`), so nothing is rewritten at deploy.
-  Markup is shared; each theme is a stylesheet (`public/css/themes/<theme>.css`)
-  over `site.css`. Never put inline styles in markup: per-page values go in
-  the nonce'd style block.
+  Markup is shared; each design direction is a stylesheet
+  (`public/css/site/<direction>.css`) over `public/css/site/base.css`. Never
+  put inline styles in markup: per-page values go in the nonce'd style block.
+  The launch redesign is tracked in `REDESIGN_PLAN.md` (read it first).
 - **Images come only from the business's own library** (`src/domain/media.ts`):
   stored at `t/<tenant_id>/<file>` (local folder in dev/tests, S3 + CloudFront
   in production); site JSON keeps file names only, URLs are built with the
@@ -142,10 +145,12 @@ running locally, and wait for the founder's approval before the next.
   platform address `<slug>.<PLATFORM_DOMAIN>` always stays as a fallback and
   can't be removed. Never trust `X-Forwarded-Host`; HSTS `includeSubDomains`
   only on platform hosts.
-- **Design is curated** (`src/domain/design.ts`): three themes, each with its
-  font pairings and preset palettes. Every palette, preset or custom, must
-  pass the contrast rules (4.5:1); the barbearia theme never puts
-  accent-coloured text on ink.
+- **Design is curated** (`src/domain/design.ts`): design directions (a
+  complete brand system each), each with its font pairings and preset
+  palettes. Every palette, preset or custom, must pass the contrast rules
+  (4.5:1); the dark direction never puts accent-coloured text on ink. The
+  platform's own pages use `public/css/platform.css` (`--mc-*` tokens, `.mc-*`
+  components; dev-only gallery at `app.<domain>/_design`), never studio styles.
 
 Map: `src/domain/` (bookings, availability, payments/stripe, notify, jobs,
 sites, design, media, domains, provision), `src/lib/` (i18n, images, sigv4, time,

@@ -37,6 +37,7 @@ const TARGETS: Target[] = [
   { name: 'signup-1', host: 'app.localhost', path: '/criar/1' },
   { name: 'platform-home', host: 'app.localhost', path: '/' },
   { name: 'terms', host: 'app.localhost', path: '/termos' },
+  { name: 'design-system', host: 'app.localhost', path: '/_design' },
   { name: 'admin-agenda', host: 'localhost', path: '/admin', login: DEMO_OWNER, viewportOnly: true },
   { name: 'admin-bookings', host: 'localhost', path: '/admin/bookings', login: DEMO_OWNER },
   { name: 'admin-services', host: 'localhost', path: '/admin/services', login: DEMO_OWNER },

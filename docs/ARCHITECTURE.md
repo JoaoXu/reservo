@@ -38,8 +38,8 @@ EventBridge, all in Terraform (`deploy/aws/`).
   to 30 sections of 13 types with layout variants. Each type is declared once
   as data (fields, limits, variants) in `src/domain/sections.ts`; the same
   declaration cleans stored content, validates saves and will build the
-  editor forms. The markup is shared and escaped; three themes (spa, salão,
-  barbearia) are separate stylesheets over a shared base, with self-hosted
+  editor forms. The markup is shared and escaped; design directions (organic,
+  soft, dark; see REDESIGN_PLAN.md) are separate stylesheets over a shared base, with self-hosted
   fonts. Pages live inside the versioned site JSON rather than their own
   tables, so draft, publish and restore cover them for free and they can't
   leak between businesses. Sites saved before this shape are converted when

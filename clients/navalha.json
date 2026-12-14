@@ -24,10 +24,10 @@
     "provider": "mock"
   },
   "site": {
-    "theme": "barbearia",
+    "direction": "dark",
     "look": {
       "palette": "carvao",
-      "font": "condensed"
+      "font": "oswald"
     },
     "content": {
       "address": "Rua de Cedofeita, Porto",

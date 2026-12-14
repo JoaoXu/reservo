@@ -63,9 +63,9 @@ export async function exportDemo(out: string, ownerImgs: string[]): Promise<void
 
   const fontNews = await dataUri(join(root, 'public/fonts/newsreader.woff'), 'font/woff');
   const fontFig = await dataUri(join(root, 'public/fonts/figtree.woff'), 'font/woff');
-  // The base stylesheet, then the demo's theme (named in the body class).
-  const theme = /<body class="[^"]*\btheme-([a-z]+)/.exec(home)?.[1] ?? 'spa';
-  let css = `${await readFile(join(root, 'public/css/site.css'), 'utf8')}\n${await readFile(join(root, `public/css/themes/${theme}.css`), 'utf8')}`;
+  // The base stylesheet, then the demo's direction (named in the body class).
+  const direction = /<body class="[^"]*\bdir-([a-z]+)/.exec(home)?.[1] ?? 'organic';
+  let css = `${await readFile(join(root, 'public/css/site/base.css'), 'utf8')}\n${await readFile(join(root, `public/css/site/${direction}.css`), 'utf8')}`;
   css = css.replace('/static/fonts/newsreader.woff', fontNews).replace('/static/fonts/figtree.woff', fontFig);
   const bookingJs = await readFile(join(root, 'public/js/booking.js'), 'utf8');
   const themeStyle = between(home, '<style nonce=', '</style>').replace(/^"[^"]*">/, '');

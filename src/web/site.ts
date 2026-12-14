@@ -7,9 +7,10 @@ import { HttpError, htmlReply, type Ctx, type Reply } from '../http/core.ts';
 import { listServices, listStaff, nextOpenings } from '../domain/bookings.ts';
 import type { Tenant } from '../domain/tenants.ts';
 import { draftVersion, findPage, siteOf, slugProblem, withVersion } from '../domain/sites.ts';
-import { THEMES } from '../domain/design.ts';
+import { DIRECTIONS, LEGACY_THEME, directionOf, fontPairFor } from '../domain/design.ts';
 import { loadSession } from '../http/guards.ts';
 import { sitePage } from './layout.ts';
+import { businessJsonLd } from './seo.ts';
 import { needsOpenings, photos, renderPage } from './sections.ts';
 
 /**
@@ -25,9 +26,11 @@ export async function previewTenant(ctx: Ctx): Promise<Tenant | null> {
   const theme = ctx.query.get('theme');
   const base = draft ? withVersion(ctx.tenant, draft) : null;
   // No draft: the preview (and the editor's frame) shows the published version.
-  if (!theme || !(THEMES as readonly string[]).includes(theme)) return base ?? ctx.tenant;
+  if (!theme || !((DIRECTIONS as readonly string[]).includes(theme) || theme in LEGACY_THEME)) return base ?? ctx.tenant;
   const t = base ?? ctx.tenant;
-  return { ...t, site: { ...siteOf(t), theme } as unknown as Record<string, unknown> };
+  const site = siteOf(t);
+  const direction = directionOf(theme);
+  return { ...t, site: { ...site, design: { ...site.design, direction, font: fontPairFor(direction, site.design.font) } } as unknown as Record<string, unknown> };
 }
 
 /** Studio opening hours per weekday: the union of all therapists' shifts. */
@@ -78,6 +81,11 @@ async function sitePageFor(ctx: Ctx, slug: string): Promise<Reply> {
     preview: !!preview,
     editing,
     noindex: !!preview,
+    seo: preview ? undefined : {
+      path: page.slug ? `/${page.slug}` : '/',
+      imageFile: typeof hero?.data.photo === 'string' ? hero.data.photo : null,
+      jsonLd: page.slug ? undefined : await businessJsonLd(tenant, typeof hero?.data.photo === 'string' ? hero.data.photo : null),
+    },
   }), 200, { 'cache-control': preview ? 'private, no-store' : 'private, max-age=60' });
 }
 
@@ -120,7 +128,7 @@ export function privacyPage(ctx: Ctx): Reply {
   <p>Pode pedir para consultar, corrigir ou apagar os seus dados a qualquer momento${c.email ? html`, escrevendo para <a href="mailto:${c.email}">${c.email}</a>` : ''}. Pode também apresentar reclamação à Comissão Nacional de Proteção de Dados (cnpd.pt).</p>
   <p>O nosso site é gerido por ${config.platformName}, que trata estes dados em nosso nome e os guarda na União Europeia.</p>
 </article>`;
-  return htmlReply(sitePage(ctx, { title: `${l === 'en' ? 'Privacy' : 'Privacidade'} | ${tenant.name}`, body }));
+  return htmlReply(sitePage(ctx, { title: `${l === 'en' ? 'Privacy' : 'Privacidade'} | ${tenant.name}`, body, seo: { path: '/privacidade' } }));
 }
 
 export function policyPage(ctx: Ctx): Reply {
@@ -135,5 +143,5 @@ export function policyPage(ctx: Ctx): Reply {
     <h1>${t(l, 'footer.policy')}</h1>
     ${paragraphs(custom || fallback)}
   </article>`;
-  return htmlReply(sitePage(ctx, { title: `${t(l, 'footer.policy')} | ${tenant.name}`, body }));
+  return htmlReply(sitePage(ctx, { title: `${t(l, 'footer.policy')} | ${tenant.name}`, body, seo: { path: '/cancelamentos' } }));
 }

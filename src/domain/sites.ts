@@ -10,8 +10,8 @@
 // needs rewriting at deploy time; the next save stores the new shape.
 import { sql, type Tx } from '../db.ts';
 import { log } from '../lib/log.ts';
-import { invalidateTenantCache, type Page, type SiteConfig, type Tenant, type TenantContent, type TenantTheme } from './tenants.ts';
-import { THEMES, THEME_INFO, type Font, type Theme } from './design.ts';
+import { invalidateTenantCache, type Page, type SiteConfig, type SiteDesign, type Tenant, type TenantContent, type TenantTheme } from './tenants.ts';
+import { DIRECTIONS, DIRECTION_INFO, LEGACY_THEME, PALETTES, directionOf, fontPairFor, type Direction } from './design.ts';
 import { SECTION_ID_RE, checkSection, newSectionId, type Obj, type Section, type SectionType } from './sections.ts';
 
 export interface SiteVersion {
@@ -66,14 +66,22 @@ export class SiteError extends Error {
 const str = (o: Obj, k: string, max: number): string => (typeof o[k] === 'string' ? (o[k] as string).trim().replace(/\u0000/g, '').slice(0, max) : '');
 const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter((x): x is Obj => !!x && typeof x === 'object') : []);
 
-export function themeOf(v: unknown): Theme {
-  return (THEMES as readonly string[]).includes(v as string) ? (v as Theme) : 'spa';
-}
-
-/** The font pairing a theme allows, defaulting to its first. */
-export function fontFor(theme: Theme, font: unknown): Font {
-  const allowed = THEME_INFO[theme].fonts;
-  return allowed.includes(font as Font) ? (font as Font) : allowed[0];
+/**
+ * The site's design from what is stored: `design` (schema 2), or an older
+ * document's `theme` plus the palette and font kept in the tenant's theme.
+ * Unknown values fall back to the direction's defaults; `problems` (when
+ * given) lists what a save must refuse.
+ */
+export function designOf(o: Obj, legacy: TenantTheme = {}, problems?: string[]): SiteDesign {
+  const d = (o.design && typeof o.design === 'object' ? o.design : {}) as Obj;
+  const rawDirection = d.direction ?? o.theme;
+  if (problems && rawDirection !== undefined && !(DIRECTIONS as readonly string[]).includes(rawDirection as string) && !((rawDirection as string) in LEGACY_THEME)) {
+    problems.push(`design.direction: must be one of ${DIRECTIONS.join(', ')}`);
+  }
+  const direction: Direction = directionOf(rawDirection);
+  const pal = d.palette ?? legacy.palette;
+  const palette = typeof pal === 'string' && (pal === 'custom' || pal in PALETTES) ? pal : DIRECTION_INFO[direction].palettes[0];
+  return { direction, palette, font: fontPairFor(direction, d.font ?? legacy.font) };
 }
 
 function section(type: SectionType, id: string, variant: string, visible: boolean, data: Obj): Section {
@@ -81,15 +89,15 @@ function section(type: SectionType, id: string, variant: string, visible: boolea
 }
 
 /** The home page every new site starts with. */
-export function defaultSite(theme: Theme = 'spa'): SiteConfig {
-  return convertOldSite({ template: theme === 'barbearia' ? 'studio' : 'classic' }, {}, {}, theme);
+export function defaultSite(direction: Direction = 'organic'): SiteConfig {
+  return convertOldSite({ template: direction === 'dark' ? 'studio' : 'classic' }, {}, {}, direction);
 }
 
 // The older shape: { template, sections: [{ type, enabled }], gallery, testimonials, faq }.
 const OLD_TYPES = ['hero', 'services', 'about', 'team', 'gallery', 'testimonials', 'faq', 'visit'] as const;
 
-function convertOldSite(raw: Obj, content: TenantContent, theme: TenantTheme, forceTheme?: Theme): SiteConfig {
-  const key: Theme = forceTheme ?? (raw.template === 'studio' ? 'barbearia' : 'spa');
+function convertOldSite(raw: Obj, content: TenantContent, theme: TenantTheme, forceDirection?: Direction): SiteConfig {
+  const key: Direction = forceDirection ?? (raw.template === 'studio' ? 'dark' : 'organic');
   const seen = new Set<string>();
   const order: { type: (typeof OLD_TYPES)[number]; enabled: boolean }[] = [];
   for (const s of list(raw.sections)) {
@@ -109,7 +117,7 @@ function convertOldSite(raw: Obj, content: TenantContent, theme: TenantTheme, fo
       case 'hero': return section('hero', 'hero', theme.cover_file ? 'photo' : 'text', enabled, {
         headline_pt: c.tagline_pt, headline_en: c.tagline_en, intro_pt: c.intro_pt, intro_en: c.intro_en, photo: theme.cover_file, openings: true,
       });
-      case 'services': return section('services', 'services', key === 'barbearia' ? 'cards' : 'list', enabled, {});
+      case 'services': return section('services', 'services', key === 'dark' ? 'cards' : 'list', enabled, {});
       case 'about': return section('about', 'about', 'text', enabled, { body_pt: c.about_pt, body_en: c.about_en });
       case 'team': return section('team', 'team', 'list', enabled, {});
       case 'gallery': return section('gallery', 'gallery', 'grid', enabled, { photos: list(raw.gallery) });
@@ -120,7 +128,7 @@ function convertOldSite(raw: Obj, content: TenantContent, theme: TenantTheme, fo
       case 'visit': return section('hours_location', 'visit', 'columns', enabled, { note_pt: c.hours_note_pt, note_en: c.hours_note_en });
     }
   });
-  return { theme: key, pages: [{ id: 'home', slug: '', title_pt: 'Início', title_en: 'Home', show_in_nav: false, sections }] };
+  return { schema: 2, design: designOf({ theme: key }, theme), pages: [{ id: 'home', slug: '', title_pt: 'Início', title_en: 'Home', show_in_nav: false, sections }] };
 }
 
 /**
@@ -128,10 +136,10 @@ function convertOldSite(raw: Obj, content: TenantContent, theme: TenantTheme, fo
  * the home page first), limits, and every section's own rules. The returned
  * site is cleaned either way; problems mean it shouldn't be saved.
  */
-export function checkSite(raw: unknown, opts: { isPhoto?: (v: string) => boolean; dropInvalid?: boolean; strict?: boolean } = {}): { site: SiteConfig; problems: string[] } {
+export function checkSite(raw: unknown, opts: { isPhoto?: (v: string) => boolean; dropInvalid?: boolean; strict?: boolean; legacy?: TenantTheme } = {}): { site: SiteConfig; problems: string[] } {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Obj;
   const problems: string[] = [];
-  if (o.theme !== undefined && !(THEMES as readonly string[]).includes(o.theme as string)) problems.push(`theme: must be one of ${THEMES.join(', ')}`);
+  const design = designOf(o, opts.legacy, problems);
   const pagesIn = list(o.pages);
   if (pagesIn.length > MAX_PAGES) problems.push(`pages: at most ${MAX_PAGES}`);
   const slugs = new Set<string>();
@@ -163,7 +171,7 @@ export function checkSite(raw: unknown, opts: { isPhoto?: (v: string) => boolean
     pages.push({ id: typeof p.id === 'string' && SECTION_ID_RE.test(p.id) ? p.id : i === 0 ? 'home' : newSectionId(), slug, title_pt, title_en: str(p, 'title_en', 60), show_in_nav: i > 0 && p.show_in_nav !== false, sections });
   }
   if (!pages.length || pages[0].slug !== '') pages.unshift({ id: 'home', slug: '', title_pt: 'Início', title_en: 'Home', show_in_nav: false, sections: [] });
-  return { site: { theme: themeOf(o.theme), pages }, problems };
+  return { site: { schema: 2, design, pages }, problems };
 }
 
 /**
@@ -176,7 +184,7 @@ export function normalizeSite(raw: unknown, legacy: { content?: TenantContent; t
   if (!Array.isArray(o.pages)) return convertOldSite(o, legacy.content ?? {}, legacy.theme ?? {});
   // Saving refuses invalid sections, so one here comes from elsewhere (an older
   // version, a manual edit): it's skipped, never shown half-broken.
-  const { site, problems } = checkSite(o, { dropInvalid: true });
+  const { site, problems } = checkSite(o, { dropInvalid: true, legacy: legacy.theme });
   if (problems.length) log.warn('site sections skipped', { problems: problems.slice(0, 10) });
   return site;
 }
@@ -343,4 +351,36 @@ export async function publishFields(tx: Tx, tenantId: string, fields: SiteFields
     returning *`;
   await makeLive(tx, tenantId, v, null, 'site.publish');
   return v;
+}
+
+/**
+ * Stores a business's site in schema 2 (`design` instead of `theme`). The
+ * published site becomes a new version, so the stored schema-1 version stays
+ * in the history and can be restored; an open draft is converted in place.
+ * Reading already converts (normalizeSite), so the site looks the same before
+ * and after. Returns what was converted; does nothing for schema-2 sites.
+ */
+export async function convertToSchema2(tenantId: string, by: string): Promise<{ published: boolean; draft: boolean }> {
+  return sql.begin(async (tx) => {
+    await lockTenant(tx, tenantId);
+    const out = { published: false, draft: false };
+    const isV2 = (site: unknown) => !!site && typeof site === 'object' && (site as Obj).schema === 2;
+    const current = await publishedVersion(tenantId, tx);
+    if (current && !isV2(current.site)) {
+      const f = fieldsOf(current);
+      const [v] = await tx<SiteVersion[]>`
+        insert into site_versions (tenant_id, number, status, name, content, theme, site, note, created_by)
+        values (${tenantId}, ${await nextNumber(tx, tenantId)}, 'archived', ${f.name}, ${tx.json(f.content as never)},
+          ${tx.json(f.theme as never)}, ${tx.json(f.site as never)}, ${'Novo motor de sites (esquema 2)'}, ${by})
+        returning *`;
+      await makeLive(tx, tenantId, v, null, 'site.convert');
+      out.published = true;
+    }
+    const draft = await draftVersion(tenantId, tx);
+    if (draft && !isV2(draft.site)) {
+      await tx`update site_versions set site = ${tx.json(normalizeSite(draft.site, draft) as never)} where id = ${draft.id}`;
+      out.draft = true;
+    }
+    return out;
+  });
 }
