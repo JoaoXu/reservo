@@ -1,0 +1,6 @@
+/* Inside the site editor's preview frame only: which section is under the
+   pointer, and which one is selected. */
+[data-mc-section] { cursor: pointer; transition: outline-color 120ms ease-out; outline: 2px solid transparent; outline-offset: -2px; }
+@media (hover: hover) { [data-mc-section]:hover { outline-color: rgb(14 79 76 / 0.45); } }
+[data-mc-section].mc-selected { outline: 3px solid #0e4f4c; outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) { [data-mc-section] { transition: none; } }

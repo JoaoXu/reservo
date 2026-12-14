@@ -47,6 +47,8 @@ export interface RenderCtx {
   hours: Map<number, { start: number; end: number }>;
   openings: Opening[];
   pics: Photos;
+  /** The site editor's preview: each section carries data-mc-section / data-mc-type markers. */
+  editing?: boolean;
 }
 
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -369,12 +371,21 @@ export function renderPage(page: Page, rc: RenderCtx): { body: SafeHtml; topBann
     const anchor = first && page.slug === '' ? ANCHORS[s.type] ?? '' : `s-${s.id}`;
     try {
       const out = RENDER[s.type](s, rc, { anchor, title: `${s.type}-${s.id}-title` });
-      (s.type === 'banner' && s.variant === 'bar' ? bars : parts).push(out);
+      (s.type === 'banner' && s.variant === 'bar' ? bars : parts).push(rc.editing ? markSection(out, s) : out);
     } catch (err) {
       log.warn('section skipped', { tenant: rc.tenant.slug, section: s.id, type: s.type, err });
     }
   }
   return { body: html`${parts}`, topBanners: html`${bars}` };
+}
+
+/**
+ * Adds the editor's markers to a rendered section's outer element. Section
+ * ids and types are validated identifiers, so they are safe in an attribute.
+ */
+function markSection(out: SafeHtml | '', s: Section): SafeHtml | '' {
+  if (!out) return out;
+  return raw(out.value.replace(/^(\s*<[a-z]+)/, `$1 data-mc-section="${s.id}" data-mc-type="${s.type}"`));
 }
 
 /** Whether a page needs the next-openings lookup. */

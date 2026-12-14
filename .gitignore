@@ -17,3 +17,5 @@ crash.log
 tfplan
 *.tfplan
 data/
+# Local screenshots and visual review (scripts/shots.ts)
+.playwright-mcp/

@@ -24,6 +24,7 @@ import {
 import {
   dpaPage, signInPage, signInSubmit, signupPreview, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
 } from './web/signup.ts';
+import { editorPage } from './web/admin/editor.ts';
 import { adminSlots, agenda, bookingAction, bookingDetail, bookingList, bookingPay, bookingRefund, newBookingForm, newBookingSubmit } from './web/admin/bookings.ts';
 import { serviceForm, serviceSave, servicesPage, staffForm, staffSave, teamPage, timeOffAdd, timeOffDelete, timeOffPage } from './web/admin/catalog.ts';
 import { settingsPage, settingsSave, stripeOnboard, stripeReturn } from './web/admin/settings.ts';
@@ -168,6 +169,7 @@ const site = new Router()
   .post('/admin/site/pages/:pid/delete', o(pageDelete))
   .get('/admin/site/pages/:pid/add', o(sectionChooser))
   .post('/admin/site/pages/:pid/sections', o(sectionAdd))
+  .get('/admin/site/editor', o(editorPage))
   .get('/admin/site/pages/:pid/sections/:sid', o((ctx) => sectionEditor(ctx)))
   .post('/admin/site/pages/:pid/sections/:sid', o(sectionSave))
   .post('/admin/site/pages/:pid/sections/:sid/move', o(sectionMove))

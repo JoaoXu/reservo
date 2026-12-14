@@ -1,0 +1,165 @@
+# Marca-me launch redesign
+
+This is the working record of the launch redesign. A new Claude Code session should read it first, then `CLAUDE.md`, `docs/PROJECT_STATUS.md` and `docs/NEXT_STEPS.md`. Update it at the end of every phase, and before context runs out.
+
+- **Plan approved by the founder:** 14 December 2026.
+- **Planning document (Claude Doc):** «Marcame redesign plan», https://claude.ai/artifact/7rXMoZxr27ow676KmCAT89.
+
+## 1. Product vision (from the founder's brief)
+
+A salon owner with no technical or design experience should be able to create a beautiful, professional website with online booking in under 10 minutes, and be proud to share it on Instagram, Google and WhatsApp. The result should look agency-made: beautiful, intuitive, premium, trustworthy, fast, consistent, mobile-first, and customisable within sensible limits.
+
+- **For:** hair salons, barbershops, nail technicians, beauty studios, massage therapists, spas, aesthetic clinics and independent beauty professionals.
+- **References (principles only, never copied):** Linear, Stripe, Framer, Squarespace, Shopify, Lovable, Fresha and Treatwell, Airbnb.
+- **To avoid:**
+  - generic AI or SaaS looks (gradients, blobs, glassmorphism, card soup, purple and blue);
+  - fake testimonials or statistics;
+  - generic copy;
+  - advertising features that don't exist.
+
+## 2. Founder decisions (14 Dec 2026)
+
+- **Brand name:** «Marca-me» (hyphenated; `PLATFORM_NAME` in config). Never hard-code it.
+- **Existing sites:** convert every site to the new engine and **delete the old renderer and theme CSS**. There are no paying customers; old versions stay in each site's history.
+- **In scope beyond visuals:**
+  - owner booking alerts (an installable dashboard with Web Push, and a calendar feed);
+  - a sharing kit (Open Graph tags, canonical, LocalBusiness JSON-LD, sitemap and robots, share image, story image, QR poster);
+  - customer rescheduling.
+- **Playwright:** a development dependency only (`npm run shots`). The Docker image installs with `--omit=dev`.
+- **Billing:** stays manual, by invoice.
+- **How to work:**
+  - Go through all phases in order without asking about routine design decisions.
+  - Make a local commit at each verified phase boundary.
+  - Never deploy, push, touch production data or trigger real transactions.
+
+## 3. Design principles
+
+1. **Studio sites are the colourful part; the platform frames them.** The Marca-me interface is quiet and precise: near-monochrome, with one accent (petróleo `#0E4F4C`). Its one signature is «the mark»: an angled pen tick, the meaning of «marca-me».
+2. **Designs must look finished with zero photos.** Type and colour fields carry the page; photos improve it. Never show placeholders, invented reviews, statistics or credentials.
+3. **The direction decides the details.** The owner picks:
+   - the direction;
+   - a palette or custom accent;
+   - a font (within the direction);
+   - a section's layout and background (from the direction's short list).
+
+   Buttons, corners, density and image treatment belong to the direction.
+4. **Every layout of a section takes the same content,** so switching never loses anything.
+5. **Mobile first.** Owners edit on phones; customers book on phones. Phone tap targets are at least 44 px; body text is at least 16 px on phones.
+6. **Accessibility:** WCAG 2.2 AA contrast (checked in code), visible focus, reduced motion respected, keyboard usable.
+7. **Honest claims.** Marketing copy is tied to what is switched on (see `reminderClaim` in `src/web/home.ts`).
+
+## 4. Architectural decisions
+
+- **One server renderer.** `src/web/sections.ts` and `src/web/layout.ts` produce the published site, the editor preview, the sign-up proposals and the booking pages. There is no client renderer, React or build step.
+- **Site document v2** lives in the existing JSON (`site_versions`, `tenants.site`):
+  - `schema: 2` and `design: { direction, palette | accent, font }`;
+  - sections `{ id, type, variant, background, visible, data }`;
+  - `data` holds content plus references (services, staff, media ids). Business data is read live and never copied in.
+- **Content rules** live in the section templates, fed by one `facts` object per render: number and orientation of photos, team size, menu size and missing fields.
+- **Editor** (spike done in phase 1):
+  - The draft page is shown in a same-origin iframe (`/?preview=1&edit=1`).
+  - In edit mode the renderer adds `data-mc-section` and `data-mc-type` markers (`markSection` in `sections.ts`), and `layout.ts` loads `editor-frame.js` and `editor-frame.css`.
+  - The frame reports taps through `postMessage`, with origin and source checked.
+  - The editor (`src/web/admin/editor.ts`, `public/js/editor.js`) shows that section's existing form (`fields.ts`) in a side panel, or a bottom sheet under 768 px.
+  - Saving posts to the existing `sectionSave` → `saveSection` (validated, in the draft, undoable), then reloads the frame at `#mc-<id>`. Typed headline and title text is mirrored into the frame at once.
+  - No patch API and no contenteditable.
+- **Framing security:**
+  - Every response is `frame-ancestors 'none'` and `X-Frame-Options: DENY`.
+  - The one exception is the signed-in edit preview (`ctx.frameSameOrigin`): `frame-ancestors 'self'` and `SAMEORIGIN`.
+  - The editor page alone may frame its own origin (`ctx.framesOwnOrigin` → `frame-src 'self'`).
+- **Photos:**
+  - Inputs use `IMAGE_ACCEPT` (`image/jpeg,image/png,image/webp`), so iOS converts HEIC on pick.
+  - `looksHeic()` gives a helpful message when a HEIC file arrives anyway.
+  - Focal points arrive in phase 2 (`media.focal_x` and `focal_y`). They are applied through classes or the nonce style block, never inline styles.
+- **Owner alerts (phase 6):** Web Push signed and encrypted by hand with `node:crypto` (RFC 8291 and RFC 8292, like `src/lib/sigv4.ts`); a calendar feed behind a revocable token.
+- **Rescheduling (phase 7):** reuses `getSlots`; the move happens in one transaction under the existing exclusion constraint; the payment stays on the booking.
+
+## 5. Technical constraints (unchanged from CLAUDE.md)
+
+- **Language:** TypeScript, erasable syntax only. Relative imports end in `.ts`.
+- **Runtime dependencies:** only `postgres`, `sharp` and `busboy`. Ask before adding any.
+- **Page safety:** strict CSP: no inline scripts or `style=""`; per-page values go in the nonce style block. Server HTML goes through `html`; browser JS uses `textContent`, never `innerHTML` with data.
+- **Queries:** tenant scoping on every query; composite foreign keys `(tenant_id, id)` on new tables.
+- **Migrations:** additive only. Never edit an applied migration.
+- **Off limits:** payment, refund and availability logic; AWS, DNS and secrets.
+- **Text:** every customer- and owner-facing text exists in pt and en (`src/lib/i18n.ts` or `tr()`).
+
+## 6. Phases and acceptance criteria
+
+Status: ✅ done · 🔄 in progress · ⬜ not started
+
+| # | Phase | Status | Accepted when |
+|---|---|---|---|
+| 1 | Quick fixes and spikes | ✅ | Spikes work in desktop Chromium and in WebKit at iPhone size; the screenshot script runs; the home page makes no false claim |
+| 2 | Foundations: platform tokens and components, wordmark, schema v2, conversion of all sites, focal-point migration, SEO and sharing head, OG image | ⬜ | All sites on the new pipeline, old renderer deleted; WhatsApp link preview; no inline styles; tests pass |
+| 3 | Site design: 5 directions (Organic, Soft, Dark, Editorial, Minimal), ~26 layouts, 8 font pairings, ~15 palettes plus accent, content rules, booking restyle, 5 fixtures, demos rebuilt | ⬜ | No overflow at 9 widths and no empty blocks in any fixture and direction; directions read as different brands; Lighthouse on phone at least 90 for performance and 95 for accessibility |
+| 4 | Editor: panel or sheet over the live draft, layout thumbnails, image (focal point), button and business panels, undo, history, publish dialog | ⬜ | Hero photo, headline, palette and a layout changed on a phone and published without help; live site unchanged before Publish |
+| 5 | Creation flow: email first, three proposals plus nudges, checklist (paste a price list), optional address, publish, resumable links | ⬜ | Three proposals within 60 seconds on a phone; an email link resumes the draft (including from the Instagram in-app browser) |
+| 6 | Owner app: dashboard on `platform.css`, phone-first agenda, installable app with push, calendar feed, sharing kit | ⬜ | Push arrives within 10 seconds; the calendar feed works; the QR code scans; dashboard tests unchanged |
+| 7 | Customer rescheduling | ⬜ | Tests: inside and outside the window, race, payment kept, cross-tenant |
+| 8 | Marketing site from real fixture sites | ⬜ | Every claim real; Lighthouse on phone at least 95 |
+| 9 | Quality pass: WCAG 2.2 AA, performance budget, full screenshot set | ⬜ | Axe shows no serious issues; layout shift under 0.05 |
+
+## 7. Progress log
+
+### Phase 1: quick fixes and spikes (done 14 Dec 2026)
+
+**Changes:**
+- `src/web/home.ts`: `reminderClaim()` lists only the reminder channels switched on in config (today: email). It replaced the false «email, SMS ou WhatsApp».
+- `src/lib/images.ts`: `IMAGE_ACCEPT` and `looksHeic()`.
+  - Used by every photo input in sign-up and the media library.
+  - The sign-up cover input no longer forces the camera (`capture` removed).
+  - HEIC files get a helpful message.
+- `public/css/admin.css`: under 400 px the bottom menu shows icons only (labels kept for screen readers). At 320 and 375 px, «Definições» had run off the screen. This is interim until the phase 6 menu.
+- `scripts/shots.ts` and `npm run shots`, with Playwright 1.57.0 as a dev dependency (Chromium and WebKit installed).
+  - Screenshots at 390, 768 and 1440 px; an overflow check at 9 widths; a contact sheet in `.playwright-mcp/shots/<label>/` (git-ignored).
+- Editor spike:
+  - `src/web/admin/editor.ts` (`GET /admin/site/editor`; returns 404 in production until phase 4);
+  - `public/js/editor.js`, `public/js/editor-frame.js`;
+  - `public/css/editor.css`, `public/css/editor-frame.css`;
+  - edit mode in `src/web/site.ts`, `layout.ts` and `sections.ts`;
+  - framing flags in `src/http/core.ts`.
+- `src/web/site.ts`: a signed-in `?preview=1` with no draft now shows the published version. Before, it returned nothing, so edit mode never switched on.
+- Test: «site editor: only the signed-in edit preview may be framed, by its own origin».
+
+**Verification:**
+- `npm test`: 64/64 pass. `npm run typecheck`: clean.
+- Editor spike, desktop Chromium 1440: editor and frame ready in 75 ms; live headline mirrored; save plus reload 117 ms; layout swap 101 ms.
+- Editor spike, WebKit iPhone 13 emulation: ready in 116 ms; live headline mirrored; save plus reload 170 ms; layout swap 110 ms; bottom sheet works.
+- Not tested on a real iPhone (the dev server isn't reachable from the phone). Test it when phase 4 is released, or over the LAN.
+
+**Audit findings to fix later (screenshots in `.playwright-mcp/audit/` and `.playwright-mcp/shots/phase1-*`):**
+- **Booking (phase 3):**
+  - on a phone, 31 time buttons form one wall; group them by morning and afternoon;
+  - the summary box repeats the step headers;
+  - make the confirm button a sticky bar showing the amount;
+  - step headers wrap the «Alterar» link.
+- **Demo checkout (`/pay/mock-checkout`)** uses unstyled native inputs. Prospects see it when trying the demos, so it needs a proper design (phase 3).
+- **Confirmation page:** no map or directions link; no «Alterar» (phase 7).
+- **Settings (phase 6):** tabs wrap on a phone; two-column fields misalign when labels differ in length.
+- **Studio 404 page:** on short pages the footer doesn't reach the bottom of the viewport (phase 3).
+- **Sign-up (phase 5):** the sticky «Continuar» covers fields; required-field messages are the browser's own.
+- **Editor spike (phase 4):**
+  - the sheet covers about 72% of the screen, so it needs a smaller resting height;
+  - the two-column bilingual fields are cramped in a 360 px panel; stack them;
+  - status text in `editor.js` is hard-coded Portuguese; move it to pt and en strings.
+
+## 8. Remaining tasks
+
+Phases 2 to 9 (section 6). Next: **phase 2, foundations.**
+
+## 9. How to run and verify locally
+
+```bash
+# Local Postgres (docker compose up -d db); dev DB "reservo", test DB "reservo_test".
+DATABASE_URL=postgres://postgres:reservo@127.0.0.1:5432/reservo node --disable-warning=ExperimentalWarning scripts/migrate.ts
+DATABASE_URL=postgres://postgres:reservo@127.0.0.1:5432/reservo node --disable-warning=ExperimentalWarning scripts/seed-demo.ts localhost --with-bookings
+DATABASE_URL=postgres://postgres:reservo@127.0.0.1:5432/reservo PORT=3000 node --disable-warning=ExperimentalWarning src/server.ts
+# Maré at http://localhost:3000 (dashboard /admin, demo@reservo.pt / mare-demo-2026),
+# Esmalte at esmalte.localhost:3000, Navalha at navalha.localhost:3000, platform at app.localhost:3000.
+npm run shots -- --label <phase>        # screenshots + overflow report
+DATABASE_URL=postgres://postgres:reservo@127.0.0.1:5432/reservo_test npm test
+npm run typecheck
+```
+
+`.env` can't be read by Claude (`.claude/settings.json`), so pass environment variables explicitly. Repeated logins hit the login rate limit; in the local dev database only, clear it with `delete from rate_limits`.

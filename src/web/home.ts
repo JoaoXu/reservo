@@ -13,6 +13,7 @@ import { PLANS, TRIAL_DAYS } from '../domain/plans.ts';
 import { tenantBaseUrl } from '../domain/tenants.ts';
 import { emailFounders } from '../domain/notify.ts';
 import { tr } from './admin/layout.ts';
+import type { Locale } from '../lib/i18n.ts';
 import { inTown } from '../lib/i18n.ts';
 import { ASSET_VERSION } from './layout.ts';
 
@@ -76,6 +77,19 @@ function page(ctx: Ctx, body: SafeHtml, status = 200): Reply {
 </html>`, status, { 'cache-control': 'private, no-store' });
 }
 
+/**
+ * The reminder channels customers actually get: only those switched on in
+ * config (email always; SMS and WhatsApp once their providers are live), so
+ * the page never advertises a channel that doesn't send.
+ */
+function reminderClaim(l: Locale): string {
+  const pt = ['email'], en = ['email'];
+  if (config.notify.smsProvider !== 'log') { pt.push('SMS'); en.push('text'); }
+  if (config.notify.whatsappProvider !== 'log') { pt.push('WhatsApp'); en.push('WhatsApp'); }
+  const list = (xs: string[], and: string) => xs.length > 1 ? `${xs.slice(0, -1).join(', ')} ${and} ${xs.at(-1)}` : xs[0];
+  return tr(l, `Lembretes aos clientes por ${list(pt, 'ou')}, na véspera da marcação.`, `Reminders to customers by ${list(en, 'or')}, the day before.`);
+}
+
 export async function homePage(ctx: Ctx, form?: { values: ContactForm; errors: Record<string, string> }): Promise<Reply> {
   const l = ctx.locale;
   const list = await demos();
@@ -132,7 +146,7 @@ export async function homePage(ctx: Ctx, form?: { values: ContactForm; errors: R
     <ul>
       <li>${tr(l, `Um site com o seu endereço (nome.${config.platformDomain}) ou com o seu próprio domínio.`, `A website at your own address (name.${config.platformDomain}) or on your own domain.`)}</li>
       <li>${tr(l, 'Marcações a qualquer hora, sem marcações sobrepostas.', 'Bookings at any hour, never two in the same slot.')}</li>
-      <li>${tr(l, 'Lembretes aos clientes por email, SMS ou WhatsApp.', 'Reminders to customers by email, text or WhatsApp.')}</li>
+      <li>${reminderClaim(l)}</li>
       <li>${tr(l, 'Sinal ou pagamento antecipado por MB WAY ou cartão, direto para a sua conta Stripe. Ou paga no dia, no local.', 'A deposit or payment up front by MB WAY or card, straight into your own Stripe account. Or pay on the day, in person.')}</li>
       <li>${tr(l, 'Um painel no telemóvel: agenda, marcações, serviços, equipa, fotos e o site.', 'A dashboard on your phone: calendar, bookings, services, team, photos and the site.')}</li>
       <li>${tr(l, 'Dados dos clientes guardados na União Europeia, que pode exportar ou apagar.', 'Customer data stored in the European Union, which you can export or erase.')}</li>

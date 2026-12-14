@@ -129,7 +129,7 @@ export async function sectionAdd(ctx: Ctx): Promise<Reply> {
 }
 
 // --- One section ---------------------------------------------------------------------
-async function sources(ctx: Ctx, site: SiteConfig): Promise<FormSources> {
+export async function sources(ctx: Ctx, site: SiteConfig): Promise<FormSources> {
   const l = ctx.locale;
   const [media, services, staff] = await Promise.all([listMedia(ctx.tenant!.id), listServices(ctx.tenant!.id), listStaff(ctx.tenant!.id)]);
   const categories: FormSources['categories'] = [];

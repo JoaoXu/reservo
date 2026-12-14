@@ -3,7 +3,7 @@
 // the picker used by the website and team forms, which can upload in place.
 import { extname } from 'node:path';
 import { html, type SafeHtml } from '../../lib/html.ts';
-import { ImageError } from '../../lib/images.ts';
+import { IMAGE_ACCEPT, ImageError, looksHeic } from '../../lib/images.ts';
 import { isUuid } from '../../lib/validate.ts';
 import { config } from '../../config.ts';
 import { HttpError, checkSameOrigin, htmlReply, jsonReply, readBody, redirect, type Ctx, type Handler, type Reply } from '../../http/core.ts';
@@ -45,7 +45,9 @@ export async function mediaUpload(ctx: Ctx): Promise<Reply> {
       const media = await addMedia(ctx.tenant!.id, f.data, { name: name.replace(extname(name), ''), by: ctx.session!.name });
       results.push({ name, status: 201, media });
     } catch (err) {
-      if (err instanceof ImageError) results.push({ name, status: 415, error: tr(l, 'Este ficheiro não é uma imagem JPEG, PNG ou WebP válida.', 'This file isn’t a valid JPEG, PNG or WebP image.') });
+      if (err instanceof ImageError) results.push({ name, status: 415, error: looksHeic(name)
+        ? tr(l, 'Foto HEIC do iPhone: escolha-a pela app Fotos (não pela app Ficheiros) e é convertida sozinha.', 'iPhone HEIC photo: pick it from the Photos app (not the Files app) and it converts by itself.')
+        : tr(l, 'Este ficheiro não é uma imagem JPEG, PNG ou WebP válida.', 'This file isn’t a valid JPEG, PNG or WebP image.') });
       else if (err instanceof MediaError && err.code === 'too_many') {
         results.push({ name, status: 409, error: tr(l, `Chegou ao limite de ${config.media.maxPerTenant} fotos. Apague algumas antes de carregar mais.`, `You’ve reached the limit of ${config.media.maxPerTenant} photos. Delete some first.`) });
       } else throw err;
@@ -87,7 +89,7 @@ export async function mediaPage(ctx: Ctx, error = ''): Promise<Reply> {
   <form class="upload" method="post" action="/admin/media/upload" enctype="multipart/form-data">
     ${csrfField(ctx)}
     <label class="btn" for="media-files">${tr(l, 'Carregar fotos', 'Upload photos')}</label>
-    <input id="media-files" class="sr-only js-media-files" type="file" name="files" accept="image/*" multiple ${uploadAttrs(ctx)}>
+    <input id="media-files" class="sr-only js-media-files" type="file" name="files" accept="${IMAGE_ACCEPT}" multiple ${uploadAttrs(ctx)}>
     <button class="btn btn-quiet js-nojs" type="submit">${tr(l, 'Enviar as fotos escolhidas', 'Send the chosen photos')}</button>
     <ul id="media-status" class="upload-status" aria-live="polite"></ul>
   </form>
@@ -160,7 +162,7 @@ export function mediaPicker(ctx: Ctx, name: string, items: Media[], selected: st
   const l = ctx.locale;
   return html`<div class="picker" data-field="${name}">
     <label class="pick pick-none"><input type="radio" name="${name}" value="" ${selected ? '' : 'checked'}><span>${tr(l, 'Nenhuma', 'None')}</span></label>
-    <label class="pick pick-upload js-only" hidden><input class="sr-only js-pick-upload" type="file" accept="image/*" ${uploadAttrs(ctx)}><span>+ ${tr(l, 'Carregar', 'Upload')}</span></label>
+    <label class="pick pick-upload js-only" hidden><input class="sr-only js-pick-upload" type="file" accept="${IMAGE_ACCEPT}" ${uploadAttrs(ctx)}><span>+ ${tr(l, 'Carregar', 'Upload')}</span></label>
     ${items.map((m) => html`<label class="pick"><input type="radio" name="${name}" value="${m.file}" ${selected === m.file ? 'checked' : ''}>
       <img src="${mediaThumbUrl(m)}" alt="${m.name || m.file}" loading="lazy"></label>`)}
   </div>

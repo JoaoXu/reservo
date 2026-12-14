@@ -1773,3 +1773,31 @@ test('refunds in demos: simulated payments refund at once; another business can 
   assert.equal(cross.status, 404);
   assert.equal((await sql`select count(*)::int as n from refunds where payment_id = ${b.payment!.id}`)[0].n, 0);
 });
+
+test('site editor: only the signed-in edit preview may be framed, by its own origin', async () => {
+  const pub = await call('GET', '/');
+  assert.equal(pub.headers['x-frame-options'], 'DENY');
+  assert.match(String(pub.headers['content-security-policy']), /frame-ancestors 'none'/);
+  assert.doesNotMatch(pub.text, /data-mc-section|editor-frame\.js/);
+
+  const anon = await call('GET', '/?preview=1&edit=1');
+  assert.equal(anon.headers['x-frame-options'], 'DENY', 'not signed in: the published site, not frameable');
+  assert.doesNotMatch(anon.text, /data-mc-section/);
+
+  const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
+  const edit = await call('GET', '/?preview=1&edit=1', { cookie });
+  assert.equal(edit.headers['x-frame-options'], 'SAMEORIGIN');
+  assert.match(String(edit.headers['content-security-policy']), /frame-ancestors 'self'/);
+  assert.match(edit.text, /data-mc-section="[^"]+" data-mc-type="hero"/);
+  assert.match(edit.text, /editor-frame\.js/);
+  assert.match(String(edit.headers['cache-control']), /no-store/);
+
+  const preview = await call('GET', '/?preview=1', { cookie });
+  assert.equal(preview.headers['x-frame-options'], 'DENY', 'a plain preview is not frameable');
+  assert.doesNotMatch(preview.text, /data-mc-section/);
+
+  const editor = await call('GET', '/admin/site/editor', { cookie });
+  assert.equal(editor.status, 200);
+  assert.match(String(editor.headers['content-security-policy']), /frame-src 'self' https:\/\/www\.youtube-nocookie\.com/);
+  assert.match(editor.text, /class="form ed-form" data-for="/);
+});

@@ -62,6 +62,8 @@ interface PageOpts {
   noindex?: boolean;
   /** Showing an unpublished draft to its owner. */
   preview?: boolean;
+  /** Inside the site editor's frame: selection script and outlines, no preview bar. */
+  editing?: boolean;
   /** Extra CSS for this page, built only from validated values (photo colours). */
   css?: string;
   /** Announcements shown above the header. */
@@ -88,11 +90,12 @@ ${FONT_FILES[font].map((f) => html`<link rel="preload" href="${f}" as="font" typ
 <link rel="stylesheet" href="/static/css/site.css?v=${ASSET_VERSION}">
 <link rel="stylesheet" href="/static/css/themes/${site.theme}.css?v=${ASSET_VERSION}">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+${opts.editing ? html`<link rel="stylesheet" href="/static/css/editor-frame.css?v=${ASSET_VERSION}">` : ''}
 ${themeStyle(tenant, ctx.nonce, opts.css)}
 </head>
 <body class="${opts.bodyClass ?? ''} theme-${site.theme} font-${font}">
 <a class="skip" href="#main">${l === 'en' ? 'Skip to content' : 'Saltar para o conteúdo'}</a>
-${opts.preview ? html`<div class="preview-bar" role="status">${t(l, 'site.preview_banner')} <a href="/admin/site">${t(l, 'site.preview_back')}</a></div>` : ''}
+${opts.preview && !opts.editing ? html`<div class="preview-bar" role="status">${t(l, 'site.preview_banner')} <a href="/admin/site">${t(l, 'site.preview_back')}</a></div>` : ''}
 ${opts.banner ?? ''}
 <header class="topbar">
   <a class="wordmark" href="/">${logo ? html`<img src="${logo}" alt="${tenant.name}">` : tenant.name}</a>
@@ -110,6 +113,7 @@ ${opts.body}
 </main>
 ${siteFooter(ctx)}
 ${(opts.scripts ?? []).map((s) => html`<script src="${s}?v=${ASSET_VERSION}" defer></script>`)}
+${opts.editing ? html`<script src="/static/js/editor-frame.js?v=${ASSET_VERSION}" defer></script>` : ''}
 </body>
 </html>`;
 }

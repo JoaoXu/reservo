@@ -13,7 +13,7 @@ import { config } from '../config.ts';
 import { HttpError, checkSameOrigin, cookie, htmlReply, isSecureRequest, jsonReply, readBody, redirect, type Ctx, type Reply } from '../http/core.ts';
 import { enforceRateLimit, rateLimit } from '../http/guards.ts';
 import { readMultipart } from '../http/multipart.ts';
-import { ImageError } from '../lib/images.ts';
+import { IMAGE_ACCEPT, ImageError, looksHeic } from '../lib/images.ts';
 import { MediaError, addMedia, deleteDraftMedia, draftMedia, mediaThumbUrl, type Media } from '../domain/media.ts';
 import { PALETTES, THEMES, THEME_INFO, type Theme } from '../domain/design.ts';
 import { PRESETS, TRADES, uniqueNames, type Trade } from '../domain/presets.ts';
@@ -264,7 +264,9 @@ async function saveWithPhotos(ctx: Ctx, d: Draft, step: 3 | 4): Promise<Reply> {
       const m = await addMedia(d.tenant_id, f.data, { draftId: d.id, name: f.name.replace(/\.[^.]+$/, ''), by: 'signup' });
       (uploaded[f.field] ??= []).push(m.file);
     } catch (err) {
-      if (err instanceof ImageError) problems.push(tr(l, `${f.name}: não é uma imagem JPEG, PNG ou WebP.`, `${f.name}: not a JPEG, PNG or WebP image.`));
+      if (err instanceof ImageError) problems.push(looksHeic(f.name)
+        ? tr(l, `${f.name}: foto HEIC do iPhone. Escolha-a pela app Fotos (não pela app Ficheiros) e é convertida sozinha.`, `${f.name}: an iPhone HEIC photo. Pick it from the Photos app (not the Files app) and it converts by itself.`)
+        : tr(l, `${f.name}: não é uma imagem JPEG, PNG ou WebP.`, `${f.name}: not a JPEG, PNG or WebP image.`));
       else if (err instanceof MediaError) problems.push(tr(l, 'Já tem o máximo de fotos para esta fase. Pode juntar mais depois, no painel.', 'You have the most photos for now. You can add more later, in the dashboard.'));
       else throw err;
     }
@@ -323,7 +325,7 @@ async function stepTeam(ctx: Ctx, d: Draft, errors: Record<string, string>): Pro
         const photo = p?.photo ? media.get(p.photo) : undefined;
         return html`<fieldset class="row-item person-row"><legend>${i + 1}</legend>
           <label>${tr(l, 'Nome', 'Name')}<input name="person_${i}" value="${p?.name ?? ''}" maxlength="80"></label>
-          <label>${tr(l, 'Foto (opcional)', 'Photo (optional)')}${photo ? html`<img class="person-thumb" src="${mediaThumbUrl(photo)}" alt="">` : ''}<input type="file" name="photo_${i}" accept="image/*"></label>
+          <label>${tr(l, 'Foto (opcional)', 'Photo (optional)')}${photo ? html`<img class="person-thumb" src="${mediaThumbUrl(photo)}" alt="">` : ''}<input type="file" name="photo_${i}" accept="${IMAGE_ACCEPT}"></label>
           <label class="check"><input type="checkbox" name="all_${i}" ${!p || p.services === 'all' ? 'checked' : ''}> ${tr(l, 'Faz todos os serviços', 'Does every service')}</label>
           <details ${p && p.services !== 'all' ? 'open' : ''}><summary>${tr(l, 'Só alguns serviços', 'Only some services')}</summary>
             ${services.map((s, j) => html`<label class="check"><input type="checkbox" name="svc_${i}_${j}" ${p && p.services !== 'all' && p.services.includes(s.name_pt) ? 'checked' : ''}> ${s.name_pt}</label>`)}
@@ -401,9 +403,9 @@ async function stepLook(ctx: Ctx, d: Draft, errors: Record<string, string>): Pro
       <small>${tr(l, 'Se mudar de tema, as cores passam às desse tema.', 'If you change theme, the colours switch to that theme’s.')}</small>
     </fieldset>
     <fieldset><legend>${tr(l, 'Fotos', 'Photos')}</legend>
-      <label>${tr(l, 'Logótipo (opcional)', 'Logo (optional)')}<input type="file" name="logo" accept="image/*"></label>
-      <label>${tr(l, 'Foto de capa: o espaço, uma marquesa, uma cadeira', 'Cover photo: the space, a treatment table, a chair')}<input type="file" name="cover" accept="image/*" capture="environment"></label>
-      <label>${tr(l, `Mais fotos do espaço e do trabalho (até ${MAX_PHOTOS})`, `More photos of the space and your work (up to ${MAX_PHOTOS})`)}<input type="file" name="photos" accept="image/*" multiple></label>
+      <label>${tr(l, 'Logótipo (opcional)', 'Logo (optional)')}<input type="file" name="logo" accept="${IMAGE_ACCEPT}"></label>
+      <label>${tr(l, 'Foto de capa: o espaço, uma marquesa, uma cadeira', 'Cover photo: the space, a treatment table, a chair')}<input type="file" name="cover" accept="${IMAGE_ACCEPT}"></label>
+      <label>${tr(l, `Mais fotos do espaço e do trabalho (até ${MAX_PHOTOS})`, `More photos of the space and your work (up to ${MAX_PHOTOS})`)}<input type="file" name="photos" accept="${IMAGE_ACCEPT}" multiple></label>
       <small>${tr(l, 'Ao telemóvel pode tirar a foto na hora. A localização GPS e outros dados das fotos são removidos.', 'On a phone you can take the photo right away. GPS location and other photo data are removed.')}</small>
       <ul class="media-grid">${[thumb(look.logo, tr(l, 'o logótipo', 'the logo'), 'logo'), thumb(look.cover, tr(l, 'a capa', 'the cover'), 'cover'), ...look.photos.map((f) => thumb(f, '', 'photo'))]}</ul>
       <button class="btn btn-quiet" type="submit" name="again" value="1">${tr(l, 'Guardar e ver as fotos', 'Save and see the photos')}</button>

@@ -64,3 +64,15 @@ export function processImage(input: Buffer): Promise<ProcessedImage> {
     }
   });
 }
+
+/**
+ * The `accept` value for every photo input. Naming the formats we process
+ * (instead of image/*) makes iPhones convert HEIC photos to JPEG when they are
+ * picked, so a photo straight from the camera roll is never rejected.
+ */
+export const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp';
+
+/** An iPhone HEIC/HEIF file that reached us unconverted (e.g. picked from the Files app). */
+export function looksHeic(filename: string): boolean {
+  return /\.(heic|heif)$/i.test(filename);
+}

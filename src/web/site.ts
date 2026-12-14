@@ -24,7 +24,8 @@ export async function previewTenant(ctx: Ctx): Promise<Tenant | null> {
   const draft = await draftVersion(ctx.tenant.id);
   const theme = ctx.query.get('theme');
   const base = draft ? withVersion(ctx.tenant, draft) : null;
-  if (!theme || !(THEMES as readonly string[]).includes(theme)) return base;
+  // No draft: the preview (and the editor's frame) shows the published version.
+  if (!theme || !(THEMES as readonly string[]).includes(theme)) return base ?? ctx.tenant;
   const t = base ?? ctx.tenant;
   return { ...t, site: { ...siteOf(t), theme } as unknown as Record<string, unknown> };
 }
@@ -43,6 +44,9 @@ export async function studioHours(tenantId: string): Promise<Map<number, { start
 async function sitePageFor(ctx: Ctx, slug: string): Promise<Reply> {
   const preview = await previewTenant(ctx);
   if (preview) ctx.tenant = preview;
+  // The editor frames the draft (same origin only) and talks to it; never the published site.
+  const editing = !!preview && ctx.query.get('edit') === '1';
+  if (editing) ctx.frameSameOrigin = true;
   const tenant = ctx.tenant!;
   const site = siteOf(tenant);
   const page = findPage(site, slug);
@@ -52,7 +56,7 @@ async function sitePageFor(ctx: Ctx, slug: string): Promise<Reply> {
   const featured = services[0];
   const openings = featured && needsOpenings(page) ? await nextOpenings(tenant, featured.id, 6, 7) : [];
   const pics = photos(media);
-  const { body, topBanners } = renderPage(page, { tenant, site, l, services, staff, hours, openings, pics });
+  const { body, topBanners } = renderPage(page, { tenant, site, l, services, staff, hours, openings, pics, editing });
 
   const hero = page.sections.find((x) => x.type === 'hero' && x.visible);
   const kind = tenant.business_type;
@@ -72,6 +76,7 @@ async function sitePageFor(ctx: Ctx, slug: string): Promise<Reply> {
     css: pics.css(),
     banner: topBanners,
     preview: !!preview,
+    editing,
     noindex: !!preview,
   }), 200, { 'cache-control': preview ? 'private, no-store' : 'private, max-age=60' });
 }

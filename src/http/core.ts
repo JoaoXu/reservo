@@ -29,6 +29,10 @@ export interface Ctx {
   locale: Locale;
   session: Session | null;
   nonce: string; // per-response CSP nonce for the one inline <style>
+  /** The site editor's preview frame: this response may be framed by the same origin (and nothing else). */
+  frameSameOrigin?: boolean;
+  /** The site editor itself: it may frame pages of its own origin (the draft preview). */
+  framesOwnOrigin?: boolean;
   body?: Record<string, unknown>;
   rawBody?: Buffer;
 }
@@ -237,16 +241,16 @@ export function securityHeaders(ctx: Ctx, secure: boolean): Record<string, strin
     "font-src 'self'",
     "connect-src 'self'",
     // Video sections embed YouTube's no-cookie player, and nothing else.
-    'frame-src https://www.youtube-nocookie.com',
+    `frame-src${ctx.framesOwnOrigin ? " 'self'" : ''} https://www.youtube-nocookie.com`,
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    ctx.frameSameOrigin ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
     "base-uri 'none'",
     "object-src 'none'",
   ].join('; ');
   const h: Record<string, string> = {
     'content-security-policy': csp,
     'x-content-type-options': 'nosniff',
-    'x-frame-options': 'DENY',
+    'x-frame-options': ctx.frameSameOrigin ? 'SAMEORIGIN' : 'DENY',
     'referrer-policy': 'strict-origin-when-cross-origin',
     'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
     'cross-origin-opener-policy': 'same-origin',

@@ -46,6 +46,13 @@ h2 { font-size: 1.05rem; margin: 0 0 12px; }
   .adm-nav li a { flex-direction: column; gap: 2px; font-size: 0.72rem; padding: 6px 2px; justify-content: center; }
   .adm-main { margin-left: 0; padding-bottom: 96px; }
 }
+/* Eight labelled items don't fit under 400px (the last one ran off screen):
+   icons only, labels kept for screen readers. Interim until the phase 6 menu. */
+@media (max-width: 400px) {
+  .adm-nav ul { grid-auto-columns: minmax(0, 1fr); }
+  .adm-nav li a { padding: 10px 0; }
+  .adm-nav li a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 
 .adm-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 8px; }
 .adm-head h1 { margin: 0 auto 0 0; }
