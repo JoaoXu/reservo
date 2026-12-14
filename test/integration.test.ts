@@ -2153,3 +2153,75 @@ test('sharing kit: the link, a bio line, a WhatsApp message, a story image, a QR
   assert.equal((await call('GET', '/admin/partilhar/historia.png')).status, 303, 'not without a session');
   assert.equal((await call('GET', '/admin/partilhar/outra.png', { cookie })).status, 404);
 });
+
+test('rescheduling: customers move a booking inside the window (payment kept, messages sent); not outside it; one winner per slot; own business only', async () => {
+  const { rescheduleBooking, RescheduleError } = await import('../src/domain/reschedule.ts');
+  const tenant = (await tenantById(tenantId))!;
+  const { serviceId, ines } = await ids();
+  // A Thursday with a full afternoon (holidays such as 24 December have short hours in the demo).
+  const { getSlots } = await import('../src/domain/bookings.ts');
+  let day = addDays(nextThursday(), 7);
+  while (!(await getSlots(tenant, serviceId, day, ines))!.slots.some((sl) => sl.start.getTime() === zonedToUtc(day, 18 * 60 + 30, 'Europe/Lisbon').getTime())) day = addDays(day, 7);
+  const at = (min: number) => zonedToUtc(day, min, 'Europe/Lisbon');
+  const book = async (min: number, phone: string) => (await createBooking(tenant, { serviceId, staffId: ines, start: at(min), customer: customer(phone), source: 'online', payment: 'studio' })).booking;
+
+  // Inside the window: the picker offers times, the move keeps the payment and the person.
+  const b = await book(13 * 60, '+351916660001');
+  await sql`update bookings set paid_cents = 2000, reminder_sent_at = now() where id = ${b.id}`;
+  const [{ n: paymentsBefore }] = await sql<{ n: number }[]>`select count(*)::int as n from payments where booking_id = ${b.id}`;
+  const token = manageTokenFor(b.id);
+  const picker = await call('GET', `/reserva/${b.ref}/alterar?t=${token}&dia=${day}`);
+  assert.equal(picker.status, 200);
+  assert.match(picker.text, /Escolha o novo dia e hora/);
+  // A time inside the booking's own current slot is offered (the booking itself doesn't block it).
+  const offered = [...picker.text.matchAll(/hora=([^&"]+)/g)].map((m) => decodeURIComponent(m[1]));
+  const half = offered.find((iso) => new Date(iso) > b.starts_at && new Date(iso) < b.ends_at)!;
+  assert.ok(half, `a time overlapping the booking itself is offered: ${offered.slice(0, 8).join(' ')}`);
+  const confirm = await call('GET', `/reserva/${b.ref}/alterar?t=${token}&dia=${day}&hora=${encodeURIComponent(half)}`);
+  assert.match(confirm.text, /Mudar de .* para .*\?/);
+  assert.match(confirm.text, /O que já pagou \(20\s€\) fica nesta marcação/);
+  const moved = await call('POST', `/reserva/${b.ref}/alterar?t=${token}`, { form: { start: half } });
+  assert.equal(moved.status, 303);
+  assert.equal(moved.headers.location, `/reserva/${b.ref}?t=${token}&alterado=1`);
+  const [after] = await sql<{ starts_at: Date; staff_id: string; status: string; paid_cents: number; reminder_sent_at: Date | null }[]>`select starts_at, staff_id, status, paid_cents, reminder_sent_at from bookings where id = ${b.id}`;
+  assert.deepEqual([after.starts_at.toISOString(), after.staff_id, after.status, after.paid_cents, after.reminder_sent_at], [half, ines, 'confirmed', 2000, null]);
+  const [{ n: paymentsAfter }] = await sql<{ n: number }[]>`select count(*)::int as n from payments where booking_id = ${b.id}`;
+  assert.equal(paymentsAfter, paymentsBefore, 'no new payment');
+  assert.equal((await sql`select 1 from refunds r join payments p on p.id = r.payment_id where p.booking_id = ${b.id}`).length, 0, 'nothing refunded');
+  assert.match((await call("GET", `/reserva/${b.ref}?t=${token}&alterado=1`)).text, /Marcação alterada/);
+  const sent = await sql<{ template: string }[]>`select template from notifications where booking_id = ${b.id} and template in ('moved', 'owner_moved')`;
+  assert.ok(sent.some((r) => r.template === 'moved') && sent.some((r) => r.template === 'owner_moved'), 'the customer and the owner are told');
+  const [audit] = await sql<{ details: { from: string; to: string; by: string } }[]>`select details from audit_log where action = 'booking.moved' and details->>'booking' = ${b.id}`;
+  assert.deepEqual([audit.details.by, audit.details.to], ['customer', half]);
+
+  // A time that isn't offered (outside hours) is refused, nothing changes.
+  const night = await call('POST', `/reserva/${b.ref}/alterar?t=${token}`, { form: { start: at(23 * 60).toISOString() } });
+  assert.equal(night.status, 409);
+  assert.match(night.text, /Esse horário acabou de ser ocupado/);
+  assert.equal((await sql<{ starts_at: Date }[]>`select starts_at from bookings where id = ${b.id}`)[0].starts_at.toISOString(), half);
+
+  // Outside the window (less than 24 h before): only the business can move it.
+  const soon = (await createBooking(tenant, { serviceId, staffId: ines, start: new Date(Date.now() + 5 * 3600_000 - (Date.now() % (15 * 60_000))), customer: customer('+351916660002'), source: 'admin', payment: 'studio', ignoreRules: true })).booking;
+  const late = await call('GET', `/reserva/${soon.ref}/alterar?t=${manageTokenFor(soon.id)}`);
+  assert.equal(late.status, 409);
+  assert.match(late.text, /Já não é possível alterar online/);
+  assert.doesNotMatch((await call('GET', `/reserva/${soon.ref}?t=${manageTokenFor(soon.id)}`)).text, /Alterar dia ou hora/);
+  await assert.rejects(rescheduleBooking(tenant, soon.id, at(15 * 60), { by: 'customer' }), (e: unknown) => e instanceof RescheduleError && e.code === 'too_late');
+
+  // Two customers going for the same free time at the same moment: one wins.
+  const target = at(18 * 60 + 30);
+  const free = (await getSlots(tenant, serviceId, day, ines))!.slots.map((sl) => sl.start).filter((d) => d.getTime() + 75 * 60_000 <= target.getTime());
+  const x = (await createBooking(tenant, { serviceId, staffId: ines, start: free.at(-1)!, customer: customer('+351916660003'), source: 'online', payment: 'studio' })).booking;
+  const free2 = (await getSlots(tenant, serviceId, day, ines))!.slots.map((sl) => sl.start).filter((d) => d.getTime() + 75 * 60_000 <= target.getTime());
+  const y = (await createBooking(tenant, { serviceId, staffId: ines, start: free2.at(-1)!, customer: customer('+351916660004'), source: 'online', payment: 'studio' })).booking;
+  const results = await Promise.allSettled([x, y].map((bk) => rescheduleBooking(tenant, bk.id, target, { by: 'customer' })));
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1, `exactly one move: ${results.map((r) => r.status === 'rejected' ? String(r.reason) : 'ok').join(', ')}`);
+  const lost = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+  assert.ok(lost.reason instanceof RescheduleError && lost.reason.code === 'slot_unavailable');
+
+  // Another business: the link and the function both refuse.
+  assert.equal((await call('GET', `/reserva/${b.ref}/alterar?t=${token}`, { host: 'esmalte.localhost' })).status, 404);
+  const esmalte = (await sql<{ id: string }[]>`select id from tenants where slug = 'esmalte'`)[0];
+  if (esmalte) await assert.rejects(rescheduleBooking((await tenantById(esmalte.id))!, b.id, target, { by: 'owner' }), (e: unknown) => e instanceof RescheduleError && e.code === 'not_found');
+  assert.equal((await call('GET', `/reserva/${b.ref}/alterar?t=wrong-token`)).status, 404);
+});

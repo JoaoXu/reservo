@@ -614,3 +614,16 @@ p { margin: 0 0 1em; }
 @media (max-width: 620px) {
   .book-submit { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); width: 100%; z-index: 4; box-shadow: 0 6px 18px color-mix(in oklab, var(--ink) 22%, transparent); }
 }
+
+/* Moving a booking (/reserva/:ref/alterar): free days as a scrolling row, then the day's times */
+.move-days { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px; margin: 14px 0 4px; scroll-snap-type: x proximity; }
+.move-days a { flex: none; scroll-snap-align: start; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-field); background: var(--raised); color: var(--ink); text-decoration: none; font-size: 0.92rem; white-space: nowrap; }
+.move-days a[aria-current="date"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.move-times { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.move-times a { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 1px solid var(--line); border-radius: var(--r-field); background: var(--raised); color: var(--ink); text-decoration: none; font-variant-numeric: tabular-nums; }
+.move-times a:hover { border-color: var(--ink); }
+.move-more { margin: 16px 0 0; }
+.move-confirm { font-size: 1.15rem; }
+.notice-error { border-color: var(--accent); }
+.move-pages { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0 0; }
+.move-pages a:only-child { margin-left: auto; }

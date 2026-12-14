@@ -15,6 +15,7 @@ import { loadSession } from './http/guards.ts';
 import { tenantBaseUrl, tenantForHost, type Tenant } from './domain/tenants.ts';
 import { startJobLoop } from './domain/jobs.ts';
 import { customPage, homePage, policyPage, privacyPage } from './web/site.ts';
+import { reschedulePage, rescheduleSubmit } from './web/reschedule.ts';
 import { apiBookingStatus, apiCreateBooking, apiDays, apiSlots, bookingIcs, bookingPage, cancelByCustomer, manageBookingPage, paymentPage } from './web/booking.ts';
 import { cron, domainProbe, healthz, mockCheckoutPage, mockCheckoutSubmit, readyz, stripeWebhook } from './web/hooks.ts';
 import {
@@ -129,6 +130,8 @@ const site = new Router()
   .get('/reserva/:ref/pagamento', paymentPage)
   .get('/reserva/:ref/calendario.ics', bookingIcs)
   .post('/reserva/:ref/cancelar', cancelByCustomer)
+  .get('/reserva/:ref/alterar', (ctx) => reschedulePage(ctx))
+  .post('/reserva/:ref/alterar', rescheduleSubmit)
   .get('/pay/mock-checkout/:paymentId', mockCheckoutPage)
   .post('/pay/mock-checkout/:paymentId', mockCheckoutSubmit)
   // Owner dashboard

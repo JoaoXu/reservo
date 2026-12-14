@@ -42,7 +42,7 @@ export async function serviceStaffMap(tenantId: string): Promise<Record<string, 
 }
 
 /** Loads everything the slot engine needs for one day, in three queries. */
-async function schedulesFor(tx: Tx, tenant: Tenant, staffIds: string[], date: string, bufferMin: number): Promise<StaffSchedule[]> {
+async function schedulesFor(tx: Tx, tenant: Tenant, staffIds: string[], date: string, bufferMin: number, excludeBookingId: string | null = null): Promise<StaffSchedule[]> {
   if (!staffIds.length) return [];
   const wd = weekdayOf(date);
   const day = dayBounds(date, tenant.timezone);
@@ -58,7 +58,8 @@ async function schedulesFor(tx: Tx, tenant: Tenant, staffIds: string[], date: st
       where tenant_id = ${tenant.id} and staff_id in ${tx(staffIds)}
         and status in ('pending_payment','confirmed')
         and (status <> 'pending_payment' or hold_expires_at is null or hold_expires_at > now())
-        and starts_at < ${to} and blocked_until > ${from}`,
+        and starts_at < ${to} and blocked_until > ${from}
+        ${excludeBookingId ? tx`and id <> ${excludeBookingId}` : tx``}`,
     tx<{ staff_id: string | null; starts_at: Date; ends_at: Date }[]>`
       select staff_id, starts_at, ends_at from time_off
       where tenant_id = ${tenant.id} and (staff_id is null or staff_id in ${tx(staffIds)})
@@ -77,12 +78,13 @@ async function schedulesFor(tx: Tx, tenant: Tenant, staffIds: string[], date: st
 
 export interface SlotsResult { slots: Slot[]; service: Service; staff: Staff[] }
 
-export async function getSlots(tenant: Tenant, serviceId: string, date: string, staffId: string | null, opts: { now?: Date; ignoreRules?: boolean } = {}): Promise<SlotsResult | null> {
+/** `excludeBookingId`: leave one booking out of the busy times (the one being moved to another time). */
+export async function getSlots(tenant: Tenant, serviceId: string, date: string, staffId: string | null, opts: { now?: Date; ignoreRules?: boolean; excludeBookingId?: string } = {}): Promise<SlotsResult | null> {
   const [service] = await sql<Service[]>`select * from services where tenant_id = ${tenant.id} and id = ${serviceId} and active`;
   if (!service) return null;
   let staff = await staffForService(tenant.id, serviceId);
   if (staffId) staff = staff.filter((s) => s.id === staffId);
-  const schedules = await schedulesFor(sql, tenant, staff.map((s) => s.id), date, service.buffer_min);
+  const schedules = await schedulesFor(sql, tenant, staff.map((s) => s.id), date, service.buffer_min, opts.excludeBookingId ?? null);
   const slots = computeSlots({
     date, tz: tenant.timezone,
     durationMin: service.duration_min, bufferMin: service.buffer_min,

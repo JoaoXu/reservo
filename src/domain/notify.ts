@@ -251,6 +251,26 @@ export async function notifyCancelled(tenantId: string, bookingId: string, by: '
   });
 }
 
+/**
+ * A booking moved to another time: the customer is told (same link, new
+ * time); the owner too, by email and push, when the customer moved it.
+ */
+export async function notifyMoved(tenantId: string, bookingId: string, from: Date, by: 'customer' | 'owner'): Promise<void> {
+  const ctx = await load(tenantId, bookingId);
+  if (!ctx) return;
+  const { tenant, b } = ctx;
+  const v = varsFor(tenant, b, linkFor(tenant, b));
+  const before = `${formatDateLong(from, tenant.timezone, b.locale)}, ${formatTime(from, tenant.timezone, b.locale)}`;
+  await toCustomer(tenant, b, 'moved', 'msg.moved_subject', 'msg.moved_body', { ...v, before });
+  if (by === 'customer') {
+    const lo = tenant.default_locale;
+    await toOwner(tenant, b, 'owner_moved', 'msg.owner_moved_subject', 'msg.owner_moved_body', {
+      ...v, name: b.customer_name, before: `${formatDateLong(from, tenant.timezone, lo)}, ${formatTime(from, tenant.timezone, lo)}`,
+      admin: `${tenantBaseUrl(tenant)}/admin/bookings/${b.id}`,
+    });
+  }
+}
+
 /** A refund the platform asked for and Stripe refused: the owner has to sort it out. */
 export async function notifyRefundFailed(tenantId: string, bookingId: string, amountCents: number, reason: string | null): Promise<void> {
   const ctx = await load(tenantId, bookingId);

@@ -96,7 +96,7 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 | 4 | Editor: panel or sheet over the live draft, layout thumbnails, image (focal point), button and business panels, undo, history, publish dialog | ✅ (the founder's own iPhone run is still to do) | Hero photo, headline, palette and a layout changed on a phone and published without help; live site unchanged before Publish |
 | 5 | Creation flow: email first, three proposals plus nudges, checklist (paste a price list), optional address, publish, resumable links | ✅ (a real Instagram in-app browser run is still to do) | Three proposals within 60 seconds on a phone; an email link resumes the draft (including from the Instagram in-app browser) |
 | 6 | Owner app: dashboard on `platform.css`, phone-first agenda, installable app with push, calendar feed, sharing kit | ✅ (push on the founder's iPhone and the calendar in iPhone Calendar to check after release) | Push arrives within 10 seconds; the calendar feed works; the QR code scans; dashboard tests unchanged |
-| 7 | Customer rescheduling | ⬜ | Tests: inside and outside the window, race, payment kept, cross-tenant |
+| 7 | Customer rescheduling | ✅ | Tests: inside and outside the window, race, payment kept, cross-tenant |
 | 8 | Marketing site from real fixture sites | ⬜ | Every claim real; Lighthouse on phone at least 95 |
 | 9 | Quality pass: WCAG 2.2 AA, performance budget, full screenshot set | ⬜ | Axe shows no serious issues; layout shift under 0.05 |
 
@@ -422,16 +422,45 @@ Built as designed in section 8, with one addition: **«Trabalho em casa» is rea
 - the calendar link shows bookings in iPhone Calendar;
 - the poster's QR code scans.
 
+### Phase 7: customer rescheduling (done 14 Dec 2026)
+
+**The customer's side:**
+- «Alterar dia ou hora» on the booking page (`/reserva/:ref?t=`), shown only while online cancelling is allowed (the same window, `canCustomerCancel`).
+- `/reserva/:ref/alterar` (`src/web/reschedule.ts`, server-rendered, no JavaScript needed): free days as a scrolling row («seg., 14 dez.»), 21 at a time with «Mais dias» / «Dias anteriores» up to the booking horizon; the day's times; then a confirmation («Mudar de … para …?», «O que já pagou … fica nesta marcação»).
+- Same person by default; «Ver horários com outra pessoa» opens anyone who does the service.
+
+**Domain:** `rescheduleBooking` (`src/domain/reschedule.ts`):
+- confirmed bookings only;
+- the new time must be one the booking page would offer: `getSlots` with the new `excludeBookingId` option, so the booking doesn't block its own neighbourhood;
+- one UPDATE under the exclusion constraint, also checking the old start, so a cancelled or already-moved booking isn't touched;
+- the same person first; the reminder is reset;
+- an audit entry `booking.moved`;
+- payment and refunds untouched.
+
+**Messages:** `notifyMoved`: the customer gets the new time (`moved`), the owner gets email and push (`owner_moved`) when the customer moved it. New strings in pt and en.
+
+**Tests:** one integration test (77/77) covers:
+- a move inside the window with a paid booking: a time overlapping its own slot offered, the confirmation text, `paid_cents` kept, no new payment, no refund, reminder reset, both messages, the audit entry;
+- a time not offered refused with nothing changed;
+- outside the window: no button, 409, `too_late`;
+- two moves to the same time at once, exactly one succeeding;
+- another business's host 404, another tenant `not_found`, a wrong token 404.
+
+**Found while testing:** the picker only looked 21 days ahead, so a customer couldn't move a booking further out. Paging by 21 days up to `max_advance_days` was added.
+
+**Not built (not in the plan):** the owner moving a booking from the dashboard. The domain function already takes `by: 'owner'`; a «Mudar hora» on the booking page is a small follow-up.
+
 ## 8. Remaining tasks
 
-Phases 7 to 9 (section 6). Next: **phase 7, customer rescheduling**:
-- «Alterar» on the manage page (`/reserva/:ref?t=`) inside the cancellation window, with the same day and time picker as booking;
-- availability from `getSlots` for the same service and person (or any person, if «qualquer»);
-- the move in one transaction under the existing exclusion constraint (a slot taken at the same moment fails cleanly);
-- the payment stays on the booking;
-- messages to the customer (new time, same link) and the owner (`owner_moved`, also by push).
+Phases 8 and 9 (section 6). Next: **phase 8, the marketing site** (`src/web/home.ts`, `public/css/home.css`):
+- a new home built from the real fixture and demo sites (live links, phone and computer views captured with Playwright);
+- how it works (email, proposals, checklist, publish);
+- product views: agenda, editor, booking, alerts;
+- prices from `src/domain/plans.ts` (still proposed: confirm before launch);
+- FAQ and the existing contact form; pt and en; on `platform.css` with Fraunces for display.
+- Rules: every claim maps to a shipped feature (alerts, calendar, rescheduling, sharing kit, refunds, MB WAY); no stock illustrations or invented numbers; Lighthouse on phone ≥ 95.
 
-Availability rules, payments and refunds don't change. Tests: a move inside the window, a refused move outside it, a race, payment and refund state kept, cross-tenant.
+Then **phase 9**: WCAG 2.2 AA (axe on every screen type, keyboard, focus, reduced motion, 200% zoom), performance budget (fonts, layout shift < 0.05), the full screenshot set, the demo reseed, the founder's iPhone checks (phases 4–7) and the final report.
 
 The phase 5 design below is kept for reference.
 

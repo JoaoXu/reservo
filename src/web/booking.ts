@@ -169,7 +169,7 @@ export async function apiCreateBooking(ctx: Ctx): Promise<Reply> {
 }
 
 // --- Payment page -----------------------------------------------------------
-async function bookingFromToken(ctx: Ctx): Promise<BookingView> {
+export async function bookingFromToken(ctx: Ctx): Promise<BookingView> {
   const ref = ctx.params.ref?.toUpperCase() ?? '';
   const token = ctx.query.get('t');
   if (!/^[A-Z0-9]{6}$/.test(ref)) throw new HttpError(404, t(ctx.locale, 'booking.not_found'));
@@ -178,7 +178,7 @@ async function bookingFromToken(ctx: Ctx): Promise<BookingView> {
   return b;
 }
 
-function whenLabel(ctx: Ctx, b: BookingView): string {
+export function whenLabel(ctx: Ctx, b: Pick<BookingView, 'starts_at'>): string {
   const tz = ctx.tenant!.timezone;
   return `${formatDateLong(b.starts_at, tz, ctx.locale)}, ${formatTime(b.starts_at, tz, ctx.locale)}`;
 }
@@ -302,7 +302,7 @@ export async function manageBookingPage(ctx: Ctx): Promise<Reply> {
 
   const body = html`<section class="section ticket-wrap">
     <article class="ticket" data-status="${b.status}">
-      <h1>${justCancelled ? t(l, 'booking.cancelled_ok') : t(l, titleKey)}</h1>
+      <h1>${justCancelled ? t(l, 'booking.cancelled_ok') : ctx.query.get('alterado') === '1' && b.status === 'confirmed' ? t(l, 'booking.moved_ok') : t(l, titleKey)}</h1>
       <dl class="ticket-facts">
         <div><dt>${t(l, 'book.step_service')}</dt><dd>${lget({ name_pt: b.service_name_pt, name_en: b.service_name_en }, 'name', l)}, ${b.duration_min} ${t(l, 'services.min')}</dd></div>
         <div><dt>${t(l, 'booking.when')}</dt><dd>${whenLabel(ctx, b)}</dd></div>
@@ -315,6 +315,7 @@ export async function manageBookingPage(ctx: Ctx): Promise<Reply> {
       </dl>
       ${b.status === 'confirmed' ? html`<div class="ticket-actions">
         <a class="btn" href="/reserva/${b.ref}/calendario.ics?t=${token}">${t(l, 'booking.add_calendar')}</a>
+        ${canCancel ? html`<a class="btn btn-quiet" href="/reserva/${b.ref}/alterar?t=${token}">${t(l, 'booking.move')}</a>` : ''}
         ${canCancel
           ? html`<form method="post" action="/reserva/${b.ref}/cancelar?t=${token}" class="cancel-form" data-confirm="${refundOnCancel > 0 ? t(l, 'booking.cancel_confirm_refund', { amount: formatMoney(refundOnCancel, l) }) : t(l, 'booking.cancel_confirm')}">
               <button class="btn btn-quiet" type="submit">${t(l, 'booking.cancel')}</button></form>`
