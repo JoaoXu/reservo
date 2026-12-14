@@ -8,8 +8,7 @@ import { FieldErrors, email as emailField, hexColor, httpUrl, isUuid, phone as p
 import { HttpError, htmlReply, readBody, redirect, type Ctx, type Reply } from '../../http/core.ts';
 import type { SiteConfig, Tenant, TenantContent } from '../../domain/tenants.ts';
 import {
-  SiteError, discardDraft, draftVersion, listVersions, publishDraft, publishedVersion, restoreVersion, saveDraft, siteOf, withVersion,
-  type SiteVersion,
+  SiteError, discardDraft, draftVersion, listVersions, publishDraft, publishedVersion, restoreVersion, saveDraft, siteOf, withVersion, type SiteVersion, StaleDraftError, draftToken, type DraftToken, type SiteFields,
 } from '../../domain/sites.ts';
 import { PAGE_TEMPLATES, addPage, deletePage, movePage } from '../../domain/site-edit.ts';
 import { DIRECTIONS, DIRECTION_INFO, FONT_INFO, PALETTES, contrastProblems, directionOf, fontPairFor, type Direction } from '../../domain/design.ts';
@@ -27,7 +26,37 @@ export const ID_RE = /^[a-z0-9-]{1,24}$/;
 export async function editorState(ctx: Ctx): Promise<{ draft: SiteVersion | null; published: SiteVersion | null; t: Tenant; site: SiteConfig }> {
   const [draft, published] = await Promise.all([draftVersion(ctx.tenant!.id), publishedVersion(ctx.tenant!.id)]);
   const t = draft ? withVersion(ctx.tenant!, draft) : ctx.tenant!;
+  // Every form rendered from here on carries this state (csrfField).
+  ctx.draftToken = draftToken(draft);
   return { draft, published, t, site: siteOf(t) };
+}
+
+export const staleMessage = (l: 'pt' | 'en'): string => tr(l,
+  'O rascunho mudou entretanto (noutro separador ou aparelho). Nada foi alterado: recarregue a página para ver o estado atual e repita a alteração.',
+  'The draft changed in the meantime (another tab or device). Nothing was changed: reload the page to see the current state and make the change again.');
+
+/** The draft state a submitted form was made from. A form without it is refused: every editor form carries it. */
+export async function draftExpect(ctx: Ctx): Promise<DraftToken> {
+  const body = await readBody(ctx);
+  const rev = Number.parseInt(String(body.rev ?? ''), 10);
+  if (body.rev === undefined || Number.isNaN(rev)) throw new HttpError(409, staleMessage(ctx.locale));
+  return { draftId: String(body.draft ?? ''), rev };
+}
+
+/** Runs a change to the draft; one based on an older state answers 409 and changes nothing. */
+export async function fresh<T>(ctx: Ctx, fn: (expect: DraftToken) => Promise<T>): Promise<T> {
+  const expect = await draftExpect(ctx);
+  try {
+    return await fn(expect);
+  } catch (err) {
+    if (err instanceof StaleDraftError) throw new HttpError(409, staleMessage(ctx.locale));
+    throw err;
+  }
+}
+
+/** saveDraft for the editor's handlers: always checked against the state the form was made from. */
+export function saveCtxDraft(ctx: Ctx, change: (current: SiteFields) => SiteFields, by: string): Promise<SiteVersion> {
+  return fresh(ctx, (expect) => saveDraft(ctx.tenant!.id, change, by, null, { expect }));
 }
 
 /** The bar on every editor page: what's waiting to be published, and the buttons to do it. */
@@ -132,6 +161,10 @@ function themeCard(ctx: Ctx, t: Tenant, site: SiteConfig, k: Direction): SafeHtm
 
 export async function lookTab(ctx: Ctx, t: Tenant, site: SiteConfig, errors: Record<string, string>, values?: Record<string, unknown>): Promise<SafeHtml> {
   const l = ctx.locale;
+  // A site on one of the themes changes its look in the editor (theme, colours, letters); this form is for the earlier designs.
+  if (site.design.family) {
+    return html`<p class="mc-notice">${tr(l, 'Este site usa um dos temas novos.', 'This site uses one of the new themes.')} <a href="/admin/site/editor?tab=style">${tr(l, 'Mudar o tema, as cores e as letras no editor', 'Change the theme, colours and letters in the editor')}</a></p>`;
+  }
   const th = t.theme;
   const media = await listMedia(ctx.tenant!.id);
   const font = site.design.font;
@@ -242,10 +275,12 @@ export async function siteSave(ctx: Ctx): Promise<Reply> {
     content.email = emailField(body, 'email', errs, false) ?? '';
     content.whatsapp = str(body, 'whatsapp', errs, { max: 30, required: false }) ? phoneField(body, 'whatsapp', errs, false) : '';
     if (!errs.ok) return siteAdminPage(ctx, errs.errors, body);
-    await saveDraft(ctx.tenant!.id, (cur) => ({ ...cur, name, content: { ...cur.content, ...content } }), by);
+    await saveCtxDraft(ctx, (cur) => ({ ...cur, name, content: { ...cur.content, ...content } }), by);
     return redirect('/admin/site?s=business&ok=draft');
   }
   if (tab === 'look') {
+    // The earlier designs' form must never overwrite a theme's design (it would lose the theme).
+    if ((await editorState(ctx)).site.design.family) throw new HttpError(409, tr(l, 'Este site usa um tema novo: mude as cores no editor.', 'This site uses a new theme: change colours in the editor.'));
     const direction = directionOf(body.theme);
     const font = fontPairFor(direction, body.font);
     const key = String(body.palette ?? 'custom');
@@ -262,7 +297,7 @@ export async function siteSave(ctx: Ctx): Promise<Reply> {
       return siteAdminPage(ctx, { colors: tr(l, `Estas cores não se leem bem: ${msg}. O mínimo é 4,5:1.`, `These colours aren’t readable enough: ${msg}. The minimum is 4.5:1.`) }, colours);
     }
     const palette = preset ? key : 'custom';
-    await saveDraft(ctx.tenant!.id, (cur) => ({ ...cur, theme: { ...cur.theme, ...colours, palette, font, logo_file }, site: { ...cur.site, design: { direction, palette, font } } }), by);
+    await saveCtxDraft(ctx, (cur) => ({ ...cur, theme: { ...cur.theme, ...colours, palette, font, logo_file }, site: { ...cur.site, design: { direction, palette, font } } }), by);
     return redirect('/admin/site?s=look&ok=draft');
   }
   throw new HttpError(400, 'Unknown section');
@@ -278,7 +313,7 @@ export async function pageAdd(ctx: Ctx): Promise<Reply> {
   if (!title_pt) return siteAdminPage(ctx, { page: tr(l, 'Dê um título à página.', 'Give the page a title.') });
   let pageId = '';
   try {
-    await saveDraft(ctx.tenant!.id, (cur) => {
+    await saveCtxDraft(ctx, (cur) => {
       const r = addPage(cur.site, { title_pt, title_en, slug: String(body.slug ?? '').trim(), template });
       pageId = r.page.id;
       return { ...cur, site: r.site };
@@ -299,7 +334,7 @@ export async function pageMove(ctx: Ctx): Promise<Reply> {
   if (!ID_RE.test(id)) throw new HttpError(404, 'Not found');
   const body = await readBody(ctx);
   const dir = body.dir === 'up' ? 'up' : 'down';
-  await guard(() => saveDraft(ctx.tenant!.id, (cur) => ({ ...cur, site: movePage(cur.site, id, dir) }), ctx.session!.name));
+  await guard(() => saveCtxDraft(ctx, (cur) => ({ ...cur, site: movePage(cur.site, id, dir) }), ctx.session!.name));
   return redirect('/admin/site?ok=draft');
 }
 
@@ -321,7 +356,7 @@ export async function pageDelete(ctx: Ctx): Promise<Reply> {
   if (!ID_RE.test(id)) throw new HttpError(404, 'Not found');
   const body = await readBody(ctx);
   if (body.confirm !== '1') return redirect(`/admin/site/pages/${id}/delete`);
-  await guard(() => saveDraft(ctx.tenant!.id, (cur) => ({ ...cur, site: deletePage(cur.site, id) }), ctx.session!.name));
+  await guard(() => saveCtxDraft(ctx, (cur) => ({ ...cur, site: deletePage(cur.site, id) }), ctx.session!.name));
   return redirect('/admin/site?ok=deleted');
 }
 
@@ -337,14 +372,16 @@ export async function guard<T>(fn: () => Promise<T>): Promise<T> {
 
 // --- Publish, discard, restore ------------------------------------------------------
 export async function sitePublish(ctx: Ctx): Promise<Reply> {
-  const v = await publishDraft(ctx.tenant!.id, ctx.session!.userId);
+  // Only the draft this confirmation was shown for: one changed since (another tab) is not published.
+  const v = await fresh(ctx, (expect) => publishDraft(ctx.tenant!.id, ctx.session!.userId, expect));
   const body = await readBody(ctx);
   if (body.return === 'editor') return redirect(`/admin/site/editor?ok=${v ? 'published' : 'nodraft'}`);
   return redirect(`/admin/site?ok=${v ? 'published' : 'nodraft'}`);
 }
 
 export async function siteDiscard(ctx: Ctx): Promise<Reply> {
-  await discardDraft(ctx.tenant!.id);
+  // Only the draft this confirmation was shown for: newer work is never thrown away by an old page.
+  await fresh(ctx, (expect) => discardDraft(ctx.tenant!.id, expect));
   return redirect('/admin/site?ok=discarded');
 }
 

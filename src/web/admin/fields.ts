@@ -49,6 +49,7 @@ export function sectionTypeName(type: SectionType, l: Locale): string {
 }
 
 const VARIANTS: Record<string, [string, string]> = {
+  'hero.type': ['Só texto', 'Text only'], 'services.rows': ['Linhas', 'Rows'], 'services.tiles': ['Mosaico', 'Tiles'],
   'hero.photo': ['Foto grande', 'Big photo'], 'hero.split': ['Foto ao lado', 'Photo alongside'], 'hero.text': ['Só texto', 'Text only'], 'hero.editorial': ['Revista', 'Magazine'],
   'services.list': ['Lista', 'List'], 'services.cards': ['Cartões', 'Cards'], 'services.board': ['Tabela de preços', 'Price board'],
   'team.grid': ['Fotos em grelha', 'Photo grid'], 'team.list': ['Lista', 'List'],
@@ -66,7 +67,15 @@ const VARIANTS: Record<string, [string, string]> = {
 
 export function variantName(type: SectionType, variant: string, l: Locale): string {
   const v = VARIANTS[`${type}.${variant}`];
-  return v ? tr(l, v[0], v[1]) : variant;
+  if (v) return tr(l, v[0], v[1]);
+  const names: Record<string, [string, string]> = {
+    default: ['Padrão', 'Default'], table: ['Tabela', 'Table'], menu: ['Menu', 'Menu'],
+    poster: ['Cartaz', 'Poster'], index: ['Índice', 'Index'], spread: ['Dupla página', 'Spread'],
+    pairs: ['Pares', 'Pairs'], bento: ['Mosaico', 'Mosaic'], columns: ['Colunas', 'Columns'],
+    strip: ['Faixa', 'Strip'], sheet: ['Grelha', 'Grid'],
+  };
+  const pair = names[variant];
+  return pair ? tr(l, pair[0], pair[1]) : variant;
 }
 
 // --- Sketches: a tiny drawing of each variant (photo blocks, text lines) ---------
@@ -119,7 +128,8 @@ const attr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').rep
  * its photo blocks show them, so each layout choice previews the owner's own pictures.
  */
 export function variantSketch(type: SectionType, variant: string, photos: string[] = []): SafeHtml {
-  const shapes = SKETCHES[`${type}.${variant}`] ?? [];
+  const equivalents: Record<string, string> = { type: 'text', tiles: 'cards', rows: 'list', table: 'board', menu: 'list', poster: 'list', index: 'list', spread: 'masonry', pairs: 'grid', bento: 'masonry', columns: 'grid', strip: 'row', sheet: 'grid' };
+  const shapes = SKETCHES[`${type}.${variant}`] ?? SKETCHES[`${type}.${equivalents[variant] ?? SECTION_SPECS[type].variants[0]}`] ?? [];
   const own = PHOTO_SKETCHES.has(type) ? photos : [];
   let next = 0;
   const svg = shapes.map(([k, x, y, w, h]) => {

@@ -72,6 +72,7 @@ const BOOKING_STRINGS: Partial<Record<MsgKey, true>> = Object.fromEntries(([
   'book.err.slot_unavailable', 'book.err.payment_required', 'book.err.payment_method_unavailable', 'book.err.payment_unavailable',
   'book.err.generic', 'book.err.too_many', 'field.required', 'field.health_required', 'field.invalid', 'field.too_long', 'field.too_short',
   'services.min', 'hero.today', 'hero.tomorrow', 'book.morning', 'book.afternoon', 'book.evening',
+  'book.first_day', 'book.first_day_go', 'book.none_soon', 'book.slots_failed', 'book.retry',
 ] as MsgKey[]).map((k) => [k, true]));
 
 // --- JSON API ---------------------------------------------------------------
@@ -90,6 +91,9 @@ export async function apiSlots(ctx: Ctx): Promise<Reply> {
   }, 200, { 'cache-control': 'no-store' });
 }
 
+/** How far ahead the booking page looks for the first day with a free time. */
+const NEXT_DAY_SCAN = 62;
+
 /** Days in a range that have at least one slot (calendar dots). */
 export async function apiDays(ctx: Ctx): Promise<Reply> {
   const tenant = ctx.tenant!;
@@ -102,6 +106,16 @@ export async function apiDays(ctx: Ctx): Promise<Reply> {
   const today = localDateStr(new Date(), tenant.timezone);
   const last = addDays(today, tenant.max_advance_days);
   let d = from < today ? today : from;
+  // ?next=1: only the first day with a free time, from that date on (the
+  // booking page opens on it, and offers it when the chosen day is full).
+  if (ctx.query.get('next') === '1') {
+    for (let i = 0; i < NEXT_DAY_SCAN && d <= last; i++, d = addDays(d, 1)) {
+      const r = await getSlots(tenant, serviceId, d, staffId || null);
+      if (!r) throw new HttpError(404, 'Service not found');
+      if (r.slots.length) return jsonReply({ from, next: d }, 200, { 'cache-control': 'no-store' });
+    }
+    return jsonReply({ from, next: null }, 200, { 'cache-control': 'no-store' });
+  }
   for (let i = 0; i < 14 && d <= last; i++, d = addDays(d, 1)) {
     const r = await getSlots(tenant, serviceId, d, staffId || null);
     if (r && r.slots.length) days.push(d);

@@ -1,0 +1,103 @@
+# Independent review
+
+## 2026-12-14 · Creator interactions
+
+Final independent run passed all 95 tests on an isolated local database, TypeScript, and both browser walkthroughs.
+
+The previous screenshot walkthrough visited the services page and pasted a price list. It did not click Remove or check what the draft contained on reopening it. The permanent walkthrough in `scripts/signup-shots.ts` now exercises the controls and asserts visible state and saved values on phone WebKit and desktop Chromium.
+
+- Services now exposes one Add service button. Removing a row immediately shows Undo, and restoring a row preserves unfinished edits. The form rejects removing every service. A rejected save retains row order, removal choices and the entered price beside its error. A blank price requires correction and an explicit zero is valid.
+- Opening a full preview or editing photos from the theme picker and returning restores the selected family and palette. The walkthrough loads all eight family previews with the entered business name.
+- The check covers location validation and persistence, team service assignments, invalid opening hours, removal and undo for people and photos, uploading a cover and saving its removal, and the final address checker after editing and clearing it.
+- Reproduced horizontal overflow on the Team page at 320 CSS pixels. The weekday now sits above the time fields on narrow screens. Rechecked services, place, team, photos and the publish form at 320, 390, 768 and 1440 pixels in both languages. Automated WCAG A/AA checks on business, style, checklist and those five forms returned no violations in the scanned states.
+- Rechecked mobile editor conflicts using two tabs. An old theme choice after Undo and a new edit could not overwrite the new branch. A conflicting section edit kept the first save and offered reload. Switching the Studio hero from photo to type and back retained its image. Mock AI generation, preview, selection and retry also passed in both languages.
+- The old draft media limit counted staff portraits against the ten slots intended for the cover, logo and gallery. The storage allowance now accounts for eight team portraits and temporary files from one replacement submission. The visible gallery limit remains eight.
+- Scope is local synthetic data. Browser checks use device emulation. The integration suite exercises publication and draft concurrency. Real mail delivery, payments and live model output require separate verification.
+
+## 2026-12-14 · Local checks
+
+- Verified Ferro mobile page width at 360 and 390 px after fixing the oversized grid. The introduction and WhatsApp link fit. The mobile language switch works.
+- Verified Navalha Fade opens on the first available day. Choosing a closed Monday preserves the choice and offers a working shortcut to Tuesday. Price and duration stayed at €18 and 40 minutes.
+- Verified Estúdio Onze gel polish (€22, 45 minutes) and Casa Lume Balayage (€120, 180 minutes) open on a day with times. No booking was submitted.
+
+## Open checks
+
+- Review all eight themes on the same business, including long names, sparse photos, large service menus and a no-photo case. Confirm contrast and no page-wide overflow.
+- Walk through creation, theme switching and undo on mobile. Check exactly one prominent booking action, stable service selection and an accessible retry after connection failure.
+- Confirm protected facts, tenant isolation, manual fallback and AI disabled by default before recommending release.
+
+Codex records findings here with reproduction steps and expected results. Claude records fixes and evidence in PROGRESS.md. No production approval is implied.
+
+## 2026-12-14 · Draft history and theme gallery review
+
+- **P1 — A stale edit can pass the version check after undo and a new edit.** In a fictional draft, save theme A and open its editor in a second tab. In the first tab, undo theme A, then save theme B. Submit the old theme form from the second tab. `saveDraft` reuses the same `head` when it replaces the redo branch, so the two different states have the same `{draftId, head}` and the stale form is accepted. Expected: refuse the stale submission and preserve theme B. Use a write generation that advances independently of the undo cursor and add this branch sequence to the integration test. See `src/domain/sites.ts` (`saveDraft`, `draftToken`, `stepDraft`).
+- **P1 — Existing section saves bypass the draft version check.** Open one section's edit form in two tabs, save a text change in the first, then save different text from the second without reloading. The existing handlers in `src/web/admin/pages.ts` call `saveDraft` without `expect`, so the second save can overwrite the first. Expected: reject the stale change. Apply the same check across draft-mutating editor paths and cover the two-tab flow.
+
+Both findings are from source review. `npm run typecheck`, `git diff --check` and all 33 unit tests passed on the reviewed working tree.
+
+### Mobile visual review
+
+Reviewed the 390 px first-screen captures for all eight families on Casa Lume and the no-photo fixture. Éditorial, Noir, Aura, Linha and Tipo have identifiable compositions at this width. Studio and Future are too close: both stack a heavy sans headline, short intro, filled booking button alongside WhatsApp, and a landscape photo. With no photo they still use the same headline and action arrangement above a boxed availability panel. Give Studio the planned image-led hero and a stronger typography-led composition without a photo, then recapture both fixtures alongside Future. Compare `same-{studio,future}-390-first.jpg` and `bare-{studio,future}-390-first.jpg` in `.playwright-mcp/shots/fam5/`.
+
+Desktop comparison at 1440 px covered all eight Casa Lume first screens. Studio and Future are visually distinct there. Full `npm test` passed 80/80 against a separate disposable local PostgreSQL database, including the booking availability browser test and the previously intermittent schema-2 conversion. The two stale-write cases above still need targeted regression tests.
+
+### Follow-up on publish and discard
+
+**P1 — An old confirmation can publish or discard newer work.** Open a publish or discard confirmation in tab A, save more changes in tab B, then submit A. In `src/web/admin/site.ts`, `sitePublish` publishes before reading the form and `siteDiscard` ignores the form. Both domain operations target the current draft. Compare the submitted generation under the tenant lock before either action. Cover both paths with two-tab HTTP tests that assert the published site and newer draft survive a stale confirmation.
+
+### Independent verification and resume point
+
+Two independent full runs on disposable local databases each returned 81/84. The original theme-branch and two-tab section-save assertions both passed before the test reached its wider route matrix. The first tab's section text and the replacement theme both survived the late submissions. Type checking passed.
+
+Remaining suite failures at this checkpoint were the no-photo recommendation (Sereno ranked ahead of the expected Tipo), the old colour form (400 vs expected 409), and the section-delete test (303 before mutation because the test omitted the confirmation field). Re-run the latter with a confirmed form. Claude has been sent the publish/discard finding above. Resume by checking the live working tree and the latest PROGRESS.md, independently rerunning the full suite, and reviewing the mobile editor before clearing this milestone. Continue the agreed local queue, with mock-only AI verification.
+
+Studio mobile now opens with a full-width business photo and inset booking panel. Without a photo, the name or headline is set at display size. The Studio matrix passed on Casa Lume, Unhas da Rita and the 52-service fixture, including PT/EN phone checks, desktop layout and service-to-booking navigation. Captures are in `.playwright-mcp/shots/codex-studio-mobile/`. The owner editor walkthrough also passed on iPhone WebKit, desktop and tablet (`.playwright-mcp/shots/codex-editor-history/`).
+
+**Editor follow-up:** the family hero registry supports `photo` and `type`, but both section forms enumerate legacy `SECTION_SPECS.hero.variants`. An owner switching to Studio cannot select its typography-led hero in the editor. Use the actual family's variant list in the visual and standalone forms, add-section flow and save validation. Verify changing a Studio hero from photo to type and back.
+
+**Verified both original P1 fixes through the mobile visual editor.** Two Chromium tabs at iPhone 13 dimensions shared a fictional owner login on a disposable database. After switching to Noir, undoing and switching to Aura, the stale tab's Tipo request returned the stale notice and the draft stayed Aura. Two open hero editors then submitted different headlines. The first saved, the second received HTTP 409 with a visible reload link, and the database kept the first headline. The gallery showed eight choices and three recommendations.
+
+Live text preview now targets the family renderer’s field markers, preserving the legacy selectors. The two-tab mobile check also verified that each typed headline appears in its preview before submission.
+
+**Resolved the family layout finding.** The visual and standalone forms, add-section chooser, template creation and save validation now use the active theme's supported variants. Verified a mobile Studio hero switching from photo to type and back with its photo reference intact. Added a unit regression for section and story-page creation. All 34 unit tests and type checking passed.
+
+**Regression and rollout checkpoint:** the complete local suite passed 86/86, including stale publish/discard, draft history and theme preservation. The editor family gallery and its save route are gated by `SITE_FAMILIES_ENABLED`, default off in production and on in local development. With the flag explicitly off, a signed-in owner saw zero gallery cards; a same-origin family POST returned 404 and the database had no draft. Existing sites still use their stored design. Use the same switch for new-family signup proposals.
+
+Casa Lume also passed the full phone/desktop customer matrix in all eight families after removing its photographs on a disposable database. See `.playwright-mcp/shots/codex-casa-sem-fotos/qa.json`.
+
+### AI runner review in progress
+
+- **P1 — Queued jobs can spend beyond the daily cap.** `createJob` counts only finished spend. Several businesses can enqueue while the first provider call is pending. The runner executes each queued job without reserving or rechecking the remaining budget. Use a mocked provider and a small daily cap to verify that queued work cannot cause paid calls after the cap is reached, including with multiple workers and repair attempts.
+- **P1 — Lease expiry does not fence an earlier worker.** The lease is extended on stage changes. A long provider call can outlive it and a second process can claim the job. The earlier process may then write the result because completion matches only ID and running status. Require an attempt-specific claim on lease renewal, completion and shutdown requeue. Test with two simulated claims.
+
+### Manual signup and homepage
+
+New manual signups can preview three distinct family designs with their own business data. The selected family and palette survive photo uploads through publication. Older drafts continue with their stored direction. The homepage demo switches between real Portuguese and English captures of Casa Lume. The introduction form carries the owner's text into the editable business step. The 320, 390, 430, 768, 1024, 1440 and 1920 px checks passed in both languages; the homepage-to-signup handoff passed in both. After correcting contact form and CTA contrast, axe reported zero WCAG A/AA violations at 390 and 1440 px in both languages with CSP enforced. Captures are in `.playwright-mcp/shots/codex-family-signup/`.
+
+### Independent checkpoint, 14 December, 16:02 UTC
+
+The Portuguese creation walkthrough reached the publish confirmation on both iPhone WebKit and desktop Chromium on a disposable database. All three personalised previews loaded the fictional business name. Swiping, choosing a darker proposal, service import, location, team and photo pages passed without horizontal overflow. Captures are in `.playwright-mcp/shots/codex-creation/`.
+
+The server-side Responses adapter exists behind the default-off flag. In the first budget regression the second concurrent worker was refused while the first held its reservation. The third simulated call then waited indefinitely after the first settled and freed enough room. The full suite was stopped at that point. Claude has the exact job sequence and is revising the mocked budget checks, the reservation estimate and the handling of unknown usage after a timeout. Repeat the complete suite on a fresh disposable database before closing the AI milestone. No provider traffic is needed.
+
+Strengthened AI copy validation for written durations and common booking hours/payment claims in PT and EN. The edit validator also preserves the services section's visibility and refuses unknown insertion positions. The new bilingual copy regression and type check pass.
+
+The 390 px signup screens for business details, personalized choices and setup checklist preserved PT-PT and English and had zero axe WCAG 2 A/AA or 2.1 A/AA violations in either language. Mobile booking entry passed on the eight-family fixture matrix, and the independent suite passed the legacy render/conversion cases. The homepage/creation review is complete.
+
+The isolated full run also caught a currency amount from the owner's free text in a provider request. Prompt preparation now redacts currency amounts, phone numbers and emails in free text. The SDK's transparent retry was disabled so the runner owns each call reservation.
+
+Independent mobile browser check with an injected fake provider passed. The owner generated three proposals, previewed a second family and saw the generated headline before any draft existed. Applying that proposal saved Noir to the draft with exactly one mock provider call. The other outstanding work is the budget and concurrency review. Resume with `npm run typecheck` and `npm test` pointing at a new disposable local database. The suite resets the database it targets.
+
+The actual OpenAI SDK also passed a loopback HTTP contract check with a synthetic Responses object. It posted the configured model and strict JSON schema to /v1/responses with store=false and parsed both output and usage. With the new budget test isolated, all 89 remaining tests passed. The stale-AI-request test now sends its original form revision through the test helper.
+
+### Final independent verification, 14 December, 16:18 UTC
+
+All 90 tests passed on a new disposable local database. Type checking and `git diff --check` passed. The two AI runner findings above are closed. The tests cover concurrent jobs competing for one budget, a repair that would exceed the cap, missing usage, timeout after dispatch, takeover of an expired claim, stale requeue, and aging out a crashed worker's reservation. The SDK request and the mobile editor preview/apply flow were also verified using local fakes. All five items in TASKS.md have passed local review. Live provider connectivity and physical-device testing are outside this verification.
+
+### Signup AI independent review, 14 December
+
+On a disposable local database, mobile Chromium completed the business-details, proposals and checklist screens in PT-PT and English with the mock provider. In both languages the manual choices were available immediately and all three generated choices rendered. Opening the second proposal showed the expected localized headline. Choosing it returned the owner to the checklist. The tested screens, including the loaded results, passed axe WCAG A/AA checks at 390 px.
+
+After dropping the first generate response *after the server accepted it*, the original button recovered. A second submission reused the original request id and delivered the proposals with exactly one provider call in each language. Review findings on concurrent per-address admission and stale draft selection were sent to Claude.
+
+Final independent run at 17:44 UTC: all 93 tests passed on a new disposable database, including concurrent quota admission, two-tab draft changes, tenant isolation, manual fallback, shared spend and preservation of the chosen design through local publication. Type checking and the diff check passed. The owner-facing disclosure identifies the excluded fields and distinguishes photo descriptions from photo files.

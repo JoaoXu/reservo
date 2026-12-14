@@ -12,6 +12,8 @@
   var state = {
     step: 0, service: null, staff: null, staffChosen: false, date: null, slot: null,
     days: {}, slots: null, loading: false,
+    // dateChosen: the customer (or a link) picked the date; jumped: we moved past today to the first free day; next: where an empty day leads.
+    dateChosen: false, jumped: false, next: null, slotsError: false,
     details: { name: '', phone: '', email: '', note: '', health: false, privacy: false, marketing: false },
     payment: null, errors: {}, formError: '', submitting: false,
   };
@@ -65,28 +67,79 @@
     getJSON('/api/days?service=' + state.service + staffForSlot() + '&from=' + from).then(function (r) {
       var set = {}; r.days.forEach(function (d) { set[d] = true; });
       state.days[key] = set; render();
-    }).catch(function () { state.days[key] = {}; });
+    }).catch(function () { state.days[key] = 'failed'; });
   }
   function daysOpen(from) { return state.days[state.service + '|' + (state.staff || '') + '|' + from]; }
 
-  function loadSlots(presetIso) {
-    state.slots = null; state.loading = true; state.slot = null; render();
-    var req = state.date;
+  // Every answer about availability belongs to one question: this service,
+  // this person, this date. `asked` numbers the questions. An answer, or a
+  // failure, that arrives after the question changed is dropped, so a slow
+  // reply can never replace what the customer chose in the meantime.
+  var asked = 0;
+  var presetTime = null; // a time from a link, kept until times have loaded once
+
+  function loadSlots() {
+    var q = ++asked, req = state.date;
+    state.slots = null; state.loading = true; state.slot = null; state.next = null; state.slotsError = false; render();
     getJSON('/api/slots?service=' + state.service + staffForSlot() + '&date=' + req).then(function (r) {
-      if (state.date !== req) return;
+      if (q !== asked) return;
       state.slots = r.slots; state.loading = false;
-      if (presetIso) {
-        var t = new Date(presetIso).getTime();
+      if (presetTime) {
+        var t = new Date(presetTime).getTime();
         var found = r.slots.find(function (s) { return new Date(s.start).getTime() === t; });
         if (found) { state.slot = found; state.step = 3; }
+        presetTime = null;
       }
+      // A day with no free times offers the first day that has some.
+      if (!r.slots.length) findNext(req, q);
       render();
-    }).catch(function () { state.loading = false; state.slots = []; render(); });
+    }).catch(function () {
+      if (q !== asked) return;
+      // Not "no free times": we don't know. Say so and let them try again.
+      state.loading = false; state.slots = null; state.slotsError = true; render();
+    });
+  }
+  function nextDay(from) {
+    return getJSON('/api/days?service=' + state.service + staffForSlot() + '&from=' + from + '&next=1').then(function (r) { return r.next; });
+  }
+  // The first free day after an empty one; failing that, the first from today.
+  function findNext(empty, q) {
+    var after = empty < D.lastDay ? nextDay(addDays(empty, 1)) : Promise.resolve(null);
+    after.then(function (d) {
+      if (q !== asked) return undefined;
+      return d || (empty > D.today ? nextDay(D.today) : null);
+    }).then(function (d) {
+      if (q !== asked || d === undefined) return;
+      state.next = { date: d && d !== empty ? d : null };
+      render();
+    }).catch(function () { /* the plain "no free times on this day" stays */ });
+  }
+  // Someone who has not picked a date starts on the first day with free times
+  // (a business closed today would otherwise open on an empty day).
+  function openFirstDay() {
+    var q = ++asked;
+    state.slots = null; state.loading = true; state.slot = null; state.next = null; state.jumped = false; state.slotsError = false; render();
+    nextDay(D.today).then(function (d) {
+      if (q !== asked) return;
+      state.date = d || D.today;
+      state.jumped = !!d && d !== D.today;
+      loadDays(D.today);
+      if (state.date > addDays(D.today, 10)) loadDays(addDays(state.date, -3));
+      loadSlots();
+    }).catch(function () {
+      if (q !== asked) return;
+      state.loading = false; state.slotsError = true; render();
+    });
+  }
+  function retryTimes() {
+    Object.keys(state.days).forEach(function (k) { if (state.days[k] === 'failed') delete state.days[k]; });
+    if (state.dateChosen && state.date) { loadDays(D.today); loadSlots(); } else openFirstDay();
   }
 
   // ---------- actions ----------
   function chooseService(id) {
-    state.service = id; state.slot = null; state.slots = null; state.days = {};
+    asked++; // whatever was being loaded for the previous service no longer applies
+    state.service = id; state.slot = null; state.slots = null; state.days = {}; state.loading = false; state.slotsError = false; state.next = null;
     var s = svc();
     if (state.staff && s.staff.indexOf(state.staff) < 0) state.staff = null;
     state.staffChosen = s.staff.length <= 1; // nothing to choose
@@ -95,17 +148,19 @@
     render();
   }
   function chooseStaff(id) {
-    state.staff = id; state.staffChosen = true; state.slot = null; state.slots = null; state.step = 2;
+    asked++;
+    state.staff = id; state.staffChosen = true; state.slot = null; state.slots = null; state.step = 2; state.loading = false; state.slotsError = false; state.next = null;
     startDays(); render();
   }
   function startDays() {
+    if (!state.dateChosen) { openFirstDay(); return; }
     if (!state.date || state.date < D.today) state.date = D.today;
     loadDays(D.today);
     loadSlots();
   }
   function chooseDate(d) {
     if (d < D.today || d > D.lastDay) return;
-    state.date = d; loadSlots(); loadDays(d);
+    state.date = d; state.dateChosen = true; state.jumped = false; loadSlots(); loadDays(d);
   }
   function chooseSlot(s) { state.slot = s; state.step = 3; state.formError = ''; render(); focusStep(3); }
   function goTo(step) { state.step = step; state.formError = ''; render(); focusStep(step); }
@@ -232,7 +287,7 @@
       var d = addDays(start, i);
       if (d > D.lastDay) break;
       var p = dayParts(d);
-      var isOpen = open && open !== 'loading' ? !!open[d] : null;
+      var isOpen = open && open !== 'loading' && open !== 'failed' ? !!open[d] : null;
       strip.push(el('button', {
         type: 'button', class: 'day', 'aria-pressed': state.date === d ? 'true' : 'false',
         'data-open': isOpen === null ? null : String(isOpen), 'aria-label': p.long,
@@ -244,8 +299,19 @@
       D.locale === 'en' ? 'Another date' : 'Outra data',
       el('input', { type: 'date', min: D.today, max: D.lastDay, value: state.date || '', onchange: function (e) { if (e.target.value) chooseDate(e.target.value); } }),
     ]));
+    if (state.jumped && state.slots && state.slots.length) out.push(el('p', { class: 'slots-note', text: T['book.first_day'] }));
     if (state.loading) out.push(el('p', { class: 'slots-empty' }, [el('span', { class: 'spinner', 'aria-hidden': 'true' }), ' ', T['book.loading']]));
-    else if (state.slots && !state.slots.length) out.push(el('p', { class: 'slots-empty', text: T['book.no_slots'] }));
+    else if (state.slotsError) {
+      out.push(el('p', { class: 'slots-empty slots-failed', role: 'alert', text: T['book.slots_failed'] }));
+      out.push(el('button', { type: 'button', class: 'btn btn-small slots-retry', text: T['book.retry'], onclick: retryTimes }));
+    } else if (state.slots && !state.slots.length) {
+      var none = state.next && !state.next.date;
+      out.push(el('p', { class: 'slots-empty', text: none ? T['book.none_soon'] : T['book.no_slots'] }));
+      if (state.next && state.next.date) {
+        out.push(el('button', { type: 'button', class: 'btn btn-small slots-next', onclick: (function (dd) { return function () { chooseDate(dd); }; })(state.next.date) },
+          [T['book.first_day_go'] + ' ' + dayLabel(state.next.date)]));
+      }
+    }
     else if (state.slots) {
       // Times grouped by part of the day (labels are 24-hour "HH:MM"); one group needs no title.
       var slotButton = function (s) {
@@ -382,9 +448,12 @@
     if (P.staff && s0.staff.indexOf(P.staff) >= 0) state.staff = P.staff;
     state.staffChosen = true;
     state.step = 2;
-    state.date = P.date && P.date >= D.today ? P.date : D.today;
-    loadDays(D.today);
-    loadSlots(P.time);
+    presetTime = P.time || null;
+    if (P.date && P.date >= D.today) {
+      state.date = P.date; state.dateChosen = true;
+      loadDays(D.today);
+      loadSlots();
+    } else openFirstDay();
   } else if (D.services.length === 1) {
     chooseService(D.services[0].id);
   }

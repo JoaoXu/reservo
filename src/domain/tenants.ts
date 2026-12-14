@@ -2,6 +2,7 @@ import { sql, type Tx } from '../db.ts';
 import { config } from '../config.ts';
 import { isPlatformHost } from '../http/core.ts';
 import type { Direction, FontPair } from './design.ts';
+import type { FamilyDesign } from './families.ts';
 import type { Section } from './sections.ts';
 
 export interface TenantContent {
@@ -55,16 +56,23 @@ export interface Page {
 
 /** The public site: a theme and its pages (see domain/sites.ts, domain/sections.ts). */
 /** What the owner chose for the site's look (the direction decides everything else). */
-export interface SiteDesign {
+export interface SiteDesign extends Partial<FamilyDesign> {
   direction: Direction;
   /** A preset key from design.ts PALETTES, or 'custom' (the colours in the tenant's theme). */
   palette: string;
   font: FontPair;
 }
 
-/** Schema 2 of the site JSON. Older documents (a `theme` key) are converted on read (sites.ts). */
+/**
+ * The site JSON. Schema 2 is a "direction" (the frozen renderer in
+ * web/sections.ts); schema 3 adds a design family (domain/families.ts), which
+ * renders through web/families. A schema-3 design still carries direction,
+ * palette and font, set to the family's closest direction, so code that only
+ * knows directions (share image, sharing kit) keeps working. Older documents
+ * (a `theme` key) are converted on read (sites.ts).
+ */
 export interface SiteConfig {
-  schema: 2;
+  schema: 2 | 3;
   design: SiteDesign;
   pages: Page[];
 }

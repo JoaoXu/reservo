@@ -58,3 +58,9 @@ resource "aws_secretsmanager_secret_version" "external" {
   secret_string = "unset"
   lifecycle { ignore_changes = [secret_string] }
 }
+
+
+# Provision the value outside Terraform so the OpenAI credential stays out of state.
+data "aws_secretsmanager_secret" "openai" {
+  name = "${var.name}/OPENAI_API_KEY"
+}

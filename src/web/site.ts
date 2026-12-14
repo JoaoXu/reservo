@@ -8,7 +8,10 @@ import { listServices, listStaff, nextOpenings } from '../domain/bookings.ts';
 import type { Tenant } from '../domain/tenants.ts';
 import { draftVersion, findPage, siteOf, slugProblem, withVersion } from '../domain/sites.ts';
 import { DIRECTIONS, DIRECTION_INFO, LEGACY_THEME, PALETTES, directionOf, fontPairFor, type Direction } from '../domain/design.ts';
+import { getJob } from '../ai/jobs.ts';
 import { loadSession } from '../http/guards.ts';
+import { familyTheme, isFamily, type FamilyDesign } from '../domain/families.ts';
+import { switchFamily } from '../domain/site-edit.ts';
 import { sitePage } from './layout.ts';
 import { businessJsonLd } from './seo.ts';
 import { needsOpenings, photos, renderPage } from './sections.ts';
@@ -25,6 +28,21 @@ export async function previewTenant(ctx: Ctx): Promise<Tenant | null> {
   const draft = await draftVersion(ctx.tenant.id);
   const theme = ctx.query.get('theme');
   const base = draft ? withVersion(ctx.tenant, draft) : null;
+  // &ai=<job>&n=<proposal>: an AI result of this business, before the owner applies it (nothing saved).
+  const aiId = ctx.query.get('ai');
+  if (aiId && /^[0-9a-f-]{36}$/.test(aiId)) {
+    const job = await getJob(ctx.tenant.id, aiId);
+    const n = Number.parseInt(ctx.query.get('n') ?? '0', 10) || 0;
+    const f = job?.status === 'done' ? (job.kind === 'generate' ? job.result?.proposals?.[n]?.fields : job.result?.fields) : null;
+    if (f) return { ...(base ?? ctx.tenant), theme: f.theme, site: f.site as unknown as Record<string, unknown> };
+  }
+  // &family=<theme> shows the draft in that theme without saving (the editor's «Experimentar»).
+  const family = ctx.query.get('family');
+  if (config.siteFamiliesEnabled && isFamily(family)) {
+    const t = base ?? ctx.tenant;
+    const site = switchFamily(siteOf(t), family, { scheme: ctx.query.get('scheme') ?? undefined, fontPair: ctx.query.get('fonts') ?? undefined });
+    return { ...t, theme: { ...t.theme, ...familyTheme(site.design as FamilyDesign) }, site: site as unknown as Record<string, unknown> };
+  }
   // No draft: the preview (and the editor's frame) shows the published version.
   if (!theme || !((DIRECTIONS as readonly string[]).includes(theme) || theme in LEGACY_THEME)) return base ?? ctx.tenant;
   const t = base ?? ctx.tenant;
@@ -53,13 +71,30 @@ export function devDirection(ctx: Ctx, t: Tenant): Tenant {
   };
 }
 
+/**
+ * Development only: ?_fam=<family> shows any business in a design family
+ * (optionally &_sch=<palette>&_fp=<font pair>&_acc=<hex without #>), with its
+ * own content, so every family can be reviewed on the same business. Ignored
+ * in production.
+ */
+export function devFamily(ctx: Ctx, t: Tenant): Tenant {
+  const asked = ctx.query.get('_fam');
+  if (config.isProd || !isFamily(asked)) return t;
+  const acc = ctx.query.get('_acc');
+  const site = switchFamily(siteOf(t), asked, {
+    scheme: ctx.query.get('_sch') ?? undefined, fontPair: ctx.query.get('_fp') ?? undefined,
+    ...(acc && /^[0-9a-f]{6}$/i.test(acc) ? { accent: `#${acc.toLowerCase()}` } : {}),
+  });
+  return { ...t, theme: { ...t.theme, ...familyTheme(site.design as FamilyDesign) }, site: site as unknown as Record<string, unknown> };
+}
+
 /** Studio opening hours per weekday: the union of all therapists' shifts. */
 export async function studioHours(tenantId: string): Promise<Map<number, { start: number; end: number }>> {
   const rows = await sql<{ weekday: number; start_min: number; end_min: number }[]>`
     select w.weekday, min(w.start_min)::int as start_min, max(w.end_min)::int as end_min
     from working_hours w join staff s on s.id = w.staff_id
     where w.tenant_id = ${tenantId} and s.active
-    group by w.weekday`;
+    group by w.weekday order by w.weekday`;
   return new Map(rows.map((r) => [r.weekday, { start: r.start_min, end: r.end_min }]));
 }
 

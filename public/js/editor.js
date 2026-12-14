@@ -19,7 +19,12 @@
   // The preview is in the site's main language (body[data-lang]), so those are the fields mirrored.
   var lang = body.getAttribute('data-lang') || 'pt';
   var LIVE = {};
-  [['headline', '.hero-title'], ['intro', '.hero-intro'], ['title', '.section-title'], ['body', '.about p']].forEach(function (p) { LIVE['f.' + p[0] + '_' + lang] = p[1]; });
+  var legacySelectors = { headline: '.hero-title', intro: '.hero-intro', title: '.section-title', body: '.about p' };
+  ['headline', 'intro', 'title', 'body', 'note', 'text'].forEach(function (field) {
+    var selector = '[data-mc-field="' + field + '"]';
+    if (legacySelectors[field]) selector += ', ' + legacySelectors[field];
+    LIVE['f.' + field + '_' + lang] = selector;
+  });
 
   function post(msg) { if (frame.contentWindow) frame.contentWindow.postMessage(Object.assign({ mc: true }, msg), origin); }
   function q(sel, root) { return (root || document).querySelector(sel); }
@@ -84,6 +89,28 @@
     if (pubNew && pubOld) pubOld.disabled = pubNew.disabled;
     var dNew = q('#publish .mc-dialog-body p', doc), dOld = q('#publish .mc-dialog-body p');
     if (dNew && dOld) dOld.textContent = dNew.textContent;
+    // Every form on this page was made from the draft as it was; after a save
+    // they take the new state, or the next save here would be refused as stale.
+    ['draft', 'rev'].forEach(function (name) {
+      var fresh = q('input[name="' + name + '"]', doc);
+      if (fresh) all('input[name="' + name + '"]').forEach(function (i) { i.value = fresh.value; });
+    });
+    ['undo', 'redo'].forEach(function (step) {
+      var sel = 'form[action="/admin/site/' + step + '"] button', bNew = q(sel, doc), bOld = q(sel);
+      if (bNew && bOld) bOld.disabled = bNew.disabled;
+    });
+  }
+
+  // The draft changed elsewhere since this page was opened: say so, and offer the way out.
+  function showStale(err) {
+    if (!err) return;
+    var list = q('.ed-problems', err);
+    if (!list) { err.textContent = body.getAttribute('data-stale'); return; }
+    while (list.firstChild) list.removeChild(list.firstChild);
+    var li = document.createElement('li'), a = document.createElement('a');
+    li.textContent = body.getAttribute('data-stale') + ' ';
+    a.href = location.href; a.textContent = body.getAttribute('data-reload');
+    li.appendChild(a); list.appendChild(li);
   }
 
   // A refused save comes back as the section page (422) listing what is wrong.
@@ -107,6 +134,7 @@
       .then(function (r) {
         return r.text().then(function (text) {
           var doc = new DOMParser().parseFromString(text, 'text/html');
+          if (r.status === 409) { showStale(err); throw new Error('stale'); }
           if (!r.ok) { showProblems(err, doc); throw new Error('HTTP ' + r.status); }
           if (err) err.hidden = true;
           dirty = false;

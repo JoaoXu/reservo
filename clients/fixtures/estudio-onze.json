@@ -1,0 +1,305 @@
+{
+  "slug": "estudio-onze",
+  "name": "Estúdio Onze",
+  "business_type": "nails",
+  "status": "demo",
+  "default_locale": "pt",
+  "timezone": "Europe/Lisbon",
+  "owner": {
+    "email": "onze@fixtures.example",
+    "name": "Bárbara Lopes",
+    "password": "fixture-onze-2026"
+  },
+  "notify_owner_email": "onze@fixtures.example",
+  "booking": {
+    "slot_interval_min": 15,
+    "min_lead_hours": 2,
+    "max_advance_days": 45,
+    "cancel_window_hours": 24
+  },
+  "payments": {
+    "mode": "deposit",
+    "deposit_percent": 30,
+    "pay_at_studio_allowed": true,
+    "provider": "mock"
+  },
+  "site": {
+    "family": "future",
+    "look": {
+      "scheme": "cobalto",
+      "fontPair": "sora-inter",
+      "density": "regular"
+    },
+    "content": {
+      "address": "Avenida da Liberdade 411",
+      "postal_code": "4710-251",
+      "city": "Braga",
+      "map_url": "https://maps.google.com/?q=Avenida+da+Liberdade+411+Braga",
+      "phone": "+351 253 000 811",
+      "whatsapp": "+351930000811",
+      "email": "ola@estudioonze.example",
+      "instagram": "@estudio.onze",
+      "legal_name": "Estúdio Onze, Lda. (demonstração)"
+    },
+    "pages": [
+      {
+        "sections": [
+          {
+            "type": "hero",
+            "variant": "photo",
+            "data": {
+              "headline_pt": "Unhas feitas ao milímetro.",
+              "headline_en": "Nails, to the millimetre.",
+              "intro_pt": "Gel, nail art e pedicure no centro de Braga. Material esterilizado à sua frente e hora marcada ao minuto.",
+              "intro_en": "Gel, nail art and pedicure in the centre of Braga. Tools sterilised in front of you and appointments timed to the minute.",
+              "photo": "esmalte/tartaruga.jpg",
+              "openings": false
+            }
+          },
+          {
+            "type": "services",
+            "variant": "tiles",
+            "data": {
+              "note_pt": "Os preços incluem remoção do verniz anterior feito no estúdio.",
+              "note_en": "Prices include removal of polish previously applied at the studio."
+            }
+          },
+          {
+            "type": "gallery",
+            "variant": "grid",
+            "data": {
+              "title_pt": "Feito no estúdio",
+              "title_en": "Made in the studio",
+              "photos": [
+                {
+                  "file": "esmalte/francesa.jpg",
+                  "alt_pt": "Francesa clássica"
+                },
+                {
+                  "file": "esmalte/brilho.jpg",
+                  "alt_pt": "Tons pastel com brilho"
+                },
+                {
+                  "file": "esmalte/natural.jpg",
+                  "alt_pt": "Gel em tom natural"
+                },
+                {
+                  "file": "esmalte/manicure.jpg",
+                  "alt_pt": "Manicure em curso"
+                },
+                {
+                  "file": "esmalte/nude.jpg",
+                  "alt_pt": "Nude sobre unha natural"
+                },
+                {
+                  "file": "esmalte/tartaruga.jpg",
+                  "alt_pt": "Nail art tartaruga e preto"
+                }
+              ]
+            }
+          },
+          {
+            "type": "about",
+            "variant": "default",
+            "data": {
+              "title_pt": "O estúdio",
+              "title_en": "The studio",
+              "body_pt": "Somos duas técnicas e trabalhamos só com marcação, uma cliente de cada vez por mesa.\n\nUsamos material de uso único ou esterilizado em autoclave, aberto à sua frente. O gel é de marcas vendidas em farmácia, sem HEMA.",
+              "body_en": "We are two technicians and work by appointment only, one client at a time per table.\n\nWe use single-use tools or tools sterilised in an autoclave, opened in front of you. The gel comes from pharmacy-sold, HEMA-free brands.",
+              "photo": "esmalte/manicure.jpg"
+            }
+          },
+          {
+            "type": "team",
+            "variant": "default",
+            "data": {}
+          },
+          {
+            "type": "faq",
+            "variant": "default",
+            "data": {
+              "items": [
+                {
+                  "q_pt": "Quanto tempo dura o gel?",
+                  "a_pt": "Entre três e quatro semanas, conforme o crescimento da unha.",
+                  "q_en": "How long does gel last?",
+                  "a_en": "Three to four weeks, depending on how fast your nails grow."
+                },
+                {
+                  "q_pt": "Removem gel feito noutro sítio?",
+                  "a_pt": "Sim. Marque «Remoção de gel» antes do serviço que pretende.",
+                  "q_en": "Do you remove gel done elsewhere?",
+                  "a_en": "Yes. Book «Gel removal» before the service you want."
+                },
+                {
+                  "q_pt": "Posso levar uma referência de nail art?",
+                  "a_pt": "Deve. Envie a imagem por WhatsApp depois de marcar, para confirmarmos o tempo necessário.",
+                  "q_en": "Can I bring a nail art reference?",
+                  "a_en": "Please do. Send the image on WhatsApp after booking so we can confirm the time needed."
+                }
+              ]
+            }
+          },
+          {
+            "type": "hours_location",
+            "variant": "default",
+            "data": {}
+          },
+          {
+            "type": "cta",
+            "variant": "default",
+            "data": {
+              "title_pt": "Marque em menos de um minuto",
+              "title_en": "Book in under a minute",
+              "text_pt": "Escolha o serviço, a técnica e a hora.",
+              "text_en": "Choose the service, the technician and the time."
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "services": [
+    {
+      "category": "Mãos",
+      "name_pt": "Manicure",
+      "duration_min": 30,
+      "buffer_min": 5,
+      "price_eur": 14,
+      "category_en": "Hands",
+      "name_en": "Manicure"
+    },
+    {
+      "category": "Mãos",
+      "name_pt": "Verniz gel",
+      "duration_min": 45,
+      "buffer_min": 5,
+      "price_eur": 22,
+      "category_en": "Hands",
+      "name_en": "Gel polish",
+      "description_pt": "Preparação de cutículas incluída.",
+      "description_en": "Cuticle preparation included."
+    },
+    {
+      "category": "Mãos",
+      "name_pt": "Gel de construção",
+      "duration_min": 90,
+      "buffer_min": 5,
+      "price_eur": 38,
+      "category_en": "Hands",
+      "name_en": "Builder gel",
+      "description_pt": "Alongamento com molde ou tip.",
+      "description_en": "Extension with form or tip."
+    },
+    {
+      "category": "Mãos",
+      "name_pt": "Manutenção de gel",
+      "duration_min": 75,
+      "buffer_min": 5,
+      "price_eur": 30,
+      "category_en": "Hands",
+      "name_en": "Gel infill"
+    },
+    {
+      "category": "Mãos",
+      "name_pt": "Remoção de gel",
+      "duration_min": 20,
+      "buffer_min": 5,
+      "price_eur": 8,
+      "category_en": "Hands",
+      "name_en": "Gel removal"
+    },
+    {
+      "category": "Nail art",
+      "name_pt": "Nail art simples",
+      "duration_min": 15,
+      "buffer_min": 5,
+      "price_eur": 6,
+      "category_en": "Nail art",
+      "name_en": "Simple nail art",
+      "description_pt": "Por mão: linhas, pontos, francesa.",
+      "description_en": "Per hand: lines, dots, french."
+    },
+    {
+      "category": "Nail art",
+      "name_pt": "Nail art desenhada",
+      "duration_min": 40,
+      "buffer_min": 5,
+      "price_eur": 18,
+      "category_en": "Nail art",
+      "name_en": "Hand-painted nail art",
+      "description_pt": "Desenho à mão, a partir da sua referência.",
+      "description_en": "Painted by hand from your reference."
+    },
+    {
+      "category": "Pés",
+      "name_pt": "Pedicure",
+      "duration_min": 45,
+      "buffer_min": 5,
+      "price_eur": 22,
+      "category_en": "Feet",
+      "name_en": "Pedicure"
+    },
+    {
+      "category": "Pés",
+      "name_pt": "Pedicure com verniz gel",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 30,
+      "category_en": "Feet",
+      "name_en": "Pedicure with gel polish"
+    }
+  ],
+  "staff": [
+    {
+      "name": "Bárbara Lopes",
+      "title_pt": "Técnica de unhas, fundadora",
+      "title_en": "Nail technician, founder",
+      "bio_pt": "Gel de construção e nail art desenhada.",
+      "bio_en": "Builder gel and hand-painted nail art.",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    },
+    {
+      "name": "Daniela Reis",
+      "title_pt": "Técnica de unhas e pedicure",
+      "title_en": "Nail and pedicure technician",
+      "bio_pt": "Manicure, verniz gel e pedicure.",
+      "bio_en": "Manicure, gel polish and pedicure.",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    }
+  ]
+}

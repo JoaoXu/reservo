@@ -1,0 +1,359 @@
+{
+  "slug": "casa-lume",
+  "name": "Casa Lume",
+  "business_type": "salon",
+  "status": "demo",
+  "default_locale": "pt",
+  "timezone": "Europe/Lisbon",
+  "owner": {
+    "email": "lume@fixtures.example",
+    "name": "Helena Brandão",
+    "password": "fixture-lume-2026"
+  },
+  "notify_owner_email": "lume@fixtures.example",
+  "booking": {
+    "slot_interval_min": 15,
+    "min_lead_hours": 2,
+    "max_advance_days": 45,
+    "cancel_window_hours": 24
+  },
+  "payments": {
+    "mode": "deposit",
+    "deposit_percent": 30,
+    "pay_at_studio_allowed": true,
+    "provider": "mock"
+  },
+  "site": {
+    "family": "editorial",
+    "look": {
+      "scheme": "tinta",
+      "fontPair": "serif-instrument",
+      "density": "regular"
+    },
+    "content": {
+      "address": "Rua da Escola Politécnica 58, 1.º",
+      "postal_code": "1250-102",
+      "city": "Lisboa",
+      "map_url": "https://maps.google.com/?q=Rua+da+Escola+Politecnica+58+Lisboa",
+      "phone": "+351 210 000 611",
+      "whatsapp": "+351930000611",
+      "email": "ola@casalume.example",
+      "instagram": "@casalume",
+      "legal_name": "Casa Lume, Lda. (demonstração)"
+    },
+    "pages": [
+      {
+        "sections": [
+          {
+            "type": "hero",
+            "variant": "photo",
+            "data": {
+              "headline_pt": "Cabelo com tempo.",
+              "headline_en": "Hair, unhurried.",
+              "intro_pt": "Corte e cor no Príncipe Real, num primeiro andar com luz de manhã. Uma pessoa por cadeira, sem pressas.",
+              "intro_en": "Cut and colour in Príncipe Real, on a first floor with morning light. One person per chair, never rushed.",
+              "photo": "fixtures/atelier/penteado.jpg",
+              "openings": false
+            }
+          },
+          {
+            "type": "services",
+            "variant": "index",
+            "data": {
+              "note_pt": "Os preços incluem lavagem e secagem. A cor é confirmada na primeira conversa.",
+              "note_en": "Prices include wash and blow-dry. Colour is confirmed when we first talk."
+            }
+          },
+          {
+            "type": "about",
+            "variant": "default",
+            "data": {
+              "title_pt": "A casa",
+              "title_en": "The house",
+              "body_pt": "Abrimos em 2019 num primeiro andar da Escola Politécnica, com três cadeiras e janelas altas.\n\nCada marcação começa com dez minutos de conversa: o que quer, como vive o seu cabelo, quanto tempo tem de manhã. Só depois pegamos na tesoura.",
+              "body_en": "We opened in 2019 on a first floor on Escola Politécnica, with three chairs and tall windows.\n\nEvery booking starts with ten minutes of talking: what you want, how you live with your hair, how much time you have in the morning. Only then do we pick up the scissors.",
+              "photo": "fixtures/atelier/sala.jpg",
+              "photo2": "fixtures/atelier/ondas.jpg"
+            }
+          },
+          {
+            "type": "gallery",
+            "variant": "spread",
+            "data": {
+              "title_pt": "Trabalho recente",
+              "title_en": "Recent work",
+              "photos": [
+                {
+                  "file": "fixtures/atelier/lavagem.jpg",
+                  "alt_pt": "Lavagem de cabelo no lavatório do salão"
+                },
+                {
+                  "file": "fixtures/atelier/brushing.jpg",
+                  "alt_pt": "Secagem com escova"
+                },
+                {
+                  "file": "fixtures/atelier/espaco.jpg",
+                  "alt_pt": "A sala, com as cadeiras e os espelhos"
+                },
+                {
+                  "file": "fixtures/atelier/ferramentas.jpg",
+                  "alt_pt": "Escovas e tesouras"
+                }
+              ]
+            }
+          },
+          {
+            "type": "team",
+            "variant": "default",
+            "data": {
+              "intro_pt": "Quatro pessoas, cada uma com a sua especialidade. Pode escolher com quem marca.",
+              "intro_en": "Four people, each with their own speciality. You choose who you book with."
+            }
+          },
+          {
+            "type": "faq",
+            "variant": "default",
+            "data": {
+              "items": [
+                {
+                  "q_pt": "É a primeira vez que venho. O que devo marcar?",
+                  "a_pt": "Marque o serviço que procura. Se não tiver a certeza entre dois, escolha o mais longo: acertamos o preço no fim.",
+                  "q_en": "It’s my first visit. What should I book?",
+                  "a_en": "Book the service you want. If you’re unsure between two, choose the longer one: we settle the price at the end."
+                },
+                {
+                  "q_pt": "Posso alterar ou cancelar?",
+                  "a_pt": "Sim, até 24 horas antes, pela ligação que recebe com a confirmação.",
+                  "q_en": "Can I change or cancel?",
+                  "a_en": "Yes, up to 24 hours before, through the link in your confirmation."
+                },
+                {
+                  "q_pt": "Têm estacionamento?",
+                  "a_pt": "Não. O parque do Príncipe Real fica a três minutos a pé e o metro do Rato a oito.",
+                  "q_en": "Is there parking?",
+                  "a_en": "No. The Príncipe Real car park is three minutes away on foot, and Rato metro is eight."
+                }
+              ]
+            }
+          },
+          {
+            "type": "hours_location",
+            "variant": "default",
+            "data": {
+              "note_pt": "Primeiro andar, sem elevador. Toque à campainha «Lume».",
+              "note_en": "First floor, no lift. Ring the bell marked «Lume»."
+            }
+          },
+          {
+            "type": "cta",
+            "variant": "default",
+            "data": {
+              "title_pt": "Marque a sua hora",
+              "title_en": "Book your time",
+              "text_pt": "Escolha o serviço, a pessoa e a hora. Demora um minuto.",
+              "text_en": "Choose the service, the person and the time. It takes a minute."
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "services": [
+    {
+      "category": "Corte",
+      "name_pt": "Corte e secagem",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 42,
+      "category_en": "Cut",
+      "name_en": "Cut and blow-dry",
+      "description_pt": "Inclui conversa inicial, lavagem e secagem.",
+      "description_en": "Includes consultation, wash and blow-dry."
+    },
+    {
+      "category": "Corte",
+      "name_pt": "Corte curto",
+      "duration_min": 40,
+      "buffer_min": 5,
+      "price_eur": 28,
+      "category_en": "Cut",
+      "name_en": "Short cut"
+    },
+    {
+      "category": "Corte",
+      "name_pt": "Franja",
+      "duration_min": 15,
+      "buffer_min": 5,
+      "price_eur": 8,
+      "category_en": "Cut",
+      "name_en": "Fringe trim"
+    },
+    {
+      "category": "Cor",
+      "name_pt": "Cor de raiz",
+      "duration_min": 90,
+      "buffer_min": 5,
+      "price_eur": 48,
+      "category_en": "Colour",
+      "name_en": "Root colour"
+    },
+    {
+      "category": "Cor",
+      "name_pt": "Cor completa",
+      "duration_min": 120,
+      "buffer_min": 5,
+      "price_eur": 68,
+      "category_en": "Colour",
+      "name_en": "Full colour"
+    },
+    {
+      "category": "Cor",
+      "name_pt": "Balayage",
+      "duration_min": 180,
+      "buffer_min": 5,
+      "price_eur": 120,
+      "category_en": "Colour",
+      "name_en": "Balayage",
+      "description_pt": "Com tonalização e secagem.",
+      "description_en": "With toning and blow-dry."
+    },
+    {
+      "category": "Cor",
+      "name_pt": "Tonalização",
+      "duration_min": 45,
+      "buffer_min": 5,
+      "price_eur": 32,
+      "category_en": "Colour",
+      "name_en": "Toning"
+    },
+    {
+      "category": "Cuidado",
+      "name_pt": "Hidratação profunda",
+      "duration_min": 45,
+      "buffer_min": 5,
+      "price_eur": 36,
+      "category_en": "Care",
+      "name_en": "Deep conditioning"
+    },
+    {
+      "category": "Cuidado",
+      "name_pt": "Brushing",
+      "duration_min": 40,
+      "buffer_min": 5,
+      "price_eur": 24,
+      "category_en": "Care",
+      "name_en": "Blow-dry"
+    },
+    {
+      "category": "Cuidado",
+      "name_pt": "Penteado de cerimónia",
+      "duration_min": 75,
+      "buffer_min": 5,
+      "price_eur": 58,
+      "category_en": "Care",
+      "name_en": "Occasion styling"
+    }
+  ],
+  "staff": [
+    {
+      "name": "Helena Brandão",
+      "title_pt": "Fundadora, corte",
+      "title_en": "Founder, cuts",
+      "bio_pt": "Corta cabelo há dezasseis anos, os últimos sete nesta casa.",
+      "bio_en": "Cutting hair for sixteen years, the last seven in this house.",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    },
+    {
+      "name": "Rui Simões",
+      "title_pt": "Cor e balayage",
+      "title_en": "Colour and balayage",
+      "bio_pt": "Especialista em louros e em corrigir cores feitas em casa.",
+      "bio_en": "Specialist in blondes and in correcting home colour.",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    },
+    {
+      "name": "Madalena Couto",
+      "title_pt": "Corte e penteados",
+      "title_en": "Cuts and styling",
+      "bio_pt": "Faz os penteados de cerimónia e os cortes curtos.",
+      "bio_en": "Does occasion styling and short cuts.",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    },
+    {
+      "name": "Inês Vidal",
+      "title_pt": "Cuidado e brushing",
+      "title_en": "Care and blow-dry",
+      "bio_pt": "Trata do cabelo entre cortes.",
+      "bio_en": "Looks after hair between cuts.",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    }
+  ]
+}

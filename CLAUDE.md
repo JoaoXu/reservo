@@ -3,6 +3,12 @@
 Read this first. It is the context from the planning conversation, so work can
 continue here without re-explaining.
 
+**Shared coordination (read at startup):** `TASKS.md` (work queue), `PROGRESS.md`
+(Claude's dated checkpoints: checks run, blockers, next action) and `REVIEW.md`
+(Codex's independent review findings). Claude implements and updates
+`PROGRESS.md` at milestones; Codex reviews and writes to `REVIEW.md`.
+`AI_REDESIGN_PLAN.md` holds the detailed specification.
+
 ## What this is
 
 A multi-tenant SaaS for small massage studios in Portugal (Lisbon first): each

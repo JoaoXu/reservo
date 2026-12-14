@@ -6,12 +6,13 @@
 // style and business forms (siteSave), and move, hide, duplicate, delete,
 // undo, add and publish (plain form posts with return=editor). Nothing here
 // writes HTML in the browser: every form is rendered on the server.
+import { config } from '../../config.ts';
 import { html, raw, type SafeHtml } from '../../lib/html.ts';
 import { HttpError, htmlReply, type Ctx, type Reply } from '../../http/core.ts';
 import { SECTION_SPECS, SECTION_TYPES, type Section } from '../../domain/sections.ts';
-import { undoable } from '../../domain/site-edit.ts';
-import type { Page } from '../../domain/tenants.ts';
-import { businessTab, editorState, lookTab } from './site.ts';
+import { siteVariants, undoable } from '../../domain/site-edit.ts';
+import type { Page, SiteConfig } from '../../domain/tenants.ts';
+import { businessTab, editorState, lookTab, staleMessage } from './site.ts';
 import { sources } from './pages.ts';
 import { sectionFields, sectionSummary, sectionTypeName, variantName, variantSketch, type FormSources } from './fields.ts';
 import { csrfField, flashFrom, tr } from './layout.ts';
@@ -19,6 +20,11 @@ import { ASSET_VERSION } from '../layout.ts';
 import { mark } from '../brand.ts';
 import { focalControl } from './media.ts';
 import { mediaThumbUrl } from '../../domain/media.ts';
+import { isFamily } from '../../domain/families.ts';
+import { draftSteps } from '../../domain/sites.ts';
+import { aiBox } from './ai.ts';
+import { aiAvailable } from '../../ai/provider.ts';
+import { businessFacts, historyButtons, themesCss, themesTab } from './themes.ts';
 
 type Tab = 'sections' | 'style' | 'business';
 
@@ -37,9 +43,10 @@ function tool(ctx: Ctx, action: string, label: string, opts: { name?: string; va
     <button type="submit" class="mc-btn mc-btn-sm ${opts.danger ? 'mc-btn-danger' : 'mc-btn-secondary'}">${opts.icon ? html`<span aria-hidden="true">${opts.icon}</span> ` : ''}${label}</button></form>`;
 }
 
-function sectionPanel(ctx: Ctx, page: Page, s: Section, i: number, src: FormSources, canUndo: boolean): SafeHtml {
+function sectionPanel(ctx: Ctx, site: SiteConfig, page: Page, s: Section, i: number, src: FormSources, canUndo: boolean): SafeHtml {
   const l = ctx.locale;
   const spec = SECTION_SPECS[s.type];
+  const variants = siteVariants(site, s.type);
   const base = `/admin/site/pages/${page.id}/sections/${s.id}`;
   const bg = s.background ?? 'default';
   // The section's photos, each with its framing (a separate form: forms can't nest).
@@ -69,8 +76,8 @@ function sectionPanel(ctx: Ctx, page: Page, s: Section, i: number, src: FormSour
   <form method="post" action="${base}" class="form ed-form mc-stack" data-for="${s.id}">${csrfField(ctx)}
     <input type="hidden" name="return" value="editor">
     <input type="hidden" name="visible" value="${s.visible ? 'on' : ''}">
-    ${spec.variants.length > 1 ? html`<fieldset class="ed-group"><legend class="mc-label">${tr(l, 'Disposição', 'Layout')}</legend>
-      <div class="variant-choices">${spec.variants.map((v) => html`<label class="variant-choice">
+    ${variants.length > 1 ? html`<fieldset class="ed-group"><legend class="mc-label">${tr(l, 'Disposição', 'Layout')}</legend>
+      <div class="variant-choices">${variants.map((v) => html`<label class="variant-choice">
         <input type="radio" name="variant" value="${v}" ${s.variant === v ? 'checked' : ''}>${variantSketch(s.type, v, own)}<span>${variantName(s.type, v, l)}</span></label>`)}</div>
     </fieldset>` : html`<input type="hidden" name="variant" value="${s.variant}">`}
     <fieldset class="ed-group"><legend class="mc-label">${tr(l, 'Fundo', 'Background')}</legend>
@@ -85,7 +92,7 @@ function sectionPanel(ctx: Ctx, page: Page, s: Section, i: number, src: FormSour
 </section>`;
 }
 
-function addPanel(ctx: Ctx, page: Page): SafeHtml {
+function addPanel(ctx: Ctx, site: SiteConfig, page: Page): SafeHtml {
   const l = ctx.locale;
   const types = SECTION_TYPES.filter((t) => !(page.slug === '' && t === 'hero' && page.sections.some((s) => s.type === 'hero')));
   return html`<section class="ed-section" data-for="__add" hidden aria-labelledby="ed-h-add">
@@ -95,8 +102,8 @@ function addPanel(ctx: Ctx, page: Page): SafeHtml {
   </header>
   <p class="mc-hint">${tr(l, 'Entra no fim da página; depois pode mudá-la de lugar.', 'It goes at the end of the page; you can move it afterwards.')}</p>
   <div class="ed-add-grid">${types.map((t) => html`<form method="post" action="/admin/site/pages/${page.id}/sections">${csrfField(ctx)}
-    <input type="hidden" name="return" value="editor"><input type="hidden" name="kind" value="${t}:${SECTION_SPECS[t].variants[0]}">
-    <button type="submit" class="ed-add">${variantSketch(t, SECTION_SPECS[t].variants[0])}<span>${sectionTypeName(t, l)}</span></button></form>`)}</div>
+    <input type="hidden" name="return" value="editor"><input type="hidden" name="kind" value="${t}:${siteVariants(site, t)[0]}">
+    <button type="submit" class="ed-add">${variantSketch(t, siteVariants(site, t)[0])}<span>${sectionTypeName(t, l)}</span></button></form>`)}</div>
 </section>`;
 }
 
@@ -109,7 +116,11 @@ export async function editorPage(ctx: Ctx): Promise<Reply> {
   const page: Page = state.site.pages.find((p) => p.id === ctx.query.get('page')) ?? state.site.pages[0];
   const tab: Tab = (['sections', 'style', 'business'] as const).find((x) => x === ctx.query.get('tab')) ?? 'sections';
   const selected = ctx.query.get('s') ?? '';
-  const [src, canUndo, look] = await Promise.all([sources(ctx, state.site), undoable(t.id, page.sections.map((s) => s.id)), lookTab(ctx, t, state.site, {})]);
+  const [src, canUndo, look, steps, facts] = await Promise.all([sources(ctx, state.site), undoable(t.id, page.sections.map((s) => s.id)), lookTab(ctx, t, state.site, {}), draftSteps(t.id), businessFacts(t)]);
+  // ?try=<theme>: the canvas shows the draft in that theme; nothing is saved until «Usar este tema».
+  const asked = ctx.query.get('try');
+  const trying = config.siteFamiliesEnabled && isFamily(asked) && asked !== state.site.design.family ? asked : null;
+  const onFamily = !!state.site.design.family;
   const flash = flashFrom(ctx);
   const changes = state.draft?.changes ?? 0;
   // The preview shows the site in its main language: the fields typed first, and mirrored live.
@@ -140,13 +151,15 @@ export async function editorPage(ctx: Ctx): Promise<Reply> {
 <link rel="stylesheet" href="/static/css/admin.css?v=${ASSET_VERSION}">
 <link rel="stylesheet" href="/static/css/platform.css?v=${ASSET_VERSION}">
 <link rel="stylesheet" href="/static/css/editor.css?v=${ASSET_VERSION}">
-<style nonce="${ctx.nonce}">${swatches}</style>
+<link rel="stylesheet" href="/static/css/themes.css?v=${ASSET_VERSION}">
+<style nonce="${ctx.nonce}">${swatches}${themesCss()}</style>
 </head>
-<body class="ed" data-lang="${lang}" data-tab="${tab}" data-selected="${selected}" data-saving="${tr(l, 'A guardar…', 'Saving…')}" data-saved="${tr(l, 'Guardado no rascunho', 'Saved to draft')}" data-failed="${tr(l, 'Não guardado', 'Not saved')}" data-edit-label="${tr(l, 'Editar', 'Edit')}">
+<body class="ed" data-lang="${lang}" data-tab="${tab}" data-selected="${selected}" data-saving="${tr(l, 'A guardar…', 'Saving…')}" data-saved="${tr(l, 'Guardado no rascunho', 'Saved to draft')}" data-failed="${tr(l, 'Não guardado', 'Not saved')}" data-edit-label="${tr(l, 'Editar', 'Edit')}" data-stale="${staleMessage(l)}" data-reload="${tr(l, 'Recarregar', 'Reload')}">
 <header class="ed-top">
   <a class="ed-back mc-btn mc-btn-quiet mc-btn-sm" href="/admin">← <span class="ed-back-text">${tr(l, 'Painel', 'Dashboard')}</span></a>
   <span class="ed-brand">${mark()}<span class="ed-name">${t.name}</span></span>
   <p class="ed-status" role="status" aria-live="polite">${changes ? tr(l, `${changes} ${changes === 1 ? 'alteração' : 'alterações'} por publicar`, `${changes} unpublished ${changes === 1 ? 'change' : 'changes'}`) : tr(l, 'Tudo publicado', 'All published')}</p>
+  ${historyButtons(ctx, steps, tab)}
   <div class="mc-segmented ed-device" role="group" aria-label="${tr(l, 'Pré-visualizar em', 'Preview on')}">
     <button type="button" data-device="desktop" aria-pressed="true">${tr(l, 'Computador', 'Desktop')}</button>
     <button type="button" data-device="phone" aria-pressed="false">${tr(l, 'Telemóvel', 'Phone')}</button>
@@ -164,11 +177,16 @@ export async function editorPage(ctx: Ctx): Promise<Reply> {
       <button type="button" role="tab" data-tab="business" aria-selected="${tab === 'business'}">${tr(l, 'Negócio', 'Business')}</button>
     </nav>
     <div class="ed-pane" data-pane="sections">
+      ${aiBox(ctx, 'edit')}
       ${outline}
-      ${page.sections.map((s, i) => sectionPanel(ctx, page, s, i, src, canUndo.has(s.id)))}
-      ${addPanel(ctx, page)}
+      ${page.sections.map((s, i) => sectionPanel(ctx, state.site, page, s, i, src, canUndo.has(s.id)))}
+      ${addPanel(ctx, state.site, page)}
     </div>
-    <div class="ed-pane ed-pane-form" data-pane="style" hidden>${paneError}${look}</div>
+    <div class="ed-pane" data-pane="style" hidden>
+      ${config.siteFamiliesEnabled ? aiBox(ctx, 'generate') : ''}
+      ${config.siteFamiliesEnabled ? themesTab(ctx, state.site, steps, facts, trying) : ''}
+      ${onFamily ? '' : html`<details class="th-legacy"><summary>${tr(l, 'Cores e letras do design atual', 'Colours and letters of the current design')}</summary><div class="ed-pane-form">${paneError}${look}</div></details>`}
+    </div>
     <div class="ed-pane ed-pane-form" data-pane="business" hidden>
       ${paneError}${businessTab(ctx, t, {})}
       <div class="mc-stack ed-links">
@@ -180,7 +198,7 @@ export async function editorPage(ctx: Ctx): Promise<Reply> {
       </div>
     </div>
   </aside>
-  <div class="ed-stage"><iframe class="ed-frame" src="${pagePath(page)}?preview=1&amp;edit=1&amp;lang=${lang}${selected ? `#mc-${selected}` : ''}" title="${tr(l, 'Pré-visualização do rascunho', 'Draft preview')}"></iframe></div>
+  <div class="ed-stage"><iframe class="ed-frame" src="${pagePath(page)}?preview=1&amp;edit=1&amp;lang=${lang}${trying ? `&family=${trying}` : ''}${selected ? `#mc-${selected}` : ''}" title="${tr(l, 'Pré-visualização do rascunho', 'Draft preview')}"></iframe></div>
 </div>
 <dialog class="mc-dialog" id="publish" aria-labelledby="publish-title">
   <form method="post" action="/admin/site/publish">${csrfField(ctx)}<input type="hidden" name="return" value="editor">
@@ -196,6 +214,7 @@ ${flash ? html`<p class="mc-toast ed-toast" role="status">${flash.text}</p>` : '
 <script src="/static/js/admin.js?v=${ASSET_VERSION}" defer></script>
 <script src="/static/js/admin-media.js?v=${ASSET_VERSION}" defer></script>
 <script src="/static/js/editor.js?v=${ASSET_VERSION}" defer></script>
+${aiAvailable() ? html`<script src="/static/js/editor-ai.js?v=${ASSET_VERSION}" defer></script>` : ''}
 </body>
 </html>`;
   return htmlReply(body, 200, { 'cache-control': 'private, no-store' });

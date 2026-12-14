@@ -1,0 +1,122 @@
+// Aura: calm and natural. Everything is centred: the name over a row of
+// links; a light serif headline above a photograph cut as an arch; treatments
+// set like a menu, name and price joined by a dotted line; the gallery in two
+// staggered columns with the pictures uncropped; round portraits; a closing
+// line on a soft band. Styles: public/css/families/aura.css.
+import { html, paragraphs, type SafeHtml } from '../../lib/html.ts';
+import { t, tb } from '../../lib/i18n.ts';
+import type { Renderer } from '../sections.ts';
+import { a, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, list, nameOf, people, phoneNav, price, serviceGroups, title, tx } from './shared.ts';
+import type { FamilyModule, Shell } from './index.ts';
+
+function nav(sh: Shell): SafeHtml {
+  return html`<header class="au-nav">
+  <a class="au-mark" href="/">${sh.logo ? html`<img src="${sh.logo}" alt="${sh.name}">` : sh.name}</a>
+  <nav class="au-links" aria-label="${sh.navLabel}">${sh.links.map((x) => html`<a href="${x.href}">${x.label}</a>`)}${sh.lang ? html`<a href="${sh.lang.href}" hreflang="${sh.lang.code}">${sh.lang.label}</a>` : ''}<a class="au-book" href="/marcar">${sh.book}</a></nav>
+  ${phoneNav(sh)}
+</header>`;
+}
+
+function footer(sh: Shell): SafeHtml {
+  return html`<footer class="au-foot"><div class="wrap">
+  <p class="au-foot-name">${sh.name}</p>
+  ${sh.where.length ? html`<p class="au-foot-where">${sh.where.join(', ')}</p>` : ''}
+  <ul class="au-foot-links">${sh.contacts.map((x) => html`<li>${a(x)}</li>`)}</ul>
+  <ul class="au-foot-links au-foot-legal">${sh.legalLinks.map((x) => html`<li>${a(x)}</li>`)}</ul>
+  <p class="au-foot-small">${sh.small}</p>
+</div></footer>`;
+}
+
+const hero: Renderer = (s, rc) => {
+  const { l, pics, tenant } = rc;
+  const photo = s.variant === 'type' ? '' : pics.img(s.data.photo, { alt: pics.alt(s.data.photo, l) || tenant.name, sizes: '(min-width: 900px) 520px, 84vw', eager: true });
+  const free = freeTimes(s, rc);
+  const intro = tx(s.data, 'intro', l);
+  return html`<section class="au-hero${photo ? ' has-photo' : ''}"><div class="wrap">
+  <h1 class="au-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>
+  ${intro ? html`<p class="au-hero-intro" data-mc-field="intro">${intro}</p>` : ''}
+  <div class="au-actions">${heroActions(rc)}</div>
+  ${free && free.items.length ? html`<aside class="au-next" aria-labelledby="au-next"><h2 id="au-next">${t(l, 'hero.next')}</h2>
+    <ul>${free.items.slice(0, 4).map((o) => html`<li><a href="${o.href}">${o.day} <strong>${o.time}</strong></a></li>`)}</ul></aside>` : ''}
+  ${photo ? html`<div class="au-arch">${photo}</div>` : ''}
+</div></section>`;
+};
+
+const services: Renderer = (s, rc, ids) => {
+  const groups = serviceGroups(s, rc);
+  if (!groups.length) return '';
+  const note = tx(s.data, 'note', rc.l);
+  return html`<section class="f-sec au-services" id="${ids.anchor}" aria-labelledby="${ids.title}"><div class="wrap au-narrow">
+  <header class="au-head">${title(s, rc, ids, tb(rc.l, rc.tenant.business_type, 'services.title'))}${note ? html`<p data-mc-field="note">${note}</p>` : ''}</header>
+  ${groups.map((g) => html`<div class="au-cat">
+    ${g.name ? html`<h3>${g.name}</h3>` : ''}
+    <ul>${g.items.map((sv) => {
+      const desc = tx(sv as never, 'description', rc.l);
+      return html`<li><a class="au-item" href="${bookHref(sv.id)}" aria-label="${t(rc.l, 'services.book')}: ${nameOf(sv, rc.l)}">
+        <span class="au-line"><span class="au-item-name">${nameOf(sv, rc.l)}</span><span class="au-dots" aria-hidden="true"></span><span class="au-item-price">${price(sv, rc.l)}</span></span>
+        <span class="au-item-meta">${duration(sv, rc.l)}${desc ? html`. ${desc}` : ''}</span>
+      </a></li>`;
+    })}</ul></div>`)}
+</div></section>`;
+};
+
+const team: Renderer = (s, rc, ids) => {
+  const who = people(s, rc);
+  if (!who.length) return '';
+  const solo = who.length === 1;
+  const faces = anyPortrait(who, rc);
+  const intro = tx(s.data, 'intro', rc.l);
+  return html`<section class="f-sec au-team${solo ? ' is-solo' : ''}" id="${ids.anchor}" aria-labelledby="${ids.title}"><div class="wrap">
+  <header class="au-head">${title(s, rc, ids, solo ? t(rc.l, 'team.solo_title') : tb(rc.l, rc.tenant.business_type, 'team.title'))}${intro ? html`<p data-mc-field="intro">${intro}</p>` : ''}</header>
+  <ul class="au-people${faces ? '' : ' is-text'}">${who.map((p) => {
+    const photo = rc.pics.img(p.photo_file, { alt: '', sizes: '200px' });
+    const role = tx(p as never, 'title', rc.l), bio = tx(p as never, 'bio', rc.l);
+    return html`<li>${photo ? html`<div class="au-face">${photo}</div>` : faces ? html`<div class="au-face" aria-hidden="true"></div>` : ''}
+      <h3>${p.name}</h3>${role ? html`<p class="au-role">${role}</p>` : ''}${bio ? html`<p class="au-bio">${bio}</p>` : ''}</li>`;
+  })}</ul>
+</div></section>`;
+};
+
+const about: Renderer = (s, rc, ids) => {
+  const body = tx(s.data, 'body', rc.l), heading = tx(s.data, 'title', rc.l);
+  const shots = [s.data.photo, s.data.photo2].filter((f) => rc.pics.has(f));
+  if (!body && !heading && !shots.length) return '';
+  return html`<section class="f-sec au-about${shots.length ? '' : ' no-photo'}"${ids.anchor ? html` id="${ids.anchor}"` : ''}><div class="wrap au-about-grid">
+  ${shots.length ? html`<div class="au-about-media n-${shots.length}">${shots.map((f) => rc.pics.img(f, { alt: rc.pics.alt(f, rc.l), sizes: '(min-width: 900px) 34vw, 80vw' }))}</div>` : ''}
+  <div class="au-about-text">${heading ? html`<h2 class="f-h2" id="${ids.title}" data-mc-field="title">${heading}</h2>` : ''}<div data-mc-field="body">${paragraphs(body)}</div></div>
+</div></section>`;
+};
+
+const gallery: Renderer = (s, rc, ids) => {
+  const shots = list(s.data, 'photos').filter((p) => rc.pics.has(p.file));
+  if (!shots.length) return '';
+  return html`<section class="f-sec au-gallery" id="${ids.anchor}" aria-labelledby="${ids.title}"><div class="wrap">
+  <header class="au-head">${title(s, rc, ids, t(rc.l, 'gallery.title'))}</header>
+  <div class="au-columns${shots.length === 1 ? ' is-one' : ''}">${shots.map((p) => html`<figure>${rc.pics.img(p.file, { alt: tx(p, 'alt', rc.l), sizes: '(min-width: 900px) 46vw, 92vw' })}</figure>`)}</div>
+</div></section>`;
+};
+
+const visit: Renderer = (s, rc, ids) => {
+  const c = contact(rc);
+  const note = tx(s.data, 'note', rc.l);
+  return html`<section class="f-sec au-visit" id="${ids.anchor}" aria-labelledby="${ids.title}"><div class="wrap au-narrow">
+  <header class="au-head">${title(s, rc, ids, t(rc.l, c.hasAddress ? 'visit.title' : 'visit.contact_title'))}</header>
+  <div class="au-where">${c.where.map((x, i) => html`<p class="${i === 0 ? 'au-big' : ''}">${x}</p>`)}</div>
+  <ul class="au-contacts">${c.links.map((x) => html`<li>${a(x)}</li>`)}</ul>
+  <table><caption>${t(rc.l, 'visit.hours')}</caption><tbody>${hoursRows(rc).map((h) => html`<tr class="${h.closed ? 'is-closed' : ''}"><th scope="row">${h.day}</th><td>${h.value}</td></tr>`)}</tbody></table>
+  ${note ? html`<p class="au-note" data-mc-field="note">${note}</p>` : ''}
+</div></section>`;
+};
+
+const cta: Renderer = (s, rc, ids) => {
+  const heading = tx(s.data, 'title', rc.l);
+  if (!heading) return '';
+  const body = tx(s.data, 'text', rc.l);
+  return html`<section class="au-cta" aria-labelledby="${ids.title}"><div class="wrap">
+  <h2 id="${ids.title}" data-mc-field="title">${heading}</h2>
+  ${body ? html`<p data-mc-field="text">${body}</p>` : ''}
+  <a class="f-btn" href="/marcar" data-book>${tx(s.data, 'button', rc.l) || tb(rc.l, rc.tenant.business_type, 'hero.book_cta')}</a>
+</div></section>`;
+};
+
+export const aura: FamilyModule = { nav, footer, sections: { ...common, hero, services, team, about, gallery, hours_location: visit, cta } };

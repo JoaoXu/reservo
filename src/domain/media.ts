@@ -208,8 +208,9 @@ export async function addMedia(tenantId: string, input: Buffer, opts: { name?: s
   return { ...row, tenant_id: tenantId };
 }
 
-/** Logo, cover and up to 8 photos during sign-up. */
-const DRAFT_MAX = 10;
+/** Cover, logo, eight gallery photos and eight staff portraits can coexist.
+ * Replacement uploads arrive before the save retires the previous files. */
+const DRAFT_MAX = 2 + 8 + 8 + 12;
 
 /** A sign-up draft's photos, with the reserved business id filled in so URLs work. */
 export async function draftMedia(draftId: string, tenantId: string): Promise<Media[]> {

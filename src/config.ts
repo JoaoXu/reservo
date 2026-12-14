@@ -27,6 +27,27 @@ function optional(name: string): string {
 export const config = {
   env: nodeEnv,
   isProd,
+  // AI website generation and editing (OpenAI, src/ai). Off unless switched on
+  // explicitly; with it on but no key, AI is still off and everything else works.
+  // The key is read only here, on the server, and never sent to a browser.
+  ai: {
+    enabled: env('AI_SITE_GENERATION_ENABLED', 'false') === 'true',
+    apiKey: optional('OPENAI_API_KEY'),
+    baseUrl: optional('OPENAI_BASE_URL'),
+    generationModel: env('OPENAI_SITE_GENERATION_MODEL', 'gpt-6.3-astra'),
+    editModel: env('OPENAI_SITE_EDIT_MODEL', 'gpt-6.2-sol'),
+    timeoutMs: Number(env('AI_TIMEOUT_MS', '90000')),
+    maxOutputTokens: Number(env('AI_MAX_OUTPUT_TOKENS', '12000')),
+    // The platform stops calling the model for the day once this much was spent (estimated from token counts).
+    dailyBudgetUsd: Number(env('AI_DAILY_BUDGET_USD', '20')),
+    // Per business and day.
+    generationsPerDay: Number(env('AI_GENERATIONS_PER_DAY', '5')),
+    editsPerDay: Number(env('AI_EDITS_PER_DAY', '60')),
+    // Sign-up (no business yet): per draft, and per address per day, so many drafts can't be used to spend the budget.
+    signupPerDraft: Number(env('AI_SIGNUP_PER_DRAFT', '3')),
+    signupPerIpPerDay: Number(env('AI_SIGNUP_PER_IP', '6')),
+  },
+  siteFamiliesEnabled: env('SITE_FAMILIES_ENABLED', isProd ? 'false' : 'true') === 'true',
   port: Number(env('PORT', '3000')),
   databaseUrl: env('DATABASE_URL', 'postgres://postgres@127.0.0.1:5432/reservo'),
   dbPoolMax: Number(env('DB_POOL_MAX', '10')),

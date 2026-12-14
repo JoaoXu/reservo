@@ -1,0 +1,149 @@
+/* Éditorial: a fashion magazine. Paper and ink, a very large serif, thin
+   rules, tall photographs, text in narrow columns. No boxes, no pills: links
+   are underlined words, and the page is held together by rules and space. */
+.fam-editorial { --r-btn: 0; --wrap: 1360px; }
+
+/* Masthead */
+.et-nav { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; padding: 18px var(--gutter); border-bottom: 1px solid var(--text); background: var(--bg); }
+.et-mark { font: 400 clamp(1.75rem, 3vw, 2.5rem)/1 var(--display); letter-spacing: -0.015em; text-decoration: none; text-align: center; color: var(--text); }
+.et-mark img { height: 40px; width: auto; margin-inline: auto; }
+.et-links { display: flex; flex-wrap: wrap; gap: 6px 28px; font-size: 0.9375rem; }
+.et-links--b { justify-content: flex-end; }
+.et-links a { text-decoration: none; color: var(--text); }
+.et-links a:hover { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; }
+.et-links a.et-book { display: inline-flex; align-items: center; min-height: 40px; padding: 0 20px; margin-block: -6px; background: var(--accent); color: var(--on-accent); font-weight: 600; transition: background 0.2s; }
+.et-links a.et-book:hover { text-decoration: none; background: color-mix(in oklch, var(--accent) 82%, var(--bg)); }
+
+/* Opening spread */
+.et-hero { padding: clamp(24px, 4.5vw, 64px) 0 var(--sec); }
+.et-hero-title { font: 400 clamp(3.25rem, 10.6vw, 11.25rem)/0.9 var(--display); letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: break-word; padding-bottom: 0.08em; margin-bottom: clamp(28px, 4vw, 60px); }
+.et-hero-grid { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: clamp(24px, 5vw, 88px); align-items: end; }
+.et-hero-media { aspect-ratio: 5 / 6; overflow: hidden; background: var(--bg2); }
+.et-hero-media img { width: 100%; height: 100%; object-fit: cover; }
+.et-hero-text { display: grid; gap: 26px; max-width: 42ch; }
+.et-hero-intro { font-size: clamp(1.0625rem, 1.35vw, 1.25rem); line-height: 1.5; color: var(--text2); }
+.et-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; }
+.et-link { font: 500 1rem/1.3 var(--body); text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+.et-link:hover { text-decoration-thickness: 2px; }
+.et-link--strong { font: 400 clamp(1.625rem, 2.4vw, 2.125rem)/1.1 var(--display); letter-spacing: -0.01em; text-underline-offset: 8px; }
+.et-agenda { border-top: 1px solid var(--text); padding-top: 14px; }
+.et-agenda h2 { font: 400 1.375rem/1.2 var(--display); }
+.et-agenda p { color: var(--muted); font-size: 0.875rem; margin-bottom: 6px; }
+.et-agenda li a { display: flex; justify-content: space-between; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--border); text-decoration: none; font-variant-numeric: tabular-nums; }
+.et-agenda li a span { color: var(--text2); font-size: 0.9375rem; }
+.et-agenda li a strong { font: 400 1.3125rem/1 var(--display); }
+.et-agenda li a:hover strong { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+/* Without a photograph the words take the whole spread */
+.et-hero:not(.has-photo) .et-hero-grid { grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--text); padding-top: clamp(20px, 3vw, 36px); }
+.et-hero:not(.has-photo) .et-hero-text { max-width: none; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 4fr); gap: clamp(20px, 5vw, 72px); align-items: start; }
+.et-hero:not(.has-photo) .et-hero-intro { font: 400 clamp(1.375rem, 2.2vw, 2rem)/1.25 var(--display); color: var(--text); letter-spacing: -0.01em; }
+.et-hero:not(.has-photo) .et-actions { flex-direction: column; align-items: flex-start; }
+.et-hero:not(.has-photo) .et-agenda { border-top: 0; padding-top: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .et-hero-title { animation: f-rise 1s var(--ease) both; }
+  .et-hero-media img { animation: f-settle 1.8s var(--ease) both; }
+}
+
+/* Section heads: a large word and a rule */
+.et-head { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: 16px clamp(24px, 5vw, 72px); align-items: end; padding-bottom: clamp(18px, 2.5vw, 30px); border-bottom: 1px solid var(--text); margin-bottom: clamp(28px, 4vw, 52px); }
+.et-head .f-h2 { font: 400 clamp(2.75rem, 7vw, 6.5rem)/0.92 var(--display); letter-spacing: -0.035em; }
+.et-head p { color: var(--text2); max-width: 46ch; padding-bottom: 6px; }
+
+/* Services: a contents page */
+.et-index { columns: 2; column-gap: clamp(40px, 8vw, 128px); }
+.et-cat { break-inside: avoid; margin-bottom: 44px; }
+.et-cat h3 { font: 500 0.875rem/1.3 var(--body); color: var(--muted); padding-bottom: 6px; }
+.et-cat ul { border-top: 1px solid var(--border); }
+.et-cat li a { display: block; padding: 14px 0 13px; border-bottom: 1px solid var(--border); text-decoration: none; }
+.et-item { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; }
+.et-item-name { font: 400 clamp(1.25rem, 1.8vw, 1.5rem)/1.18 var(--display); letter-spacing: -0.005em; }
+.et-item-price { font: 400 clamp(1.25rem, 1.8vw, 1.5rem)/1 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.et-item-meta { display: block; margin-top: 3px; color: var(--muted); font-size: 0.875rem; max-width: 46ch; }
+.et-cat li a:hover .et-item-name { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; }
+
+/* Team: tall portraits */
+.et-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 44px clamp(16px, 2.5vw, 32px); }
+.et-portrait { aspect-ratio: 4 / 5; overflow: hidden; background: var(--bg2); margin-bottom: 14px; }
+.et-portrait img { width: 100%; height: 100%; object-fit: cover; transition: transform 1s var(--ease); }
+.et-people li:hover .et-portrait img { transform: scale(1.035); }
+.et-initial { display: grid; place-items: center; background: none; border: 1px solid var(--text); font: 400 clamp(5rem, 9vw, 8rem)/1 var(--display); }
+.et-people h3 { font: 400 1.5rem/1.12 var(--display); }
+.et-role { color: var(--muted); font-size: 0.875rem; margin-top: 3px; }
+.et-bio { color: var(--text2); font-size: 0.9375rem; margin-top: 8px; }
+.et-team.is-solo .et-people { grid-template-columns: minmax(0, 320px); }
+/* Nobody has a portrait: a masthead of names */
+.et-people.is-text { display: block; margin-top: calc(-1 * clamp(28px, 4vw, 52px)); }
+.et-people.is-text li { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: 8px clamp(24px, 5vw, 72px); align-items: baseline; padding: clamp(18px, 2.4vw, 30px) 0; border-bottom: 1px solid var(--border); }
+.et-people.is-text h3 { font-size: clamp(2rem, 4.4vw, 3.75rem); line-height: 1; letter-spacing: -0.025em; }
+.et-people.is-text .et-role { color: var(--text); font-size: 1rem; margin-top: 0; }
+.et-people.is-text .et-bio { margin-top: 4px; max-width: 46ch; }
+
+/* About: a large opening paragraph beside two overlapping pictures */
+.et-about-grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: clamp(28px, 7vw, 112px); align-items: start; }
+.et-about.no-photo .et-about-grid { grid-template-columns: minmax(0, 9fr) minmax(0, 3fr); }
+.et-about-text .f-h2 { font: 400 clamp(2.25rem, 5vw, 4.5rem)/0.95 var(--display); margin-bottom: 24px; }
+.et-prose p:first-child { font: 400 clamp(1.5rem, 2.7vw, 2.5rem)/1.2 var(--display); letter-spacing: -0.015em; text-wrap: pretty; }
+.et-prose p + p { margin-top: 1.1em; font-size: 1.0625rem; line-height: 1.65; color: var(--text2); max-width: 54ch; }
+.et-about-media { display: grid; }
+.et-about-media img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; }
+.et-about-media img + img { width: 58%; aspect-ratio: 1; margin: -22% 0 0 auto; border: clamp(8px, 1vw, 14px) solid var(--bg); }
+
+/* Gallery: a spread */
+/* Pairs of a wide and a narrow frame of the same height, swapping sides row
+   by row; an odd photograph opens the spread at full width. Any number of
+   photographs fills the grid with no hole. */
+.et-gallery .wrap { container-type: inline-size; }
+.et-spread { --g: clamp(12px, 2vw, 28px); --col: calc((100cqw - 11 * var(--g)) / 12); --h: calc((7 * var(--col) + 6 * var(--g)) * 0.72); display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: clamp(20px, 3vw, 44px) var(--g); align-items: start; }
+.et-spread figure { grid-column: span 5; min-width: 0; }
+.et-spread img { width: 100%; height: var(--h); object-fit: cover; }
+.et-spread figcaption { padding-top: 8px; font-size: 0.8125rem; color: var(--muted); }
+.et-spread:not(.is-odd) figure:nth-child(4n + 1), .et-spread:not(.is-odd) figure:nth-child(4n + 4),
+.et-spread.is-odd figure:nth-child(4n + 2), .et-spread.is-odd figure:nth-child(4n + 5) { grid-column: span 7; }
+.et-spread.is-odd figure:first-child { grid-column: 1 / -1; }
+.et-spread.is-odd figure:first-child img { height: auto; aspect-ratio: 21 / 9; }
+
+/* Visit: a colophon */
+.et-colophon { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px clamp(24px, 5vw, 88px); }
+.et-colophon > div:first-child p:first-child { font: 400 clamp(1.5rem, 2.2vw, 1.875rem)/1.15 var(--display); margin-bottom: 6px; }
+.et-colophon p { color: var(--text2); }
+.et-colophon li a { display: block; padding: 9px 0; border-bottom: 1px solid var(--border); text-decoration: none; }
+.et-colophon li:first-child a { padding-top: 0; }
+.et-colophon li a:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.et-colophon table { width: 100%; font-variant-numeric: tabular-nums; }
+.et-colophon caption { text-align: left; font: 400 1.375rem/1.2 var(--display); padding-bottom: 8px; }
+.et-colophon th { text-align: left; font-weight: 400; padding: 6px 0; }
+.et-colophon td { text-align: right; padding: 6px 0; }
+.et-colophon .is-closed { color: var(--muted); }
+.et-note { margin-top: 12px; font-size: 0.9375rem; }
+
+/* Closing line and footer */
+.et-cta { padding-block: var(--sec); border-top: 1px solid var(--text); text-align: center; }
+.et-cta h2 { font: 400 clamp(2.75rem, 8.6vw, 8.5rem)/0.92 var(--display); letter-spacing: -0.035em; text-wrap: balance; margin-bottom: 22px; }
+.et-cta p { color: var(--text2); max-width: 46ch; margin: 0 auto 22px; font-size: 1.0625rem; }
+.et-foot { border-top: 1px solid var(--text); padding: clamp(36px, 5vw, 64px) 0 26px; font-size: 0.9375rem; }
+.et-foot-mark { font: 400 clamp(3rem, 9.5vw, 8.5rem)/0.9 var(--display); letter-spacing: -0.035em; text-align: center; overflow-wrap: anywhere; margin-bottom: clamp(28px, 4vw, 48px); }
+.et-foot-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; padding-top: 22px; border-top: 1px solid var(--border); color: var(--text2); }
+.et-foot a { text-decoration: none; }
+.et-foot a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.et-foot li { padding: 3px 0; }
+.et-foot-small { margin-top: 28px; color: var(--muted); font-size: 0.8125rem; text-align: center; }
+
+@media (max-width: 820px) {
+  .et-nav { grid-template-columns: minmax(0, 1fr) auto; padding-block: 8px; }
+  .et-links { display: none; }
+  .et-mark { text-align: left; }
+  .et-hero-title { margin-bottom: 26px; }
+  .et-mark img { margin-inline: 0; }
+  .et-hero-grid, .et-hero:not(.has-photo) .et-hero-text { grid-template-columns: minmax(0, 1fr); }
+  .et-hero-media { order: -1; aspect-ratio: 4 / 5; }
+  .et-head, .et-about-grid, .et-about.no-photo .et-about-grid { grid-template-columns: minmax(0, 1fr); }
+  .et-index { columns: 1; }
+  .et-people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .et-spread figure:nth-child(n) { grid-column: span 6; }
+  .et-spread img { height: auto; aspect-ratio: 4 / 5; }
+  .et-spread figure:nth-child(3n + 1), .et-spread figure:last-child:nth-child(3n + 2) { grid-column: 1 / -1; }
+  .et-spread figure:nth-child(3n + 1) img, .et-spread figure:last-child:nth-child(3n + 2) img, .et-spread.is-odd figure:first-child img { aspect-ratio: 5 / 4; }
+  .et-people.is-text li { grid-template-columns: minmax(0, 1fr); }
+  .et-colophon, .et-foot-cols { grid-template-columns: minmax(0, 1fr); }
+}

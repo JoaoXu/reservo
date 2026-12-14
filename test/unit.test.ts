@@ -8,6 +8,7 @@ import { normalizePhone, FieldErrors, euros } from '../src/lib/validate.ts';
 import { SignatureError, formEncode, methodFromStripe, readCheckout, signWebhook, verifyWebhook, type CheckoutSession } from '../src/domain/payments/stripe.ts';
 import { encryptJson, decryptJson, hashPassword, verifyPassword } from '../src/lib/crypto.ts';
 import { RESERVED_SLUGS, checkSite, normalizeSite, sameFields } from '../src/domain/sites.ts';
+import { addPage, addSection, switchFamily } from '../src/domain/site-edit.ts';
 import { SECTION_SPECS, SECTION_TYPES, checkSection, mapSectionPhotos, youtubeId } from '../src/domain/sections.ts';
 import { DIRECTIONS, DIRECTION_INFO, FONT_PAIRS, PALETTES, contrast, contrastProblems } from '../src/domain/design.ts';
 import { ImageError, processImage, sniffImage } from '../src/lib/images.ts';
@@ -210,6 +211,16 @@ test('sections: content is checked against its type; problems are named, the res
   // Client files swap image paths for library names.
   const mapped = mapSectionPhotos(checkSection({ type: 'history', data: { entries: [{ title_pt: 'A', photo: file }] } }).section!, () => 'mapped.webp');
   assert.equal((mapped.data.entries as { photo: string }[])[0].photo, 'mapped.webp');
+});
+
+test('family layouts survive adding a section and creating a page from a template', () => {
+  const legacy = checkSite({ pages: [{ slug: '', sections: [] }] }).site;
+  const studio = switchFamily(legacy, 'studio');
+  const { site, section } = addSection(studio, studio.pages[0].id, 'hero', 'type');
+  assert.equal(section.variant, 'type');
+  const story = addPage(site, { title_pt: 'História', title_en: 'Story', slug: 'historia', template: 'historia' });
+  assert.deepEqual(checkSite(story.site).problems, []);
+  assert.throws(() => addSection(studio, studio.pages[0].id, 'hero', 'split'), /unknown section type or variant/);
 });
 
 test('pages: the home page first, addresses unique and not taken by the app, limits', () => {
@@ -512,4 +523,12 @@ test('QR codes: Reed-Solomon, format and version bits match the standard; sizes,
   assert.equal(modules[4 * version + 9][8], true, 'the dark module');
   assert.match(qrSvg('x'), /^<svg [^>]*viewBox="0 0 29 29"/, 'version 1 plus the quiet zone');
   assert.throws(() => qrMatrix('x'.repeat(214)), QrError);
+});
+
+test('AI copy refuses unsupported booking and payment claims in both languages', async () => {
+  const { textProblem } = await import('../src/ai/validate.ts');
+  for (const text of ['Dura vinte minutos.', 'It takes half an hour.', 'Aberto aos domingos.', 'Open every day.', 'Aceitamos MB WAY.', 'A deposit is required.']) {
+    assert.ok(textProblem(text), text);
+  }
+  assert.equal(textProblem('Um espaço para cuidar dos seus caracóis.'), null);
 });

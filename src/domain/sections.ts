@@ -251,15 +251,21 @@ export function newSectionId(): string {
  * client files. Otherwise a newly added, still empty section is fine; it just
  * doesn't show until filled in.
  */
-export function checkSection(raw: unknown, at = '', opts: { isPhoto?: (v: string) => boolean; strict?: boolean } = {}): { section: Section | null; problems: string[] } {
+export function checkSection(raw: unknown, at = '', opts: { isPhoto?: (v: string) => boolean; strict?: boolean; variants?: (type: SectionType) => readonly string[]; coerceVariant?: boolean } = {}): { section: Section | null; problems: string[] } {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Obj;
   const type = o.type as SectionType;
   if (!(SECTION_TYPES as readonly string[]).includes(type)) return { section: null, problems: [`${at}type: unknown section type`] };
   const spec = SECTION_SPECS[type];
   const problems: string[] = [];
   const id = typeof o.id === 'string' && SECTION_ID_RE.test(o.id) ? o.id : newSectionId();
-  let variant = typeof o.variant === 'string' ? o.variant : spec.variants[0];
-  if (!spec.variants.includes(variant)) { problems.push(`${at}variant: must be one of ${spec.variants.join(', ')}`); variant = spec.variants[0]; }
+  // A design family has its own variants per type (domain/families.ts). When reading, an unknown
+  // one becomes the default instead of costing the section (it may come from another family).
+  const variants = opts.variants ? opts.variants(type) : spec.variants;
+  let variant = typeof o.variant === 'string' ? o.variant : variants[0];
+  if (!variants.includes(variant)) {
+    if (!opts.coerceVariant) problems.push(`${at}variant: must be one of ${variants.join(', ')}`);
+    variant = variants[0];
+  }
   const data = cleanFields(spec.fields, (o.data && typeof o.data === 'object' ? o.data : {}) as Obj, `${at}data.`, problems, opts.isPhoto ?? ((v) => FILE_RE.test(v)), opts.strict ?? false);
   let background: SectionBackground | undefined;
   if (o.background !== undefined && o.background !== 'default') {

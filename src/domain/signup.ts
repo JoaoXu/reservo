@@ -3,21 +3,26 @@
 // (applyClient). Also the single-use links that come with it (sign in right
 // after publishing, confirm the email, choose a password, sign in by email)
 // and the housekeeping for abandoned drafts and unconfirmed businesses.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { sql, type Tx } from '../db.ts';
 import { config } from '../config.ts';
 import { log } from '../lib/log.ts';
 import { randomToken, sha256 } from '../lib/crypto.ts';
 import { applyClient, type ClientSpec } from './provision.ts';
 import { DIRECTION_INFO, PALETTES, directionOf, type Direction } from './design.ts';
+import { DENSITIES, FAMILY_INFO, familyTheme, isFamily, recommendFamilies, type Density, type Family, type FamilyDesign } from './families.ts';
+import { siteVariants, switchFamily } from './site-edit.ts';
+import { textProblem } from '../ai/validate.ts';
 import { PRESETS, STARTER, fill, uniqueNames, type Trade } from './presets.ts';
-import { checkSite, slugProblem } from './sites.ts';
+import { checkSite, slugProblem, type SiteFields } from './sites.ts';
 import { checkSection, type Section } from './sections.ts';
 import { deleteDraftMedia } from './media.ts';
-import { invalidateTenantCache, tenantBaseUrl, type SiteConfig } from './tenants.ts';
+import { invalidateTenantCache, tenantBaseUrl, type SiteConfig, type TenantTheme } from './tenants.ts';
 
 import { DPA_VERSION, TERMS_VERSION, platformBaseUrl } from './legal.ts';
 export { DPA_DATE, DPA_VERSION, TERMS_VERSION, platformBaseUrl } from './legal.ts';
+/** The cookie that holds the wizard's draft token. */
+export const SIGNUP_COOKIE = 'signup';
 /** Businesses one email address can create per day. */
 const PER_EMAIL_PER_DAY = 3;
 /** Subdomains that are never a business. */
@@ -39,11 +44,22 @@ export interface DraftService { name_pt: string; name_en: string; category: stri
 export interface DraftPerson { name: string; photo: string; services: 'all' | string[] }
 export interface DraftTeam { people: DraftPerson[]; hours: Record<string, [number, number] | null>; lunch: boolean }
 /** `theme` holds the direction (older drafts hold an old theme name; read it with directionOf). */
-export interface DraftLook { theme: Direction; palette: string; logo: string; cover: string; photos: string[] }
+export interface DraftLook { family?: Family; scheme?: string; theme: Direction; palette: string; logo: string; cover: string; photos: string[] }
 /** The sign-up checklist's pages; `checked` lists the ones the person has saved. */
 export const CHECKLIST = ['servicos', 'equipa', 'fotos', 'local'] as const;
 export type ChecklistItem = (typeof CHECKLIST)[number];
-export interface DraftData { business?: DraftBusiness; services?: DraftService[]; team?: DraftTeam; look?: DraftLook; slug?: string; checked?: ChecklistItem[] }
+/**
+ * The design and words of an AI proposal the person chose during sign-up.
+ * Kept small and checked again when applied (applyPick), so provisioning
+ * builds the business from the draft's own current photos and details, the
+ * same way the preview does.
+ */
+export interface AiPick {
+  family: Family; scheme: string; fontPair: string; density: Density;
+  hero: 'photo' | 'type'; heroPhoto?: string;
+  texts: Partial<Record<'headline_pt' | 'headline_en' | 'intro_pt' | 'intro_en' | 'about_pt' | 'about_en' | 'cta_pt' | 'cta_en', string>>;
+}
+export interface DraftData { brief?: string; briefLocale?: 'pt' | 'en'; business?: DraftBusiness; services?: DraftService[]; team?: DraftTeam; look?: DraftLook; ai?: AiPick; slug?: string; checked?: ChecklistItem[] }
 
 export interface Draft {
   id: string;
@@ -95,13 +111,41 @@ export async function emailResumeLink(email: string, token: string): Promise<boo
 }
 
 /** Saves one step's answers; the furthest step reached is remembered. */
+/**
+ * Saves part of the draft. The change is merged into the row as it is now (top-level keys; a key set to
+ * undefined is removed), not written over it from the copy this request read: two saves arriving together
+ * (a business detail, a photo, a chosen AI proposal) can't undo each other.
+ */
 export async function saveDraftStep(d: Draft, patch: DraftData, reached: number): Promise<void> {
-  const data = { ...d.data, ...patch };
-  await sql`update signup_drafts set data = ${sql.json(data as never)}, step = greatest(step, ${reached}),
-              email = ${data.business?.owner_email ?? d.email}, updated_at = now(), expires_at = now() + interval '7 days'
-            where id = ${d.id}`;
-  d.data = data;
-  d.step = Math.max(d.step, reached);
+  const set: Record<string, unknown> = {}, unset: string[] = [];
+  for (const [k, v] of Object.entries(patch)) { if (v === undefined) unset.push(k); else set[k] = v; }
+  const [row] = await sql<{ data: DraftData; step: number; email: string | null }[]>`
+    update signup_drafts set data = (data || ${sql.json(set as never)}) - ${sql.array(unset)}::text[], step = greatest(step, ${reached}),
+      email = coalesce((data || ${sql.json(set as never)})->'business'->>'owner_email', email), updated_at = now(), expires_at = now() + interval '7 days'
+    where id = ${d.id} returning data, step, email`;
+  if (!row) return;
+  d.data = row.data;
+  d.step = row.step;
+  d.email = row.email;
+}
+
+/**
+ * Makes an AI proposal the draft's design and words. The check that the
+ * result was made from the draft's current details and the change itself
+ * happen under one lock on the draft's row, so a business or photo save can't
+ * land between them: it is either seen by the check (the result is stale) or
+ * merges after this and leaves the choice in place.
+ */
+export async function chooseAiPick(draftId: string, baseHash: string, pick: AiPick): Promise<'ok' | 'stale' | 'gone'> {
+  return sql.begin(async (tx) => {
+    const [row] = await tx<Draft[]>`select * from signup_drafts where id = ${draftId} and expires_at > now() for update`;
+    if (!row?.data.business) return 'gone';
+    if (draftInputsHash(row) !== baseHash) return 'stale';
+    const before = row.data.look ?? presetLook(row.data.business.trade);
+    const patch = { look: { ...before, family: pick.family, scheme: pick.scheme }, ai: pick };
+    await tx`update signup_drafts set data = data || ${tx.json(patch as never)}, step = greatest(step, 4), updated_at = now(), expires_at = now() + interval '7 days' where id = ${draftId}`;
+    return 'ok';
+  });
 }
 
 /** Starting values for a trade's services and hours (used when the trade is chosen or changed). */
@@ -116,7 +160,10 @@ export function presetTeam(trade: Trade, ownerName: string): DraftTeam {
 }
 export function presetLook(trade: Trade): DraftLook {
   const theme = PRESETS[trade].direction;
-  return { theme, palette: DIRECTION_INFO[theme].palettes[0], logo: '', cover: '', photos: [] };
+  const look = { theme, palette: DIRECTION_INFO[theme].palettes[0], logo: '', cover: '', photos: [] };
+  if (!config.siteFamiliesEnabled) return look;
+  const [pick] = recommendFamilies({ type: PRESETS[trade].business_type, services: PRESETS[trade].services.length, staff: 1, photos: 0 });
+  return { ...look, family: pick.family, scheme: FAMILY_INFO[pick.family].palettes[0] };
 }
 
 // --- Addresses -----------------------------------------------------------------------
@@ -159,7 +206,8 @@ export function starterSite(d: Required<Pick<DraftData, 'business' | 'look'>> & 
   const sections: Section[] = [
     section({ type: 'hero', variant: look.cover ? (theme === 'soft' ? 'split' : 'photo') : 'text', data: {
       headline_pt: fill(preset.headline.pt, vars), headline_en: fill(preset.headline.en, vars),
-      intro_pt: fill(preset.intro.pt, vars), intro_en: fill(preset.intro.en, vars), photo: look.cover || undefined, openings: true,
+      intro_pt: d.brief && d.briefLocale !== 'en' ? d.brief : fill(preset.intro.pt, vars),
+      intro_en: d.brief && d.briefLocale === 'en' ? d.brief : fill(preset.intro.en, vars), photo: look.cover || undefined, openings: true,
     } }),
     section({ type: 'services', variant: theme === 'dark' ? 'board' : theme === 'soft' ? 'cards' : 'list', data: {} }),
     section({ type: 'team', variant: people.some((p) => p.photo) ? 'grid' : 'list', data: {} }),
@@ -170,7 +218,88 @@ export function starterSite(d: Required<Pick<DraftData, 'business' | 'look'>> & 
     section({ type: 'hours_location', variant: 'columns', data: {} }),
     section({ type: 'cta', variant: 'centred', data: { title_pt: STARTER.cta.title.pt, title_en: STARTER.cta.title.en, text_pt: STARTER.cta.text.pt, text_en: STARTER.cta.text.en } }),
   ];
-  return checkSite({ design: { direction: theme, palette: look.palette, font: DIRECTION_INFO[theme].fonts[0] }, pages: [{ id: 'home', slug: '', title_pt: 'Início', title_en: 'Home', sections }] }).site;
+  const site = checkSite({ design: { direction: theme, palette: look.palette, font: DIRECTION_INFO[theme].fonts[0] }, pages: [{ id: 'home', slug: '', title_pt: 'Início', title_en: 'Home', sections }] }).site;
+  if (!(config.siteFamiliesEnabled && isFamily(look.family))) return site;
+  const themed = switchFamily(site, look.family, { scheme: look.scheme });
+  // The chosen AI proposal, if it is still the chosen theme: its design and words on top of the starter.
+  return d.ai && d.ai.family === look.family ? applyPick(themed, d.ai, [look.cover, ...photos].filter(Boolean)) : themed;
+}
+
+// --- AI proposals during sign-up ----------------------------------------------------------------
+/** The starter site as the person has it now, the way an AI request sees it (no earlier AI pick). */
+export function draftFields(d: Draft): SiteFields {
+  const spec = draftSpec({ ...d, data: { ...d.data, ai: undefined, slug: d.data.slug || 'previa' } });
+  return { name: spec.name, content: spec.site.content, theme: spec.site.theme as TenantTheme, site: spec.site.layout };
+}
+
+/**
+ * What an AI result depends on: the business details, services, team, photos
+ * and the introduction the person wrote. Picking a manual theme or a
+ * different AI proposal does not change it; editing any of these does, and
+ * then a result made before is stale and is not used.
+ */
+export function draftInputsHash(d: Draft): string {
+  const look = d.data.look;
+  const inputs = { b: d.data.business, s: d.data.services, t: d.data.team, p: [look?.cover ?? '', ...(look?.photos ?? [])], brief: d.data.brief ?? '', bl: d.data.briefLocale ?? '' };
+  return createHash('sha256').update(JSON.stringify(inputs)).digest('hex').slice(0, 32);
+}
+
+export async function draftById(id: string): Promise<Draft | null> {
+  const [d] = await sql<Draft[]>`select * from signup_drafts where id = ${id} and expires_at > now()`;
+  return d ?? null;
+}
+
+/** The pick a proposal's site stands for. */
+export function pickOf(site: SiteConfig): AiPick | null {
+  const d = site.design as Partial<FamilyDesign>;
+  if (!isFamily(d.family) || !d.scheme || !d.fontPair || !d.density) return null;
+  const sections = site.pages[0]?.sections ?? [];
+  const hero = sections.find((s) => s.type === 'hero'), about = sections.find((s) => s.type === 'about'), cta = sections.find((s) => s.type === 'cta');
+  const texts: AiPick['texts'] = {};
+  const take = (s: Section | undefined, pairs: [keyof AiPick['texts'], string][]) => {
+    for (const [to, from] of pairs) { const v = s?.data[from]; if (typeof v === 'string' && v.trim()) texts[to] = v; }
+  };
+  take(hero, [['headline_pt', 'headline_pt'], ['headline_en', 'headline_en'], ['intro_pt', 'intro_pt'], ['intro_en', 'intro_en']]);
+  take(about, [['about_pt', 'body_pt'], ['about_en', 'body_en']]);
+  take(cta, [['cta_pt', 'title_pt'], ['cta_en', 'title_en']]);
+  const photo = hero?.data.photo;
+  return { family: d.family, scheme: d.scheme, fontPair: d.fontPair, density: d.density, hero: hero?.variant === 'photo' ? 'photo' : 'type', ...(typeof photo === 'string' ? { heroPhoto: photo } : {}), texts };
+}
+
+/**
+ * Puts a pick on a starter site. Everything is checked again here: the theme,
+ * palette, letters and spacing must belong together, every text must pass the
+ * same rules as when the proposal was made, and a photo must be one of the
+ * draft's own. Anything that does not is left as the starter has it.
+ */
+export function applyPick(site: SiteConfig, pick: AiPick, photos: string[]): SiteConfig {
+  if (!isFamily(pick.family)) return site;
+  const info = FAMILY_INFO[pick.family];
+  let out = switchFamily(site, pick.family, {
+    scheme: info.palettes.includes(pick.scheme) ? pick.scheme : undefined,
+    fontPair: info.fontPairs.includes(pick.fontPair) ? pick.fontPair : undefined,
+    density: (DENSITIES as readonly string[]).includes(pick.density) ? pick.density : undefined,
+  });
+  const t = pick.texts ?? {};
+  const use = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '' && !textProblem(v);
+  const keep = new Set(photos);
+  let heroDone = false, aboutDone = false, ctaDone = false;
+  out = { ...out, pages: out.pages.map((p, i) => i ? p : ({ ...p, sections: p.sections.map((s): Section => {
+    const data = { ...s.data };
+    const set = (k: string, v: unknown) => { if (use(v)) data[k] = v.trim(); };
+    if (s.type === 'hero' && !heroDone) {
+      heroDone = true;
+      set('headline_pt', t.headline_pt); set('headline_en', t.headline_en); set('intro_pt', t.intro_pt); set('intro_en', t.intro_en);
+      if (typeof pick.heroPhoto === 'string' && keep.has(pick.heroPhoto)) data.photo = pick.heroPhoto;
+      const want = pick.hero === 'photo' && data.photo ? 'photo' : 'type';
+      return { ...s, data, variant: siteVariants(out, 'hero').includes(want) ? want : s.variant };
+    }
+    if (s.type === 'about' && !aboutDone) { aboutDone = true; set('body_pt', t.about_pt); set('body_en', t.about_en); return { ...s, data }; }
+    if (s.type === 'cta' && !ctaDone) { ctaDone = true; set('title_pt', t.cta_pt); set('title_en', t.cta_en); return { ...s, data }; }
+    return s;
+  }) })) };
+  const checked = checkSite(out);
+  return checked.problems.length ? site : checked.site;
 }
 
 /** The business described the same way as a client file, so applyClient can create it. */
@@ -178,6 +307,8 @@ export function draftSpec(d: Draft): ClientSpec {
   const { business: b, services, team, look, slug } = d.data;
   if (!b || !services?.length || !team?.people.length || !look || !slug) throw new SignupError('incomplete');
   const palette = PALETTES[look.palette] ?? PALETTES[DIRECTION_INFO[directionOf(look.theme)].palettes[0]];
+  const layout = starterSite({ ...d.data, business: b, look });
+  const colours = layout.design.family ? familyTheme(layout.design as FamilyDesign) : { ink: palette.ink, paper: palette.paper, accent: palette.accent, soft: palette.soft, palette: look.palette };
   const lunch = team.lunch ? [13 * 60, 14 * 60] as const : null;
   const shifts = (wd: number): [number, number, number][] => {
     const h = team.hours[wd];
@@ -201,9 +332,9 @@ export function draftSpec(d: Draft): ClientSpec {
         city: b.city, phone: b.phone, whatsapp: b.whatsapp, email: b.owner_email,
         instagram: b.instagram, legal_name: b.name,
       },
-      theme: { ink: palette.ink, paper: palette.paper, accent: palette.accent, soft: palette.soft, palette: look.palette, font: DIRECTION_INFO[directionOf(look.theme)].fonts[0], ...(look.logo ? { logo_file: look.logo } : {}) },
-      layout: starterSite({ ...d.data, business: b, look }),
-      images: { logo: null, paths: [] },
+      theme: { ...colours, font: layout.design.font, ...(look.logo ? { logo_file: look.logo } : {}) },
+      layout,
+      images: { logo: null, paths: [], focal: {} },
     },
     services: services.map((s) => ({
       category: s.category, category_en: s.category_en, name_pt: s.name_pt, name_en: s.name_en, description_pt: '', description_en: '',
@@ -248,6 +379,8 @@ export async function publishDraft(d: Draft): Promise<Published> {
   }
   const setPassword = via === 'assisted' ? await createToken(d.tenant_id, owner.id, 'set_password', 7 * 86400) : null;
   if (d.assisted_by) await sql`insert into audit_log (tenant_id, action, details) values (${d.tenant_id}, 'signup.assisted', ${sql.json({ founder: d.assisted_by })})`;
+  // A proposal still being written for this draft has nowhere to go: end it (its cost stays counted).
+  await sql`update ai_jobs set status = 'cancelled', finished_at = now(), lease_until = null where draft_id = ${d.id} and status in ('queued', 'running')`;
   await sql`delete from signup_drafts where id = ${d.id}`;
   invalidateTenantCache();
 

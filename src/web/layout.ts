@@ -1,7 +1,10 @@
 import { html, raw, type SafeHtml } from '../lib/html.ts';
+import { familyFontFiles, familyModule, familyTokensCss, type Shell } from './families/index.ts';
+import { contact } from './families/shared.ts';
+import { tokensFor, type FamilyDesign } from '../domain/families.ts';
 import { t, tb, type Locale } from '../lib/i18n.ts';
 import type { Ctx } from '../http/core.ts';
-import { publicAddress, type Tenant } from '../domain/tenants.ts';
+import { publicAddress, type SiteConfig, type Tenant } from '../domain/tenants.ts';
 import { homeHas, siteOf } from '../domain/sites.ts';
 import { contrast, type FontPair } from '../domain/design.ts';
 import { mediaUrl } from '../domain/media.ts';
@@ -14,7 +17,7 @@ function platformHome(): string {
   return `${local ? 'http' : 'https'}://app.${config.platformDomain}${local ? `:${config.port}` : ''}/criar`;
 }
 
-export const ASSET_VERSION = '22';
+export const ASSET_VERSION = '33';
 
 const DEFAULT_THEME = { ink: '#1d3a35', paper: '#eef2ee', accent: '#7a4e63', soft: '#dfe7e1' };
 
@@ -111,11 +114,79 @@ interface PageOpts {
   banner?: SafeHtml;
 }
 
+/**
+ * The page shell of a site on a design family (schema 3): the family's own
+ * navigation and footer, its stylesheet and tokens. Pages built from sections
+ * (home and the business's own pages) load only the family's styles; booking,
+ * legal and error pages keep css/site/base.css for their bodies, which reads
+ * the same colours and fonts through the aliases in familyTokensCss.
+ */
+function familySitePage(ctx: Ctx, opts: PageOpts, tenant: Tenant, site: SiteConfig): SafeHtml {
+  const l: Locale = ctx.locale;
+  const design = site.design as FamilyDesign;
+  const mod = familyModule(design.family);
+  const sections = opts.bodyClass === 'home' || opts.bodyClass === 'page';
+  const c = tenant.content;
+  const at = contact({ tenant, l });
+  const link = (href: string, label: string, external = false) => ({ href, label, external });
+  const shell: Shell = {
+    name: tenant.name,
+    logo: mediaUrl(tenant.id, tenant.theme.logo_file),
+    navLabel: l === 'en' ? 'Main' : 'Principal',
+    menu: 'Menu',
+    links: [
+      ...(homeHas(site, 'services') ? [link('/#tratamentos', tb(l, tenant.business_type, 'nav.services'))] : []),
+      ...(homeHas(site, 'team') ? [link('/#equipa', t(l, 'nav.team'))] : []),
+      ...(homeHas(site, 'hours_location') ? [link('/#visite', t(l, 'nav.visit'))] : []),
+      ...site.pages.filter((p) => p.slug && p.show_in_nav).map((p) => link(`/${p.slug}`, l === 'en' && p.title_en ? p.title_en : p.title_pt)),
+    ],
+    lang: l === 'en' || hasEnglish(site) ? { href: langHref(ctx), code: l === 'pt' ? 'en' : 'pt', label: t(l, 'lang.switch') } : null,
+    book: t(l, 'nav.book'),
+    where: at.where,
+    contacts: at.links,
+    legalLinks: [link('/privacidade', t(l, 'footer.privacy')), link('/cancelamentos', t(l, 'footer.policy')), link('https://www.livroreclamacoes.pt/', t(l, 'footer.complaints'), true)],
+    small: html`© ${new Date().getFullYear()} ${c.legal_name || tenant.name}${c.nif ? html`, NIF ${c.nif}` : ''}. <a href="${platformHome()}" rel="noopener">${t(l, 'footer.powered', { name: config.platformName })}</a>`,
+  };
+  return html`<!doctype html>
+<html lang="${l === 'en' ? 'en' : 'pt-PT'}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${opts.title}</title>
+${opts.description ? html`<meta name="description" content="${opts.description}">` : ''}
+${opts.noindex || !indexable(tenant) ? html`<meta name="robots" content="noindex">` : ''}
+${opts.seo && !opts.preview ? seoHead(ctx, tenant, opts.seo, opts.title, opts.description ?? '') : ''}
+<meta name="theme-color" content="${tokensFor(design).bg}">
+${familyFontFiles(design).map((f) => html`<link rel="preload" href="${f}" as="font" type="${f.endsWith('.woff') ? 'font/woff' : 'font/woff2'}" crossorigin>`)}
+${sections ? '' : html`<link rel="stylesheet" href="/static/css/site/base.css?v=${ASSET_VERSION}">`}
+<link rel="stylesheet" href="/static/css/families/core.css?v=${ASSET_VERSION}">
+<link rel="stylesheet" href="/static/css/families/${design.family}.css?v=${ASSET_VERSION}">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+${opts.editing ? html`<link rel="stylesheet" href="/static/css/editor-frame.css?v=${ASSET_VERSION}">` : ''}
+${raw(`<style nonce="${ctx.nonce}">${familyTokensCss(design)}:root{--name-n:${Math.max(4, [...tenant.name].length)}}${opts.css ?? ''}</style>`)}
+</head>
+<body class="${opts.bodyClass ?? ''} fam fam-${design.family}${sections ? ' fam-page' : ''}">
+<a class="skip" href="#main">${l === 'en' ? 'Skip to content' : 'Saltar para o conteúdo'}</a>
+${opts.preview && !opts.editing ? html`<div class="preview-bar" role="status">${t(l, 'site.preview_banner')} <a href="/admin/site">${t(l, 'site.preview_back')}</a></div>` : ''}
+${opts.banner ?? ''}
+${mod.nav(shell)}
+<main id="main">
+${opts.body}
+</main>
+${mod.footer(shell)}
+${sections && !opts.editing ? html`<a class="f-sticky" href="/marcar">${tb(l, tenant.business_type, 'hero.book_cta')}</a><script src="/static/js/site.js?v=${ASSET_VERSION}" defer></script>` : ''}
+${(opts.scripts ?? []).map((s) => html`<script src="${s}?v=${ASSET_VERSION}" defer></script>`)}
+${opts.editing ? html`<script src="/static/js/editor-frame.js?v=${ASSET_VERSION}" defer></script>` : ''}
+</body>
+</html>`;
+}
+
 export function sitePage(ctx: Ctx, opts: PageOpts): SafeHtml {
   const tenant = ctx.tenant!;
   const l: Locale = ctx.locale;
   const logo = mediaUrl(tenant.id, tenant.theme.logo_file);
   const site = siteOf(tenant);
+  if (site.design.family) return familySitePage(ctx, opts, tenant, site);
   const font = site.design.font;
   const navPages = site.pages.filter((p) => p.slug && p.show_in_nav);
   return html`<!doctype html>

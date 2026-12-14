@@ -299,6 +299,8 @@ p { margin: 0 0 1em; }
 .slot:hover { border-color: var(--ink); }
 .slot[aria-pressed="true"] { background: var(--accent); color: white; border-color: var(--accent); }
 .slots-empty { color: var(--ink-2); margin-top: 14px; }
+.slots-note { color: var(--ink-2); font-size: 0.9375rem; margin-top: 14px; }
+.slots-next, .slots-retry { margin-top: 12px; }
 
 /* Forms */
 .field { display: grid; gap: 6px; margin-bottom: 16px; }

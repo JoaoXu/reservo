@@ -32,7 +32,27 @@ async function settle(page: Page): Promise<void> {
 
 const browser = await chromium.launch();
 setTimeout(() => { console.error('timed out'); process.exit(1); }, 180_000).unref();
-try {
+async function familyPreviews(): Promise<void> {
+  const url = new URL(base);
+  url.hostname = 'casa-lume.localhost';
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
+  for (const family of ['editorial', 'noir', 'aura']) {
+    for (const lang of ['pt', 'en']) {
+      url.search = new URLSearchParams({ _fam: family, lang }).toString();
+      for (const [device, width, height] of [['wide', 1200, 750], ['phone', 390, 580]] as const) {
+        await page.setViewportSize({ width, height });
+        await page.goto(url.href);
+        await page.locator(`.fam-${family} h1`).first().waitFor();
+        await settle(page);
+        await page.evaluate(() => document.fonts.ready);
+        await save(page, `casa-${family}-${lang}-${device}`, width);
+      }
+    }
+  }
+  await page.close();
+}
+
+async function existingProductImages(): Promise<void> {
   const phone = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, locale: 'pt-PT', hasTouch: true, isMobile: true });
   const p = await phone.newPage();
   // The same business in three directions: what the sign-up proposes (dev-only ?_dir= override).
@@ -77,6 +97,11 @@ try {
   await d.frameLocator('.ed-frame').locator('[data-mc-section]').first().waitFor();
   await d.waitForTimeout(800);
   await save(d, 'editor', 1280);
+}
+
+try {
+  if (process.argv.includes('--families')) await familyPreviews();
+  else await existingProductImages();
 } finally {
   await browser.close();
   await sql.end();

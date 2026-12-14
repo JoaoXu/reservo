@@ -80,3 +80,86 @@ body.wizard { background: var(--mc-paper); color: var(--mc-ink); font-family: va
 .summary-panel ul { margin: 0; padding-left: 1.2em; display: grid; gap: var(--mc-s-2); }
 .summary-panel li { margin: 0; }
 .done-link a { font-size: var(--mc-t-20); font-weight: 600; overflow-wrap: anywhere; }
+
+/* The style step gives the selected site one working preview, with the theme library beside it. */
+.wizard:has(.creator) { background: #17191c; color: #faf8f3; }
+.wizard:has(.creator) .platform-main { max-width: 1280px; padding-inline: clamp(16px, 4vw, 56px); }
+.wizard:has(.creator) .wizard-steps { color: #c4c6c8; }
+.wizard:has(.creator) .wizard-steps li[aria-current=step]::before { background: #ecda99; }
+.wizard:has(.creator) .wizard-steps a, .wizard:has(.creator) .wizard-aside a { color: #dce1df; }
+.creator { padding: 18px 0 30px; }
+.creator h1 { margin: 0 0 28px; color: #faf8f3; font: 500 clamp(31px,4vw,62px)/1.07 'Instrument Sans',sans-serif; letter-spacing: -.055em; overflow-wrap: anywhere; }
+.creator h1 span { color: #eddaa9; }
+.creator-workbench { display: grid; grid-template-columns: minmax(170px,220px) minmax(0,1fr); align-items: start; gap: clamp(18px,3vw,44px); }
+.creator-picker h2 { margin: 0 0 12px; color: #e8e7e2; font-size: 15px; }
+.creator-options { display: grid; gap: 9px; }
+.creator .creator-option { display: block; padding: 14px 16px; border-radius: 4px; font-size: 24px; line-height: 1.15; text-decoration: none; }
+.creator-option[aria-current] { outline: 2px solid #eddaa9; outline-offset: 3px; }
+.creator-option:focus-visible { outline: 3px solid #7bbdff; outline-offset: 3px; }
+.creator .option-tipo { background:#ebe86a; color:#151511; font-family:monospace; font-weight:700; }
+.creator .option-editorial { background:#f4efe5; color:#2d2420; font-family:Georgia,serif; font-style:italic; }
+.creator .option-noir { background:#302825; color:#ffb397; font-weight:800; text-transform:uppercase; }
+.creator .option-aura { background:#e2d9c7; color:#39432f; font-family:Georgia,serif; }
+.creator .option-studio { background:#d7e3de; color:#143f36; font-weight:700; }
+.creator .option-linha { background:#d4deef; color:#283958; font-family:monospace; }
+.creator .option-sereno { background:#ecdcd5; color:#63473e; font-family:Georgia,serif; }
+.creator .option-future { background:#b9b8ff; color:#211d50; font-weight:800; text-transform:uppercase; }
+.creator-more { margin-top: 18px; }
+.creator-more summary { cursor:pointer; padding:8px 0; color:#e4e3df; }
+.creator-stage { overflow:hidden; border: 1px solid #505156; border-radius: 10px; background:#282a2d; }
+.creator-stage header, .creator-stage footer { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 18px; color:#faf8f3; }
+.creator-stage header a { color:#eeeae3; font-size:14px; }
+.creator-canvas { overflow:hidden; height:clamp(340px,48vh,540px); background:#fff; }
+.creator-canvas iframe { display:block; width:142.857%; max-width:none; height:142.857%; border:0; transform:scale(.7); transform-origin:0 0; }
+.creator-stage footer span { max-width:53ch; color:#e2e0d9; font-size:14px; line-height:1.45; }
+.creator-stage form { margin:0; flex-shrink:0; }
+.creator-stage button { background:#eddaa9; color:#201e18; border:none; border-radius:5px; padding:13px 18px; font:inherit; font-weight:700; cursor:pointer; }
+.wizard:has(.creator) .ai-signup { background:#faf9f6; color:#17191c; padding:20px; border-radius:8px; }
+@media(max-width:720px) {
+  .creator { padding-top:8px; }
+  .creator-workbench { grid-template-columns:1fr; }
+  .creator-options { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .creator .creator-option { padding:12px 5px; font-size:clamp(14px,4.3vw,20px); text-align:center; }
+  .creator-more { margin-top:8px; }
+  .creator-stage footer { flex-wrap:wrap; }
+  .creator-stage footer form,.creator-stage button { width:100%; }
+}
+.creator-picker .creator-palette-label { margin-top:22px; }
+.creator-palettes { display:flex; flex-wrap:wrap; gap:6px; }
+.creator-palettes a { padding:5px 10px; border:1px solid #686968; border-radius:20px; color:#f0ede7; text-decoration:none; font-size:14px; }
+.creator-palettes a[aria-current] { background:#eee9dd; color:#202023; }
+.wizard:has(.creator) .platform-bar { max-width:1280px; padding-inline:clamp(16px,4vw,56px); }
+.wizard:has(.creator) .platform-bar a, .wizard:has(.creator) .wizard-steps li { color:#e4e6e5; }
+.wizard .creator .creator-photos { display:inline-block; margin-top:18px; color:#f0ede7; font-size:14px; }
+.service-row [hidden], .service-row.service-removed > label { display:none; }
+.service-row.service-removed { display:flex; align-items:center; justify-content:space-between; }
+.service-row.service-removed [role=status] { overflow-wrap:anywhere; }
+.service-row .service-remove { min-height:44px; }
+.service-rows > li[hidden], .service-add[hidden] { display:none; }
+.service-add { justify-self:start; }
+
+/* Team and photos: removal stays marked until Save, and can be undone (js/signup-team.js). */
+.removal-ui { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 6px; }
+.removal-ui [hidden], .removal[hidden] { display: none !important; }
+.removal-btn { min-height: 44px; }
+.removal-status { overflow-wrap: anywhere; font-weight: 600; }
+.person-row.is-removed { border-style: dashed; }
+.person-row.is-removed > :not(legend):not(.removal-ui) { display: none; }
+.person-photo.is-removed img { opacity: 0.35; filter: grayscale(1); }
+.person-photo.is-removed > label:first-child input[type="file"] { display: none; }
+.person-scope { margin-top: 6px; }
+.person-scope .check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.person-services { margin: 4px 0 0 4px; }
+.person-services summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.media-card .media-name { margin: 6px 10px 0; font-size: 0.9rem; }
+.media-card > .check, .media-card > .removal-ui { margin: 6px 10px 10px; }
+.media-card.is-removed img { opacity: 0.3; filter: grayscale(1); }
+.media-card.is-removed .media-name { text-decoration: line-through; }
+
+@media (max-width: 440px) {
+  .wizard .hours-edit, .wizard .hours-edit tbody { display: block; }
+  .wizard .hours-edit tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; padding-block: 6px; }
+  .wizard .hours-edit th { grid-column: 1 / -1; padding: 0; }
+  .wizard .hours-edit td { min-width: 0; padding: 0; white-space: normal; }
+  .wizard .hours-edit input[type=time] { box-sizing: border-box; width: 100% !important; min-width: 0; }
+}

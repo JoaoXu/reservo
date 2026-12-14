@@ -1,0 +1,120 @@
+/* Aura: calm and natural. Centred on a soft ground, a light serif, round
+   buttons, photographs cut as arches or left uncropped. Nothing is boxed. */
+.fam-aura { --r-btn: 999px; --wrap: 1180px; }
+.fam-aura .f-btn { font-weight: 500; padding: 0 32px; }
+.fam-aura .f-h2 { font-weight: 400; letter-spacing: -0.01em; }
+.au-narrow { max-width: 780px; }
+
+/* The name over a row of links */
+.au-nav { position: relative; display: grid; justify-items: center; gap: 14px; padding: 26px var(--gutter) 18px; }
+.au-mark { font: 500 clamp(1.75rem, 2.8vw, 2.25rem)/1 var(--display); letter-spacing: 0.01em; text-decoration: none; color: var(--text); }
+.au-mark img { height: 44px; width: auto; }
+.au-links { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 30px; font-size: 0.9375rem; }
+.au-links a { text-decoration: none; color: var(--text2); transition: color 0.2s; }
+.au-links a:hover { color: var(--text); }
+.au-links a.au-book { display: inline-flex; align-items: center; min-height: 40px; padding: 0 22px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-weight: 500; transition: background 0.2s, color 0.2s; }
+.au-links a.au-book:hover { background: var(--accent); color: var(--on-accent); }
+
+/* Hero: centred words above an arch */
+.au-hero { padding: clamp(28px, 5vw, 64px) 0 var(--sec); text-align: center; }
+.au-hero-title { font: 400 clamp(2.75rem, 7.6vw, 6.75rem)/1 var(--display); letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: break-word; max-width: 16ch; margin-inline: auto; }
+.au-hero-intro { margin: 24px auto 0; font-size: clamp(1.0625rem, 1.35vw, 1.25rem); line-height: 1.6; color: var(--text2); max-width: 48ch; }
+.au-actions { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 30px; }
+.au-next { margin-top: 26px; }
+.au-next h2 { font: 400 1.25rem/1.2 var(--display); font-style: italic; margin-bottom: 8px; }
+.au-next ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; }
+.au-next a { display: inline-flex; gap: 8px; align-items: baseline; min-height: 40px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 999px; font-size: 0.9375rem; text-decoration: none; color: var(--text2); transition: border-color 0.2s; }
+.au-next a strong { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.au-next a:hover { border-color: var(--accent); }
+.au-arch { position: relative; width: min(520px, 84%); margin: clamp(36px, 6vw, 72px) auto 0; }
+.au-arch::before { content: ""; position: absolute; inset: 12% -22% -6% -22%; z-index: -1; background: var(--bg2); border-radius: 999px 999px 0 0; }
+.au-arch img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 999px 999px 0 0; }
+.au-hero:not(.has-photo) { padding-block: clamp(48px, 10vw, 140px) var(--sec); }
+@media (prefers-reduced-motion: no-preference) {
+  .au-hero-title, .au-hero-intro { animation: f-rise 1.1s var(--ease) both; }
+  .au-arch img { animation: f-settle 2s var(--ease) both; }
+}
+
+/* Section heads: centred */
+.au-head { text-align: center; margin: 0 auto clamp(28px, 4vw, 52px); max-width: 640px; }
+.au-head .f-h2 { font-size: clamp(2.25rem, 5vw, 4rem); line-height: 1.05; }
+.au-head p { color: var(--text2); margin-top: 14px; font-size: 1.0625rem; }
+
+/* Treatments: a menu */
+.au-cat { margin-bottom: 44px; }
+.au-cat:last-child { margin-bottom: 0; }
+.au-cat h3 { text-align: center; font: 400 1.5rem/1.2 var(--display); font-style: italic; color: var(--accent); margin-bottom: 10px; }
+.au-item { display: block; padding: 16px 0; text-decoration: none; }
+.au-line { display: flex; align-items: baseline; gap: 12px; }
+.au-item-name { font: 500 clamp(1.375rem, 2vw, 1.625rem)/1.2 var(--display); }
+.au-dots { flex: 1; min-width: 24px; border-bottom: 1px dotted var(--muted); transform: translateY(-4px); }
+.au-item-price { font: 500 clamp(1.375rem, 2vw, 1.625rem)/1 var(--display); font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.au-item-meta { display: block; margin-top: 4px; color: var(--muted); font-size: 0.9375rem; max-width: 56ch; }
+.au-item:hover .au-item-name, .au-item:focus-visible .au-item-name { color: var(--accent); }
+
+/* Team: round portraits */
+.au-people { display: flex; flex-wrap: wrap; justify-content: center; gap: 40px clamp(24px, 4vw, 64px); text-align: center; }
+.au-people li { width: min(100%, 240px); }
+.au-face { width: 168px; aspect-ratio: 1; margin: 0 auto 18px; border-radius: 50%; overflow: hidden; background: var(--bg2); }
+.au-face img { width: 100%; height: 100%; object-fit: cover; }
+.au-people h3 { font: 500 1.625rem/1.15 var(--display); }
+.au-role { color: var(--muted); font-size: 0.9375rem; margin-top: 2px; }
+.au-bio { color: var(--text2); font-size: 0.9375rem; margin-top: 10px; }
+.au-people.is-text li { width: min(100%, 300px); padding-top: 22px; border-top: 1px solid var(--border); }
+.au-people.is-text h3 { font-size: 2rem; }
+
+/* About: an arch beside the words */
+.au-about { background: var(--bg2); }
+.au-about-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(32px, 7vw, 112px); align-items: center; }
+.au-about.no-photo .au-about-grid { grid-template-columns: minmax(0, 760px); justify-content: center; text-align: center; }
+.au-about-media { position: relative; }
+.au-about-media img:first-child { width: 86%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 999px 999px 0 0; }
+.au-about-media.n-2 img + img { position: absolute; right: 0; bottom: -8%; width: 44%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; border: 8px solid var(--bg2); }
+.au-about-text .f-h2 { font-size: clamp(2.25rem, 4.6vw, 3.75rem); margin-bottom: 22px; }
+.au-about-text p { color: var(--text2); font-size: 1.125rem; line-height: 1.7; max-width: 50ch; }
+.au-about.no-photo .au-about-text p { margin-inline: auto; }
+.au-about-text p + p { margin-top: 1em; }
+
+/* Gallery: two staggered columns, pictures uncropped */
+.au-columns { columns: 2; column-gap: clamp(16px, 3vw, 40px); max-width: 1000px; margin-inline: auto; }
+.au-columns figure { break-inside: avoid; margin-bottom: clamp(16px, 3vw, 40px); }
+.au-columns figure:first-child { margin-top: clamp(32px, 7vw, 96px); }
+.au-columns img { width: 100%; height: auto; border-radius: 20px; }
+.au-columns.is-one { columns: 1; max-width: 720px; }
+.au-columns.is-one figure:first-child { margin-top: 0; }
+
+/* Visit: centred */
+.au-visit { text-align: center; }
+.au-where p { color: var(--text2); }
+.au-where .au-big { font: 500 clamp(1.75rem, 3.4vw, 2.75rem)/1.1 var(--display); color: var(--text); margin-bottom: 6px; }
+.au-contacts { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 26px; margin: 22px 0 36px; }
+.au-contacts a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); text-underline-offset: 5px; text-decoration-thickness: 1px; }
+.au-visit table { width: min(100%, 420px); margin-inline: auto; font-variant-numeric: tabular-nums; }
+.au-visit caption { font: 400 1.5rem/1.2 var(--display); font-style: italic; padding-bottom: 10px; }
+.au-visit th { text-align: left; font-weight: 400; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.au-visit td { text-align: right; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.au-visit .is-closed { color: var(--muted); }
+.au-note { margin-top: 18px; color: var(--text2); font-size: 0.9375rem; }
+
+/* Closing band and footer */
+.au-cta { background: var(--bg2); padding-block: var(--sec); text-align: center; border-radius: clamp(40px, 12vw, 180px) clamp(40px, 12vw, 180px) 0 0; }
+.au-cta h2 { font: 400 clamp(2.5rem, 6.4vw, 5.25rem)/1.02 var(--display); letter-spacing: -0.015em; text-wrap: balance; max-width: 18ch; margin: 0 auto 18px; }
+.au-cta p { color: var(--text2); font-size: 1.0625rem; max-width: 46ch; margin: 0 auto 28px; }
+.au-foot { background: var(--bg2); padding: 20px 0 30px; text-align: center; font-size: 0.9375rem; color: var(--text2); }
+.au-foot .wrap { border-top: 1px solid var(--border); padding-top: 36px; }
+.au-foot-name { font: 500 1.75rem/1.1 var(--display); color: var(--text); margin-bottom: 6px; }
+.au-foot-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 24px; margin-top: 14px; }
+.au-foot a { text-decoration: none; }
+.au-foot a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.au-foot-legal { color: var(--muted); }
+.au-foot-small { margin-top: 22px; color: var(--muted); font-size: 0.8125rem; }
+
+@media (max-width: 820px) {
+  .au-nav { display: flex; align-items: center; justify-items: stretch; padding: 10px var(--gutter); }
+  .au-links { display: none; }
+  .au-about-grid { grid-template-columns: minmax(0, 1fr); }
+  .au-about-media { max-width: 420px; margin-inline: auto; }
+  .au-about-text { text-align: center; }
+  .au-about-text p { margin-inline: auto; }
+  .au-item-name, .au-item-price { font-size: 1.3125rem; }
+}

@@ -1,0 +1,131 @@
+# Implementation handoff
+
+## 2026-12-14 · Local redesign
+
+Claude has implemented all eight registered family renderers, shared styling, schema support and booking availability changes. These are local changes. See AI_REDESIGN_PLAN.md for implementation details.
+
+Codex checked the TypeScript build and 33 unit tests. Browser checks covered fresh service links, first availability and a manual closed-day selection. Four isolated delayed-response and retry checks passed. The full integration suite still needs verification on the final version.
+
+Next milestone is visual and regression testing of the five new families, then draft history. Keep the existing VS Code session as the single implementation session while active.
+
+For each new checkpoint, record date, milestone, changed areas, checks run, unresolved issues and the next action. Never include credentials or customer data.
+
+## 2026-12-14 · Eight families render and pass the customer checks (Claude)
+
+**Changed:** five new families with their own markup and stylesheet (`src/web/families/{studio,aura,linha,sereno,tipo}.ts`, `public/css/families/*.css`), 15 more palettes and 7 font pairs in `src/domain/families.ts` (all 24 palettes pass the contrast rules), phone header and one-booking-action rule in every family, booking request guards and «Tentar novamente» (`public/js/booking.js`).
+
+**Checks run**
+- `node scripts/theme-qa.ts --label fam5`: 28 of 28 pass. Covers one salon (Casa Lume) in all eight families, a no-photo business and a 52-service business in all eight, the three family fixtures and old-design Navalha. Phone 390 px in PT and EN, and 1440 px.
+- `npm run typecheck`: clean. `npm test`: 80 pass (run before the five new families; rerun pending).
+- Booking races: integration test «booking page: late or failed availability answers…» (9 browser scenarios); it fails when the guards are removed.
+
+**Not yet verified:** I have not reviewed screenshots of the five new families by eye; the automated checks do not judge composition. Editor, draft history and AI are not started.
+
+**Known issue:** the schema-2 conversion test failed once in four runs (time-dependent comparison, older than this work).
+
+**Next:** review the five new families' screenshots and fix defects, then migration `017` (draft history, stale-write protection).
+
+## 2026-12-14 · Draft history, theme gallery, stale-write protection (Claude)
+
+**Changed**
+- Migrations `017_draft_history.sql` (`draft_revisions`, `site_versions.head`) and `018_draft_write_generation.sql` (`site_versions.rev`).
+- `src/domain/sites.ts`: every `saveDraft` records a revision; `stepDraft` (undo, redo), `draftSteps`; the token is `{draftId, rev}`, where `rev` only goes up (save, undo, redo). `publishDraft` and `discardDraft` take the token and check it under the tenant lock.
+- `src/web/admin/site.ts`: `editorState` puts the token on `ctx`; `csrfField` adds it to every editor form; `fresh` / `saveCtxDraft` / `draftExpect` require it. A form without a token is refused (409).
+- `src/web/admin/themes.ts`, `public/css/themes.css`: «Estilo» tab with three suggestions, all eight themes, «Experimentar» (canvas shows the draft in that theme, nothing saved), «Usar este tema», colours, letters, spacing, brand colour; «Anular» / «Refazer» in the top bar.
+- `public/js/editor.js`: after an in-place save all forms take the new token; a 409 shows the stale message with a reload link.
+
+**Review findings answered** (tests in `test/integration.test.ts`)
+- P1 undo then branch reuses the token: fixed with `rev`. Test «stale writes…» reproduces the sequence, asserts the history position repeats, and that the stale theme form is refused and theme B kept.
+- P1 section saves bypass the check: fixed on every draft-changing route. Same test: two-tab hero save (303 then 409, first text kept), then 11 routes with an old token and one with none, all 409, draft unchanged.
+- P1 publish and discard: test «stale confirmations…» (two tabs; 409 on both; public site and newer draft unchanged; a current confirmation still works).
+- Suite fixes from REVIEW.md: no-photo suggestion now ranks Tipo first; the test posts the colour form to `?s=look`; delete is sent with `confirm=1`.
+
+**Checks run:** `npm test` 86 of 86 pass (`reservo_test`), `npm run typecheck` clean. Editor walk-through by script on 390 px and 1440 px (try, use, undo): no console errors.
+
+**Left to others / not done**
+- Studio phone CSS is with Codex; I have not touched `studio.css` since.
+- Per-theme layouts in the section forms were added by Codex (`siteVariants`); I only made `saveSection` validate against them.
+- Not verified by me: the editor on a real iPhone; the gallery's specimen cards have had one visual pass only.
+
+**Next:** OpenAI integration behind `AI_SITE_GENERATION_ENABLED` (default off), mock-tested: config, `openai` package, `ai_jobs` migration, provider and fake, strict schemas, validation, three drafts, section-scoped edits, endpoints, editor panel.
+
+## 2026-12-14 · Server-side AI behind a default-off flag: final checkpoint (Claude)
+
+**State:** everything is local and uncommitted. Nothing was pushed, deployed or sent to a paid API; no key was read. Per the last instruction I made no further changes after this entry. Codex's final independent run: 90 of 90 tests, typecheck and diff check clean.
+
+**What exists**
+- Config and flag: `config.ai` in `src/config.ts`. `AI_SITE_GENERATION_ENABLED` defaults to false. With it on but no key, AI is still off. Generation model `gpt-6.3-astra`, edit model `gpt-6.2-sol`, timeout, output cap, daily budget and per-business daily limits are all settable by environment variable. The key is read only in `config.ts` and used only in `src/ai/provider.ts`.
+- `openai` 7.74.0 (pinned, Apache-2.0) is the fourth runtime dependency. It is loaded on first real call only. The real provider uses the Responses API with a strict JSON Schema, `store: false`, an output cap, a timeout and zero SDK retries. Errors carry a status code only. Tests use a fake provider and make no network call.
+- Migrations `019_ai_jobs.sql` and `020_ai_budget_and_claims.sql`.
+- `src/ai/`: `provider.ts`, `schemas.ts` (strict schemas), `prompts.ts` (our rules separate from a marked data block; no customers, bookings, payments, prices, people's names or file names are sent), `validate.ts` (identifiers must exist and belong together; photos must be the business's own; texts with prices, durations, offers, dates, awards, reviews or links are dropped; an edit with a section selected cannot touch anything else; the services section cannot be removed; the result must pass `checkSite`), `jobs.ts` (runner).
+- Endpoints under `/admin/site/ai/*` and the editor boxes (`src/web/admin/ai.ts`, `public/js/editor-ai.js`). A result is viewed in the canvas without saving, and applying it is one undoable draft step. **Nothing publishes.** Every route answers 404 while AI is off.
+
+**Review findings answered**
+- Daily cap across queued and running jobs: each model call reserves its worst case under a database lock before it is sent, and the cap counts spend plus reservations from every process. A repair attempt needs its own room.
+- Worst-case bound (`callBound`): UTF-8 bytes of instructions, input and schema, counted one token per byte, plus a framing margin and the full output allowance. A call that fails after being sent, or an answer without usage, is counted at its bound.
+- Reservations are released only by settling their own call (not by requeue, takeover or finishing). A reservation from a process that died counts while its job is open, and for 24 hours after the job closed.
+- Lease fencing: each run of a job has a claim token. Renewing, finishing and requeueing on shutdown all require it. A stalled worker cannot complete a job another process took over. A cancelled job's late answer is discarded.
+- Test «AI budget and claims…» covers all of the above with a mocked provider. It was rewritten with 5-second bounded waits and usage tied to each scenario, after the first version hung.
+
+**Checks:** `npm run typecheck` clean at the last run. Full suite 90 of 90 on Codex's disposable database. The mocked AI tests cover: off by default; marked data block and owner text never in the instructions; no customer data or prices sent; invented facts and foreign photos dropped; a scoped edit; failures (invalid twice, refusal, timeout, unavailable); duplicate request; cancel; stale draft; cross-business isolation; limits; the key not in any page.
+
+**What remains (exactly)**
+- **Not tried with the real model.** No real call was made. Output quality, real token counts and cost against the estimates in `AI_REDESIGN_PLAN.md` are unmeasured. This needs a small run from the founder's own terminal with the key set, on fictional data.
+- **Signup-side AI.** AI is wired into the authenticated editor only. Codex's signup flow can call `createJob`, but jobs are keyed to a business (`tenant_id`), so a signup draft with no business yet needs either a draft-scoped job or a temporary business. Not built.
+- **Photos are not sent to the model** (the plan allowed 400 px images at low detail); only counts and descriptions go. Owner price-list or photo import is not built.
+- **Per-IP limit** for AI is not added; limits are per business per day, a per-minute rate limit, and the platform budget.
+- **Multi-instance:** the runner works in the web process and cron re-kicks abandoned jobs. Only one ECS task is expected; the claim and reservation design is built to be safe with more, but that has only been tested by simulating two processes in one test.
+- **Not verified on a real iPhone:** editor AI box and theme gallery.
+- **Production steps, none taken:** add `OPENAI_API_KEY` to Secrets Manager and Terraform `external_secrets` (founder sets the value from their own terminal); pass the `AI_*` variables; apply migrations 015–020; keep `AI_SITE_GENERATION_ENABLED` and `SITE_FAMILIES_ENABLED` off until the founder decides; update the DPA and terms to name OpenAI as a sub-processor and accept OpenAI's data processing terms; Terraform plan shown for approval before any apply.
+
+## 2026-12-14 · AI proposals during sign-up: ready for independent review (Claude)
+
+**Scope:** AI-generated proposals for the current unprovisioned sign-up draft, behind the existing flags: `SITE_FAMILIES_ENABLED` and `AI_SITE_GENERATION_ENABLED` (default off) with a provider behind it. With either off the sign-up page is exactly as before: the three manual proposals, no AI section, every `/criar/ia/*` route answers 404, no script is loaded. With AI on, the three manual proposals still show at once and the AI section is added under them. Local only; no real provider call, secret, commit, push or deployment. Port 3000 was left to João (I stopped my own old dev server and a stuck test run).
+
+**Changed**
+- `migrations/021_ai_signup_jobs.sql`: `ai_jobs.tenant_id` nullable, `draft_id` (set to null, not deleted, when the draft goes, so a job's cost keeps counting for 24 h), `ip_hash`, unique indexes per draft. Already applied to the dev database.
+- `src/ai/jobs.ts`: one admission path for businesses and drafts. Admission (duplicate request id, one job in progress, per-owner limit, per-address limit, daily cap check, insert) runs in one transaction under an advisory lock keyed by the business, or by the visitor-address hash across all its drafts. The runner loads a draft's starter site, facts and inputs hash; the reservation, claim fencing and shared daily cap are the same code as the editor's.
+- `src/domain/signup.ts`: `draftFields`, `draftInputsHash` (business, services, team, chosen photos, introduction), `AiPick` / `pickOf` / `applyPick` (theme, palette, letters, spacing, texts and hero photo, all re-checked when applied), `chooseAiPick`, and `saveDraftStep` now merges into the row as it is (top-level keys; `undefined` removes a key) instead of writing a stale copy. `starterSite` applies a pick, so the preview and the business that gets created come from the same code. `publishDraft` ends any open job of the draft.
+- `src/web/signup-ai.ts`, `public/js/signup-ai.js`, routes `/criar/ia/gerar`, `/criar/ia/:id`, `…/cancelar`, `…/escolher`; `src/web/signup.ts` (AI section, `?ia=&n=` preview, `?lingua=en|pt` preview in either language without changing the person's own, manual choices clear a pick); config `AI_SIGNUP_PER_DRAFT` (3) and `AI_SIGNUP_PER_IP` (6 a day).
+
+**Behaviour**
+- Sent to the model: business name, trade, town, service names, number of people, the chosen photos' ids, shapes and alt text, current texts, and the person's request (or the introduction they wrote). Not sent: email, phone, address, owner name, prices, photo files. Owner words are in the marked data block only.
+- Access is by the draft cookie alone: another draft, no cookie, or a business owner gets 404 on read, cancel, choose and preview, and a sign-up cannot reach a business's job.
+- Stale: the result carries the hash of the details it was made from. If they change while it waits, no model call is made; if they change after, the job shows as out of date, cannot be chosen (redirect to `/criar/3?ia=desatualizado`), and a reopened preview says «Proposta desatualizada» / «Out-of-date proposal».
+- Choosing checks that hash against the draft's current row and saves the choice under one `for update` lock; later saves from older copies merge and cannot undo it.
+- Publishing while a proposal is still being written works; the job is cancelled and its cost stays counted.
+
+**Checks run (disposable database `reservo_sai`, dropped afterwards; fake provider only)**
+- `npm run typecheck` clean. Full `npm test`: **93 of 93 pass**.
+- New tests: `sign-up AI: off by default…` (off, on-without-key, request contents, injection text, previews in PT and EN saving nothing, choose, manual choice clears it, publish builds the business from the pick, services and prices untouched); `…results go stale…limits and the shared cap hold` (stale before and during a run, scoping against another draft / no draft / a business owner, cancel discards a late answer, per-draft limit, per-address limit with five drafts at once, the sign-up call holding room a business call then cannot have, publishing mid-job); `…choosing is atomic…` (a concurrent business save makes the choice stale; saves merge).
+- Mutation checks: with the admission lock removed the five-at-once quota test fails («exactly the quota is admitted»); with `for update` removed the atomic-choice test fails. Both protections restored; the quota test uses a temporary 300 ms insert trigger and a warm pool so the race is real.
+
+**Not done / not verified by me**
+- I did not look at the AI section in a browser. João reported mobile generation, preview and selection passing in both languages; client-side network-retry UX in `signup-ai.js` is João's.
+- No real model call, so proposal quality and real cost are unmeasured.
+- A sign-up with no photos sends none (counts only); photos are never sent as images.
+- Jobs wait in the web process queue; only one runs at a time per process.
+- Running a single test by name makes the file-level `after` hook fail («reading 'close'») and the process linger; the full suite is unaffected. Older than this work.
+
+## 2026-12-14 · Sign-up team and photos: interaction audit fixes (Claude)
+
+**Scope:** Team and Photos steps in `src/web/signup.ts` and their UI only (`public/js/signup-team.js`, new rules at the end of `public/css/signup.css`). Service validation, navigation and responsive checks are Codex's. Local only; no secrets, real calls, commits or deployment.
+
+**Problems found and fixed**
+- **Chosen services did not persist.** «Faz todos os serviços» was a checkbox ticked by default and won over any services ticked below it, silently. Now two explicit choices (`scope_N`: every service / only some). «Only some» with nothing ticked, or services ticked while «every service» is chosen, is refused with a message; ticks are sent by service name, so a list that changed meanwhile (another tab) is noticed instead of misread. The script switches to «only some» when a service is ticked, and sets ticks aside (and brings them back) when «every service» is chosen.
+- **Invalid hours were saved.** A bad day was stored as closed, together with everything else in the form, and only then reported. Now a form that fails its checks saves nothing, and is shown again exactly as typed (names, ticks, times) with «Nada foi guardado» / «Nothing was saved». Added checks: empty times, a day that fits entirely inside the lunch break, duplicate names (previously only caught when publishing), nobody left on the team, no open day.
+- **Renaming a person dropped their photo** (it was kept only if the name matched). The photo now travels with the form (`photo_cur_N`, accepted only if it is this draft's own, non-gallery media). A photo uploaded in a failed attempt is carried to the retry; photos of rows that did not survive are deleted.
+- **Removal was unclear and not undoable.** People, a person's photo and gallery photos now show a button («Tirar» / «Anular», «Remove» / «Undo»), a «Pessoa retirada — Nome» status and a dimmed row; nothing happens until Save and Undo restores what was typed. Without the script the plain checkbox remains, labelled «…ao guardar» / «…when saving». Any person can be removed (previously not the first), as long as one remains.
+- **Files:** removed and replaced photos are deleted after the save succeeds (a removed person's photo no longer ends up in the new business's library); the gallery page can no longer delete a team photo with a made-up `drop_` field; uploads beyond the 8-photo gallery limit (kept at 8) are deleted and reported instead of silently dropped and left behind; a second cover/logo in one request is dropped; draft media nothing refers to and older than 10 minutes is cleared on the next successful save. A gallery save that has a rejected file still saves the rest and says so.
+- **Found by the browser test:** the plain checkbox stayed visible beside the new button because the site's `.check` display rule overrides `hidden`; fixed in CSS (`.removal[hidden]`).
+
+**Checks run (fresh disposable database `reservo_sai`, dropped afterwards)**
+- `npm run typecheck` clean; `git diff --check` clean; full `npm test` **96 of 96**.
+- New tests: `sign-up team…` (services persist and round-trip, conflicts and missing choice, stale service list, invalid/empty/lunch hours, no open day, duplicate names, everything-as-typed on failure, nothing saved, PT and EN messages, rename keeps photo, drop photo, remove person, carried photo on a failed save, junk file); `sign-up photos…` (removal only on Save, team photo untouched by a forged `drop_`, replaced cover, 8-photo limit with message in PT and EN, no orphan files, old orphans pruned and recent kept); `sign-up team and photos in a browser…` (Chromium at 390 px, PT and EN: button replaces checkbox, mark/undo restores typed values, photo mark/undo, ticking switches scope, set aside and restored, save removes only what was marked, no script errors).
+- `DRAFT_MAX` in `media.ts` was corrected by Codex during this work; the gallery limit stays 8.
+
+**Not done / for review**
+- Mobile layout of the new rows is covered by the 390 px browser test only for behaviour, not looked at by eye by me.
+- Client-side validation was not added: the server is the authority and re-shows the form as typed.
+- If services change after the team is saved, a person set to «only some» keeps names that no longer exist until the team is saved again (publish drops unknown names, as before).
+- WebKit not run by me.

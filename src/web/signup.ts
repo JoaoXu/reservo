@@ -9,6 +9,9 @@
 // a server-side draft found through an HttpOnly cookie; the emailed link
 // /criar/continuar/<token> brings it back in any other browser, which is what
 // someone who started inside Instagram's in-app browser needs.
+import { aiPickFor, aiSection, signupAiOn } from './signup-ai.ts';
+import { SIGNUP_COOKIE } from '../domain/signup.ts';
+import type { Locale } from '../lib/i18n.ts';
 import { html, raw, type SafeHtml } from '../lib/html.ts';
 import { renderMarkdown } from '../lib/markdown.ts';
 import { TERMS_DATE, platformHomeUrl } from '../domain/legal.ts';
@@ -21,12 +24,14 @@ import { readMultipart } from '../http/multipart.ts';
 import { IMAGE_ACCEPT, ImageError, looksHeic } from '../lib/images.ts';
 import { MediaError, addMedia, deleteDraftMedia, draftMedia, mediaThumbUrl } from '../domain/media.ts';
 import { DIRECTIONS, DIRECTION_INFO, LEGACY_THEME, NUDGES, PALETTES, directionOf, proposals, type Direction, type Nudge } from '../domain/design.ts';
+import { FAMILIES, FAMILY_INFO, FAMILY_PALETTES, isFamily, recommendFamilies, type Family } from '../domain/families.ts';
+import { luminance } from '../domain/design.ts';
 import { PRESETS, TRADES, uniqueNames, type Trade } from '../domain/presets.ts';
 import { parsePriceList } from '../domain/price-list.ts';
 import {
   CHECKLIST, DPA_DATE, DPA_VERSION, PLACES, SignupError, TERMS_VERSION, checkSlug, createDraft, draftSpec, emailResumeLink, emailSignInLinks, findDraft,
   presetLook, presetServices, presetTeam, publishDraft, saveDraftStep, setDraftEmail, suggestSlug, useToken,
-  type ChecklistItem, type Draft, type DraftBusiness, type DraftLook, type DraftService, type DraftTeam, type Place,
+  type ChecklistItem, type Draft, type DraftBusiness, type DraftLook, type DraftPerson, type DraftService, type DraftTeam, type Place,
 } from '../domain/signup.ts';
 import { sql } from '../db.ts';
 import { invalidateTenantCache, tenantBaseUrl, type Tenant } from '../domain/tenants.ts';
@@ -37,7 +42,7 @@ import { tr } from './admin/layout.ts';
 import { ASSET_VERSION } from './layout.ts';
 import { mark } from './brand.ts';
 
-const COOKIE = 'signup';
+const COOKIE = SIGNUP_COOKIE;
 /** The four stages shown at the top. The checklist's pages belong to the fourth. */
 const STAGES = [['Email', 'Email'], ['O negócio', 'Your business'], ['Estilo', 'Style'], ['Falta pouco', 'Almost there']] as const;
 type Page = 1 | 2 | 3 | 4 | ChecklistItem | 'publicar';
@@ -49,6 +54,8 @@ const MAX_PEOPLE = 8, MAX_SERVICES = 25, MAX_PHOTOS = 8;
 export function platformPage(ctx: Ctx, o: { title: string; body: SafeHtml; status?: number; scripts?: string[]; headers?: Record<string, string>; nav?: SafeHtml; noindex?: boolean; home?: string; wizard?: boolean }): Reply {
   const l = ctx.locale;
   const other = l === 'pt' ? 'en' : 'pt';
+  const languageQuery = new URLSearchParams(ctx.query);
+  languageQuery.set('lang', other);
   const page = html`<!doctype html>
 <html lang="${l === 'en' ? 'en' : 'pt-PT'}"${o.wizard ? raw(' class="mc"') : ''}>
 <head>
@@ -64,7 +71,7 @@ ${o.wizard ? html`<link rel="preload" href="/static/fonts/instrument-sans.woff2"
 </head>
 <body class="admin platform${o.wizard ? ' wizard' : ''}">
 <header class="platform-bar"><a class="platform-name" href="${o.home ?? '/'}">${o.wizard ? html`${mark()} ` : ''}${config.platformName}</a>
-  <nav>${o.nav ?? html`<a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>`} <a href="?lang=${other}" hreflang="${other}">${other === 'en' ? 'English' : 'Português'}</a></nav></header>
+  <nav>${o.nav ?? html`<a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>`} <a href="?${languageQuery.toString()}" hreflang="${other}">${other === 'en' ? 'English' : 'Português'}</a></nav></header>
 <main class="platform-main" id="main">${o.body}</main>
 ${(o.scripts ?? []).map((src) => html`<script src="${src}?v=${ASSET_VERSION}" defer></script>`)}
 </body>
@@ -73,7 +80,7 @@ ${(o.scripts ?? []).map((src) => html`<script src="${src}?v=${ASSET_VERSION}" de
 }
 
 function stage(page: Page): 1 | 2 | 3 | 4 {
-  return typeof page === 'number' ? page : 4;
+  return typeof page === 'number' ? page : page === 'fotos' && config.siteFamiliesEnabled ? 3 : 4;
 }
 
 function progress(ctx: Ctx, page: Page, reached: number): SafeHtml {
@@ -114,7 +121,7 @@ const STAGE_TITLES: Record<1 | 2 | 3 | 4, [string, string]> = {
 const titleOf = (page: Page): [string, string] => (typeof page === 'number' ? STAGE_TITLES[page] : PAGE_TITLES[page]);
 
 /** One page of the sign-up: progress, title, its form and the buttons. */
-function stepPage(ctx: Ctx, d: Draft | null, page: Page, inner: SafeHtml, opts: { errors?: Record<string, string>; multipart?: boolean; submit?: string; scripts?: string[]; intro?: SafeHtml | string; notice?: SafeHtml | ''; back?: string; status?: number } = {}): Reply {
+function stepPage(ctx: Ctx, d: Draft | null, page: Page, inner: SafeHtml, opts: { errors?: Record<string, string>; multipart?: boolean; submit?: string; scripts?: string[]; intro?: SafeHtml | string; notice?: SafeHtml | ''; back?: string; status?: number; actionQuery?: string } = {}): Reply {
   const l = ctx.locale;
   const errors = opts.errors ?? {};
   const [pt, en] = titleOf(page);
@@ -125,7 +132,7 @@ function stepPage(ctx: Ctx, d: Draft | null, page: Page, inner: SafeHtml, opts: 
   ${opts.intro ? html`<p class="wizard-intro">${opts.intro}</p>` : ''}
   ${opts.notice ?? ''}
   ${errorsBox(ctx, errors)}
-  <form method="post" action="/criar/${page}" class="form wizard-form" ${opts.multipart ? raw('enctype="multipart/form-data"') : ''}>
+  <form method="post" action="/criar/${page}${opts.actionQuery ?? ''}" class="form wizard-form" ${opts.multipart ? raw('enctype="multipart/form-data"') : ''}>
     ${inner}
     <p class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></p>
     <div class="sticky-actions">
@@ -189,6 +196,17 @@ export async function signupStep(ctx: Ctx, errors: Record<string, string> = {}, 
 export async function signupSave(ctx: Ctx): Promise<Reply> {
   checkSameOrigin(ctx);
   await enforceRateLimit(`signup:${ctx.ip}`, 120, 600);
+  if (ctx.params.step === 'inicio' && config.siteFamiliesEnabled) {
+    const body = await readBody(ctx);
+    const brief = String(body.brief ?? '').trim();
+    if (brief.length > 300) throw new HttpError(400, tr(ctx.locale, 'Use até 300 caracteres.', 'Use up to 300 characters.'));
+    const existing = await findDraft(ctx.cookies[COOKIE]);
+    if (existing && existing.step >= 2) {
+      if (brief) await saveDraftStep(existing, { brief, briefLocale: ctx.locale }, existing.step);
+      return redirect(brief ? '/criar/2' : resumePath(existing), 303);
+    }
+    return stepEmail(ctx, existing, {}, { brief, email: existing?.email ?? '' });
+  }
   const page = pageOf(ctx.params.step);
   if (!page) throw new HttpError(404, 'Not found');
   let d = await findDraft(ctx.cookies[COOKIE]);
@@ -217,18 +235,20 @@ export async function signupSave(ctx: Ctx): Promise<Reply> {
     // The link to carry on elsewhere. Not for assisted sign-ups (the founder is
     // there with the owner), and at most three a day to one address.
     if (changed && !d.assisted_by && token && (await rateLimit(`resume:${email}`, 3, 86400))) await emailResumeLink(email, token);
-    await saveDraftStep(d, {}, 2);
+    const brief = String(body.brief ?? '').trim().slice(0, 300);
+    await saveDraftStep(d, brief ? { brief, briefLocale: brief === d.data.brief ? d.data.briefLocale ?? ctx.locale : ctx.locale } : {}, 2);
     return redirect('/criar/2', 303, headers);
   }
   if (page === 2) {
     const errs = new FieldErrors();
     const b = readBusiness(body, d!, errs);
+    const brief = body.brief === undefined ? d!.data.brief : str(body, 'brief', errs, { max: 300, required: false });
     if (!errs.ok) return stepBusiness(ctx, d!, errs.errors, body);
     // A new or changed trade starts from that trade's services, hours and look.
     const fresh = d!.data.business?.trade !== b.trade;
     await saveDraftStep(d!, {
-      business: b,
-      ...(fresh ? { services: presetServices(b.trade), team: presetTeam(b.trade, b.owner_name), look: { ...presetLook(b.trade), ...keepPhotos(d!.data.look) }, checked: [] } : {}),
+      business: b, brief, briefLocale: brief === d!.data.brief ? d!.data.briefLocale ?? ctx.locale : ctx.locale,
+      ...(fresh ? { services: presetServices(b.trade), team: presetTeam(b.trade, b.owner_name), look: { ...presetLook(b.trade), ...keepPhotos(d!.data.look) }, ai: undefined, checked: [] } : {}),
       ...(d!.data.slug ? {} : { slug: suggestSlug(b.name) }),
     }, 3);
     return redirect('/criar/3', 303);
@@ -237,20 +257,25 @@ export async function signupSave(ctx: Ctx): Promise<Reply> {
     const theme = directionOf(body.theme);
     const palette = DIRECTION_INFO[theme].palettes.includes(String(body.palette)) ? String(body.palette) : DIRECTION_INFO[theme].palettes[0];
     const before = d!.data.look ?? presetLook(d!.data.business!.trade);
-    await saveDraftStep(d!, { look: { ...before, theme, palette } }, 4);
+    if (body.family !== undefined) {
+      if (!config.siteFamiliesEnabled || !isFamily(body.family) || !FAMILY_INFO[body.family].palettes.includes(String(body.palette))) throw new HttpError(400, tr(ctx.locale, 'Escolha um dos temas apresentados.', 'Choose one of the themes shown.'));
+      await saveDraftStep(d!, { look: { ...before, family: body.family, scheme: String(body.palette) }, ai: undefined }, 4);
+    } else {
+      await saveDraftStep(d!, { look: { ...before, family: undefined, scheme: undefined, theme, palette }, ai: undefined }, 4);
+    }
     return redirect('/criar/4', 303);
   }
   if (page === 'servicos') {
-    if (body.action === 'paste') return pastePriceList(ctx, d!, String(body.list ?? ''));
+    if (body.action === 'paste') return pastePriceList(ctx, d!, body);
     const errs = new FieldErrors();
-    const services = readServices(body, d!, errs);
-    if (!errs.ok) return stepServices(ctx, d!, errs.errors, { rows: services });
+    const services = readServices(body, d!, errs, ctx.locale);
+    if (!errs.ok) return stepServices(ctx, d!, errs.errors, { submitted: body });
     await saveDraftStep(d!, { services, checked: tick(d!, 'servicos') }, 4);
     return redirect('/criar/4?ok=servicos', 303);
   }
   if (page === 'local') {
     const errs = new FieldErrors();
-    const place = readPlace(body, d!, errs);
+    const place = readPlace(body, d!, errs, ctx.locale);
     if (!errs.ok) return stepPlace(ctx, d!, errs.errors, body);
     await saveDraftStep(d!, { business: place, checked: tick(d!, 'local') }, 4);
     return redirect('/criar/4?ok=local', 303);
@@ -267,6 +292,7 @@ function stepEmail(ctx: Ctx, d: Draft | null, errors: Record<string, string>, va
   const l = ctx.locale;
   const value = String(values?.email ?? d?.email ?? '');
   const inner = html`
+    <input type="hidden" name="brief" value="${String(values?.brief ?? d?.data.brief ?? '')}">
     <label>Email<input name="email" type="email" value="${value}" required autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false">${fieldErr(ctx, errors, 'email')}
       <small>${tr(l, 'Para entrar no painel e receber as marcações. Enviamos-lhe já um link para continuar noutro telemóvel ou computador.', 'To sign in to the dashboard and get bookings. We email you a link right away to carry on on another phone or computer.')}</small></label>`;
   return stepPage(ctx, d, 1, inner, {
@@ -305,6 +331,8 @@ function stepBusiness(ctx: Ctx, d: Draft, errors: Record<string, string>, values
       ${fieldErr(ctx, errors, 'trade')}
     </fieldset>
     <label>${tr(l, 'Localidade', 'Town')}<input name="city" value="${v('city')}" maxlength="60" required autocomplete="address-level2">${fieldErr(ctx, errors, 'city')}</label>
+    ${config.siteFamiliesEnabled ? html`<label>${tr(l, 'Apresentação do site (opcional)', 'Website introduction (optional)')}<textarea name="brief" rows="3" maxlength="300">${String(values?.brief ?? d.data.brief ?? '')}</textarea>
+      <small>${tr(l, 'Este texto aparece no topo do seu site. Pode alterá-lo no editor.', 'This text appears at the top of your website. You can change it in the editor.')}</small>${fieldErr(ctx, errors, 'brief')}</label>` : ''}
     <label>${tr(l, 'O seu nome', 'Your name')}<input name="owner_name" value="${v('owner_name')}" maxlength="80" required autocomplete="name">${fieldErr(ctx, errors, 'owner_name')}</label>
     <label>${tr(l, 'Telefone para os clientes', 'Phone for customers')}<input name="phone" value="${v('phone')}" type="tel" required autocomplete="tel">${fieldErr(ctx, errors, 'phone')}</label>
     <label class="check"><input type="checkbox" name="whatsapp_same" ${sameWa ? 'checked' : ''}> ${tr(l, 'Também é o meu WhatsApp', 'It’s my WhatsApp too')}</label>
@@ -321,22 +349,73 @@ const NUDGE_LABELS: Record<Nudge, [string, string]> = {
   calmo: ['Mais calmo', 'Calmer'], forte: ['Mais forte', 'Bolder'], claro: ['Mais claro', 'Lighter'], escuro: ['Mais escuro', 'Darker'],
 };
 
-function stepProposals(ctx: Ctx, d: Draft): Reply {
+function signupFamilyProposals(d: Draft, nudges: Nudge[]) {
+  const b = d.data.business!, look = d.data.look ?? presetLook(b.trade);
+  const picks = recommendFamilies({ type: PRESETS[b.trade].business_type, photos: new Set([look.cover, ...look.photos].filter(Boolean)).size, services: d.data.services?.length ?? 0, staff: d.data.team?.people.length ?? 1 });
+  const strength: Record<Family, number> = { aura: 0, sereno: 0, studio: 1, linha: 1, editorial: 2, noir: 3, tipo: 3, future: 3 };
+  const count = (n: Nudge) => nudges.filter((v) => v === n).length;
+  const bold = count('forte') - count('calmo'), dark = count('escuro') - count('claro');
+  const choices = FAMILIES.map((family) => {
+    const rank = picks.findIndex((p) => p.family === family);
+    const palettes = FAMILY_INFO[family].palettes.map((palette, i) => ({ palette, score: -i * 0.01 - dark * 4 * luminance(FAMILY_PALETTES[palette].bg) }));
+    const best = palettes.sort((a, b) => b.score - a.score)[0];
+    return { family, palette: best.palette, score: (rank < 0 ? 0 : 3 - rank) + bold * strength[family] + best.score };
+  });
+  return choices.sort((a, b) => b.score - a.score).slice(0, 3);
+}
+
+async function familyCreator(ctx: Ctx, d: Draft): Promise<Reply> {
+  const l = ctx.locale, name = d.data.business!.name;
+  const choices = signupFamilyProposals(d, nudgesOf(ctx));
+  const asked = ctx.query.get('familia');
+  const saved = d.data.look;
+  const family = isFamily(asked) ? asked : d.step >= 4 && saved?.family ? saved.family : choices[0].family;
+  const info = FAMILY_INFO[family];
+  const preferred = ctx.query.get('cores') ?? (saved?.family === family ? saved.scheme : undefined);
+  const palette = preferred && info.palettes.includes(preferred) ? preferred : choices.find((item) => item.family === family)?.palette ?? info.palettes[0];
+  const preview = `/criar/previa?familia=${family}&cores=${palette}`;
+  function option(f: Family) {
+    const item = FAMILY_INFO[f];
+    return html`<a class="creator-option option-${f}" href="/criar/3?familia=${f}" ${f === family ? html`aria-current="true"` : ''}>${tr(l, item.pt, item.en)}</a>`;
+  }
+  const body = html`${progress(ctx, 3, d.step)}
+  <section class="creator">
+    <h1>${tr(l, 'Um estilo para', 'A style for')} <span>${name}</span></h1>
+    <div class="creator-workbench"><aside class="creator-picker">
+      <h2>${tr(l, 'Sugestões para si', 'Suggested for you')}</h2>
+      <nav class="creator-options" aria-label="${tr(l,'Temas sugeridos','Suggested themes')}">${choices.map(({family: f}) => option(f))}</nav>
+      <details class="creator-more" ${choices.some(c => c.family === family) ? '' : 'open'}><summary>${tr(l, 'Mais cinco estilos', 'Five more styles')}</summary>
+        <div class="creator-options">${FAMILIES.filter(f => !choices.some(c => c.family === f)).map(option)}</div></details>
+      <h2 class="creator-palette-label">${tr(l,'Paleta','Palette')}</h2>
+      <nav class="creator-palettes" aria-label="${tr(l,'Paleta','Palette')}">${info.palettes.map(key => html`<a href="/criar/3?familia=${family}&amp;cores=${key}" ${key === palette ? html`aria-current="true"` : ''}>${tr(l, FAMILY_PALETTES[key].pt, FAMILY_PALETTES[key].en)}</a>`)}</nav>
+      <a class="creator-photos" href="/criar/fotos?familia=${family}&amp;cores=${palette}">${tr(l,'Fotografias do negócio','Business photos')} ↗</a>
+    </aside>
+    <div class="creator-stage"><header><strong>${tr(l,info.pt,info.en)}</strong><a href="${preview}">${tr(l,'Ver em grande','Full preview')} ↗</a></header>
+      <div class="creator-canvas"><iframe src="${preview}&amp;moldura=1" title="${tr(l,'Pré-visualização de','Preview of')} ${name}"></iframe></div>
+      <footer><span>${tr(l, info.hint_pt, info.hint_en)}</span><form method="post" action="/criar/3"><input type="hidden" name="family" value="${family}"><input type="hidden" name="palette" value="${palette}"><button type="submit">${tr(l,'Usar este estilo','Use this style')} →</button></form></footer>
+    </div></div>
+  </section>${await aiSection(ctx,d)}<p class="wizard-aside"><a href="/criar/2">${tr(l,'Voltar','Back')}</a></p>`;
+  return platformPage(ctx, { title: tr(l,'Escolher estilo','Choose a style'), body, wizard:true, noindex:true, scripts: signupAiOn() ? ['/static/js/signup-ai.js'] : [] });
+}
+
+async function stepProposals(ctx: Ctx, d: Draft): Promise<Reply> {
   const l = ctx.locale;
   ctx.framesOwnOrigin = true;
+  if (config.siteFamiliesEnabled) return familyCreator(ctx, d);
   const b = d.data.business!;
   const nudges = nudgesOf(ctx);
-  const three = proposals(PRESETS[b.trade].direction, nudges);
-  const current = d.data.look ? { direction: directionOf(d.data.look.theme), palette: d.data.look.palette } : null;
+  const look = d.data.look;
+  const three = proposals(PRESETS[b.trade].direction, nudges).map(({ direction, palette }) => ({
+      info: DIRECTION_INFO[direction], pal: PALETTES[palette], key: direction, palette, field: 'theme', query: 'tema', current: look && directionOf(look.theme) === direction && look.palette === palette,
+    }));
   const href = (n: Nudge) => `/criar/3?ajuste=${[...nudges, n].join(',')}`;
   const body = html`${progress(ctx, 3, d.step)}
   <h1 class="mc-h1">${tr(l, STAGE_TITLES[3][0], STAGE_TITLES[3][1])}</h1>
   <p class="wizard-intro">${tr(l, `Três propostas para ${b.name}, com os seus serviços. Escolha uma: tudo se muda depois.`, `Three proposals for ${b.name}, with your services. Pick one: everything can change later.`)}</p>
   <ol class="proposals" id="propostas">${three.map((p, i) => {
-    const info = DIRECTION_INFO[p.direction];
-    const pal = PALETTES[p.palette];
-    const q = `tema=${p.direction}&cores=${p.palette}`;
-    const isCurrent = current?.direction === p.direction && current.palette === p.palette;
+    const { info, pal } = p;
+    const q = `${p.query}=${p.key}&cores=${p.palette}`;
+    const isCurrent = p.current;
     return html`<li class="proposal">
       <div class="proposal-screen"><iframe src="/criar/previa?${q}&amp;moldura=1" title="${tr(l, `Proposta ${i + 1}`, `Proposal ${i + 1}`)}" loading="${i === 0 ? 'eager' : 'lazy'}" tabindex="-1" aria-hidden="true"></iframe></div>
       <div class="proposal-text">
@@ -344,7 +423,7 @@ function stepProposals(ctx: Ctx, d: Draft): Reply {
         <p class="mc-hint">${tr(l, info.hint_pt, info.hint_en)} ${tr(l, `Cores: ${pal.pt.toLowerCase()}.`, `Colours: ${pal.en.toLowerCase()}.`)}</p>
       </div>
       <form method="post" action="/criar/3" class="proposal-actions">
-        <input type="hidden" name="theme" value="${p.direction}"><input type="hidden" name="palette" value="${p.palette}">
+        <input type="hidden" name="${p.field}" value="${p.key}"><input type="hidden" name="palette" value="${p.palette}">
         <button class="mc-btn ${i === 0 ? '' : 'mc-btn-secondary'}" type="submit">${tr(l, 'Escolher esta', 'Choose this one')}</button>
         <a class="mc-btn mc-btn-quiet" href="/criar/previa?${q}">${tr(l, 'Ver em grande', 'See it full size')}</a>
       </form>
@@ -355,8 +434,9 @@ function stepProposals(ctx: Ctx, d: Draft): Reply {
     ${NUDGES.map((n) => html`<a class="mc-btn mc-btn-secondary mc-btn-sm" href="${href(n)}" rel="nofollow">${tr(l, NUDGE_LABELS[n][0], NUDGE_LABELS[n][1])}</a>`)}
     ${nudges.length ? html`<a class="mc-btn mc-btn-quiet mc-btn-sm" href="/criar/3">${tr(l, 'Repor', 'Reset')}</a>` : ''}
   </nav>
+  ${await aiSection(ctx, d)}
   <p class="wizard-aside"><a class="mc-btn mc-btn-quiet" href="/criar/2">${tr(l, 'Voltar', 'Back')}</a></p>`;
-  return platformPage(ctx, { title: tr(l, STAGE_TITLES[3][0], STAGE_TITLES[3][1]), body, wizard: true, noindex: true });
+  return platformPage(ctx, { title: tr(l, STAGE_TITLES[3][0], STAGE_TITLES[3][1]), body, wizard: true, noindex: true, scripts: signupAiOn() ? ['/static/js/signup-ai.js'] : [] });
 }
 
 // --- 4: the checklist ---------------------------------------------------------------------
@@ -372,6 +452,9 @@ function stepChecklist(ctx: Ctx, d: Draft): Reply {
   const l = ctx.locale;
   const b = d.data.business!;
   const look = d.data.look ?? presetLook(b.trade);
+  const family = config.siteFamiliesEnabled && look.family;
+  const style = family ? FAMILY_INFO[family] : DIRECTION_INFO[directionOf(look.theme)];
+  const colour = family ? FAMILY_PALETTES[look.scheme ?? FAMILY_INFO[family].palettes[0]] : PALETTES[look.palette] ?? PALETTES[style.palettes[0]];
   const done = new Set(d.data.checked ?? []);
   const services = d.data.services ?? [];
   const team = d.data.team ?? presetTeam(b.trade, b.owner_name);
@@ -400,7 +483,7 @@ function stepChecklist(ctx: Ctx, d: Draft): Reply {
     </a></li>`)}
     <li class="is-done"><a href="/criar/3">
       <span class="check-mark" aria-hidden="true"></span>
-      <span class="check-text"><strong>${tr(l, 'Estilo', 'Style')}</strong><span>${tr(l, DIRECTION_INFO[directionOf(look.theme)].pt, DIRECTION_INFO[directionOf(look.theme)].en)}, ${tr(l, (PALETTES[look.palette]?.pt ?? '').toLowerCase(), (PALETTES[look.palette]?.en ?? '').toLowerCase())}</span></span>
+      <span class="check-text"><strong>${tr(l, 'Estilo', 'Style')}</strong><span>${tr(l, style.pt, style.en)}, ${tr(l, colour.pt.toLowerCase(), colour.en.toLowerCase())}</span></span>
       <span class="check-state">${tr(l, 'Mudar', 'Change')}</span>
     </a></li>
   </ul>
@@ -412,17 +495,22 @@ function stepChecklist(ctx: Ctx, d: Draft): Reply {
 }
 
 // --- Services and prices -------------------------------------------------------------------
-function readServices(body: Record<string, unknown>, d: Draft, errs: FieldErrors): DraftService[] {
+function readServices(body: Record<string, unknown>, d: Draft, errs: FieldErrors, locale: Ctx['locale']): DraftService[] {
   const preset = PRESETS[d.data.business!.trade];
   const categories = [...new Map(preset.services.map((s) => [s.category, s.category_en])).entries()];
   const out: DraftService[] = [];
   for (let i = 0; i < MAX_SERVICES; i++) {
     const name = String(body[`name_${i}`] ?? '').trim().slice(0, 80);
-    if (!name || body[`remove_${i}`] === 'on') continue;
+    if (body[`remove_${i}`] === 'on') continue;
+    if (!name) {
+      if (body[`duration_${i}`] || body[`price_${i}`]) errs.add(`name_${i}`, 'required');
+      continue;
+    }
     const duration = Number(body[`duration_${i}`]);
-    const price = Number(String(body[`price_${i}`] ?? '').replace(',', '.').replace('€', '').trim());
-    if (!(duration >= 5 && duration <= 600)) errs.add(`duration_${i}`, 'invalid');
-    if (!(price >= 0 && price <= 10000)) errs.add(`price_${i}`, 'invalid');
+    const priceText = String(body[`price_${i}`] ?? '').replace('€', '').trim();
+    const price = Number(priceText.replace(',', '.'));
+    if (!(Number.isInteger(duration) && duration >= 5 && duration <= 600)) errs.add(`duration_${i}`, 'invalid');
+    if (!/^\d+(?:[.,]\d{1,2})?$/.test(priceText) || price > 10000) errs.add(`price_${i}`, priceText ? 'invalid' : 'required');
     const cat = categories.find(([pt]) => pt === body[`category_${i}`]) ?? categories[0];
     const was = (d.data.services ?? []).find((s) => s.name_pt === name);
     out.push({
@@ -430,17 +518,18 @@ function readServices(body: Record<string, unknown>, d: Draft, errs: FieldErrors
       duration_min: Math.round(duration) || 30, price_eur: Math.round(price * 100) / 100 || 0, buffer_min: preset.services[0].buffer_min,
     });
   }
-  if (!out.length) errs.add('_', tr('pt', 'Deixe pelo menos um serviço.', 'Keep at least one service.'));
+  if (!out.length) errs.add('_', tr(locale, 'Deixe pelo menos um serviço.', 'Keep at least one service.'));
   return uniqueNames(out as never) as unknown as DraftService[];
 }
 
 /** «Colar uma lista de preços»: the rows read from the text are shown to check; nothing is saved yet. */
-function pastePriceList(ctx: Ctx, d: Draft, text: string): Reply {
+function pastePriceList(ctx: Ctx, d: Draft, submitted: Record<string, unknown>): Reply {
+  const text = String(submitted.list ?? '');
   const l = ctx.locale;
   const preset = PRESETS[d.data.business!.trade];
   const parsed = parsePriceList(text.slice(0, 8000), preset.services);
   if (!parsed.length) {
-    return stepServices(ctx, d, { _: tr(l, 'Não encontrámos preços nesse texto. Cada linha precisa de um nome e de um preço, por exemplo «Gel 25€ 60min».', 'We found no prices in that text. Each line needs a name and a price, for example “Gel 25€ 60min”.') }, { list: text });
+    return stepServices(ctx, d, { _: tr(l, 'Não encontrámos preços nesse texto. Cada linha precisa de um nome e de um preço, por exemplo «Gel 25€ 60min».', 'We found no prices in that text. Each line needs a name and a price, for example “Gel 25€ 60min”.') }, { list: text, submitted });
   }
   const rows: DraftService[] = parsed.map((p) => ({ name_pt: p.name_pt, name_en: '', category: p.category, category_en: p.category_en, duration_min: p.duration_min, price_eur: p.price_eur, buffer_min: preset.services[0].buffer_min }));
   const guessed = parsed.filter((p) => !p.duration_given).length;
@@ -452,12 +541,13 @@ function pastePriceList(ctx: Ctx, d: Draft, text: string): Reply {
   });
 }
 
-function stepServices(ctx: Ctx, d: Draft, errors: Record<string, string>, o: { rows?: DraftService[]; notice?: SafeHtml; list?: string } = {}): Reply {
+function stepServices(ctx: Ctx, d: Draft, errors: Record<string, string>, o: { rows?: DraftService[]; notice?: SafeHtml; list?: string; submitted?: Record<string, unknown> } = {}): Reply {
   const l = ctx.locale;
   const services = o.rows ?? d.data.services ?? [];
   const preset = PRESETS[d.data.business!.trade];
   const categories = [...new Map(preset.services.map((s) => [s.category, s.category_en])).entries()];
-  const rows = Math.min(MAX_SERVICES, services.length + 3);
+  const sent = o.submitted;
+  const rows = sent ? MAX_SERVICES : Math.min(MAX_SERVICES, services.length + 3);
   const inner = html`
     <details class="paste" ${o.list !== undefined ? 'open' : ''}><summary>${tr(l, 'Colar uma lista de preços', 'Paste a price list')}</summary>
       <label>${tr(l, 'Cole aqui a lista do Instagram, de uma nota ou de uma mensagem: uma linha por serviço.', 'Paste the list from Instagram, a note or a message: one line per service.')}
@@ -465,24 +555,44 @@ function stepServices(ctx: Ctx, d: Draft, errors: Record<string, string>, o: { r
       <button class="mc-btn mc-btn-secondary" type="submit" name="action" value="paste" formnovalidate>${tr(l, 'Ler a lista', 'Read the list')}</button>
       <small>${tr(l, 'Substitui as linhas abaixo. Nada fica guardado até carregar em Guardar.', 'It replaces the rows below. Nothing is saved until you press Save.')}</small>
     </details>
-    <ol class="service-rows">${Array.from({ length: rows }, (_, i) => {
+    <ol class="service-rows" data-add="${tr(l,'Adicionar serviço','Add service')}" data-max="${MAX_SERVICES}" data-remove="${tr(l,'Tirar','Remove')}" data-undo="${tr(l,'Anular','Undo')}" data-removed="${tr(l,'Serviço retirado','Service removed')}" data-required="${tr(l,'Deixe pelo menos um serviço.','Keep at least one service.')}">${Array.from({ length: rows }, (_, i) => {
+      if (sent && !(`name_${i}` in sent)) return '';
       const s = services[i];
-      return html`<li class="service-row ${s ? '' : 'is-new'}">
-        <label class="grow">${tr(l, 'Serviço', 'Service')}<input name="name_${i}" value="${s?.name_pt ?? ''}" maxlength="80" ${s ? '' : html`placeholder="${tr(l, 'Novo serviço', 'New service')}"`}></label>
-        <label>${tr(l, 'Categoria', 'Category')}<select name="category_${i}">${categories.map(([pt, en]) => html`<option value="${pt}" ${s?.category === pt ? 'selected' : ''}>${l === 'en' ? en : pt}</option>`)}</select></label>
-        <label class="short">${tr(l, 'Minutos', 'Minutes')}<input name="duration_${i}" value="${s?.duration_min ?? ''}" inputmode="numeric" maxlength="3">${fieldErr(ctx, errors, `duration_${i}`)}</label>
-        <label class="short">${tr(l, 'Preço (€)', 'Price (€)')}<input name="price_${i}" value="${s ? String(s.price_eur).replace('.', ',') : ''}" inputmode="decimal" maxlength="8">${fieldErr(ctx, errors, `price_${i}`)}</label>
-        ${s ? html`<label class="check remove"><input type="checkbox" name="remove_${i}"> ${tr(l, 'Tirar', 'Remove')}</label>` : ''}
+      const name = String(sent?.[`name_${i}`] ?? s?.name_pt ?? '');
+      const minutes = String(sent?.[`duration_${i}`] ?? s?.duration_min ?? '');
+      const price = String(sent?.[`price_${i}`] ?? (s ? String(s.price_eur).replace('.', ',') : ''));
+      const category = sent?.[`category_${i}`] ?? s?.category;
+      const filled = !!(name || minutes || price);
+      return html`<li class="service-row ${filled ? '' : 'is-new'}">
+        <label class="grow">${tr(l, 'Serviço', 'Service')}<input name="name_${i}" value="${name}" maxlength="80" ${s ? '' : html`placeholder="${tr(l, 'Novo serviço', 'New service')}"`}>${fieldErr(ctx, errors, `name_${i}`)}</label>
+        <label>${tr(l, 'Categoria', 'Category')}<select name="category_${i}">${categories.map(([pt, en]) => html`<option value="${pt}" ${category === pt ? 'selected' : ''}>${l === 'en' ? en : pt}</option>`)}</select></label>
+        <label class="short">${tr(l, 'Minutos', 'Minutes')}<input name="duration_${i}" value="${minutes}" inputmode="numeric" maxlength="3">${fieldErr(ctx, errors, `duration_${i}`)}</label>
+        <label class="short">${tr(l, 'Preço (€)', 'Price (€)')}<input name="price_${i}" value="${price}" inputmode="decimal" maxlength="8">${fieldErr(ctx, errors, `price_${i}`)}</label>
+        <label class="check remove" ${filled ? '' : 'hidden'}><input type="checkbox" name="remove_${i}" ${sent?.[`remove_${i}`] === 'on' ? 'checked' : ''}> ${tr(l, 'Tirar', 'Remove')}</label>
       </li>`;
     })}</ol>
-    <p class="mc-hint">${tr(l, 'Precisa de mais linhas? Guarde e volte a esta página: aparecem linhas novas.', 'Need more rows? Save and come back to this page: new rows appear.')}</p>`;
+    <p class="mc-hint service-more-hint">${tr(l, 'Precisa de mais linhas? Guarde e volte a esta página: aparecem linhas novas.', 'Need more rows? Save and come back to this page: new rows appear.')}</p>`;
   return stepPage(ctx, d, 'servicos', inner, {
-    errors, notice: o.notice ?? '', submit: tr(l, 'Guardar', 'Save'),
+    errors, notice: o.notice ?? '', scripts: ['/static/js/signup-services.js'], submit: tr(l, 'Guardar', 'Save'),
     intro: tr(l, 'Preenchemos com serviços comuns. Mude nomes, tempos e preços, tire os que não faz, junte os seus ou cole a sua lista.', 'We filled in common services. Change names, times and prices, remove what you don’t do, add your own or paste your list.'),
   });
 }
 
 // --- Team and hours, photos: forms that may carry photos ------------------------------------
+// A form that does not pass its checks saves nothing: it is shown again exactly as it was filled in, with what to fix.
+// Removals (a person, a photo) are only marked until Save; the files go after the save has succeeded.
+
+/** Every file this draft's pages refer to: the look's cover, logo and photos, and the team's photos. */
+const lookFiles = (look: DraftLook | undefined): string[] => (look ? [look.cover, look.logo, ...look.photos].filter(Boolean) : []);
+const teamFiles = (team: DraftTeam | undefined): string[] => (team ? team.people.map((p) => p.photo).filter(Boolean) : []);
+
+/** Photos nobody refers to any more (replaced, removed, rejected rows, failed saves) are deleted once they are 10 minutes old. */
+async function pruneDraftMedia(d: Draft): Promise<void> {
+  const used = new Set([...lookFiles(d.data.look), ...teamFiles(d.data.team)]);
+  const old = Date.now() - 10 * 60_000;
+  for (const m of await draftMedia(d.id, d.tenant_id)) if (!used.has(m.file) && new Date(m.created_at).getTime() < old) await deleteDraftMedia(d.id, d.tenant_id, m.file);
+}
+
 async function saveWithPhotos(ctx: Ctx, d: Draft, page: 'equipa' | 'fotos'): Promise<Reply> {
   const l = ctx.locale;
   const uploaded: Record<string, string[]> = {};
@@ -502,122 +612,222 @@ async function saveWithPhotos(ctx: Ctx, d: Draft, page: 'equipa' | 'fotos'): Pro
     }
   });
   if (String(body.website ?? '')) return redirect('/criar', 303);
+  const everyUpload = Object.values(uploaded).flat();
+
   if (page === 'equipa') {
-    const errs = new FieldErrors();
-    const team = readTeam(body, d, uploaded, errs);
-    const ok = errs.ok && !problems.length;
-    await saveDraftStep(d, { team, ...(ok ? { checked: tick(d, 'equipa') } : {}) }, 4);
-    if (!ok) return stepTeam(ctx, d, { ...errs.errors, ...(problems.length ? { _: problems.join(' ') } : {}) });
+    // Photos this person may carry from an earlier, unsaved attempt: the draft's own, and not the look's.
+    const own = new Set((await draftMedia(d.id, d.tenant_id)).map((m) => m.file).filter((f) => !lookFiles(d.data.look).includes(f)));
+    const form = readTeamForm(body, uploaded, own);
+    const { team, errors } = checkTeam(form, (d.data.services ?? []).map((s) => s.name_pt), l);
+    if (problems.length) errors._ = [errors._, ...problems].filter(Boolean).join(' ');
+    if (!team || Object.keys(errors).length) {
+      // Nothing is saved. Photos that came with this attempt stay with the form; rows that did not survive lose theirs.
+      const carried = new Set(form.people.map((p) => p.photo));
+      for (const f of everyUpload) if (!carried.has(f)) await deleteDraftMedia(d.id, d.tenant_id, f);
+      errors._ = `${errors._ ?? tr(l, 'Verifique os campos assinalados.', 'Check the fields marked below.')} ${tr(l, 'Nada foi guardado.', 'Nothing was saved.')}`;
+      return stepTeam(ctx, d, errors, form);
+    }
+    const before = teamFiles(d.data.team);
+    await saveDraftStep(d, { team, checked: tick(d, 'equipa') }, 4);
+    // Only after the save: photos replaced, taken off, or left over from rows that were removed.
+    const now = new Set(teamFiles(team));
+    for (const f of new Set([...before, ...everyUpload])) if (!now.has(f) && !lookFiles(d.data.look).includes(f)) await deleteDraftMedia(d.id, d.tenant_id, f);
+    await pruneDraftMedia(d);
     return redirect('/criar/4?ok=equipa', 303);
   }
-  const look = await readLook(body, d, uploaded);
-  await saveDraftStep(d, { look, ...(problems.length ? {} : { checked: tick(d, 'fotos') }) }, 4);
-  if (problems.length) return stepPhotos(ctx, d, { _: problems.join(' ') });
-  return redirect(body.again === '1' ? '/criar/fotos' : '/criar/4?ok=fotos', 303);
+
+  const { look, drop, overflow, spare } = readLook(body, d, uploaded);
+  if (overflow.length) problems.push(tr(l, `Só cabem ${MAX_PHOTOS} fotos: ${overflow.length === 1 ? 'a última não foi juntada' : `as últimas ${overflow.length} não foram juntadas`}.`, `Only ${MAX_PHOTOS} photos fit: ${overflow.length === 1 ? 'the last one was not added' : `the last ${overflow.length} were not added`}.`));
+  await saveDraftStep(d, { look, ...(problems.length ? {} : { checked: tick(d, 'fotos') }) }, d.step);
+  // After the save, so a failure never leaves a reference to a deleted file.
+  for (const f of new Set([...drop, ...spare, ...everyUpload.filter((f) => !lookFiles(look).includes(f))])) if (!teamFiles(d.data.team).includes(f)) await deleteDraftMedia(d.id, d.tenant_id, f);
+  await pruneDraftMedia(d);
+  if (problems.length) {
+    // The rest of what was asked is saved; say so, and what was not.
+    return stepPhotos(ctx, d, { _: `${problems.join(' ')} ${tr(l, 'O resto das alterações foi guardado.', 'The rest of your changes were saved.')}` });
+  }
+  const query = photoStyleQuery(ctx);
+  return redirect(body.again === '1' ? '/criar/fotos' + query : query || d.step === 3 ? '/criar/3' + query : '/criar/4?ok=fotos', 303);
 }
 
-function readTeam(body: Record<string, string>, d: Draft, uploaded: Record<string, string[]>, errs: FieldErrors): DraftTeam {
-  const names = (d.data.services ?? []).map((s) => s.name_pt);
-  const before = d.data.team?.people ?? [];
-  const people = [];
+// The team form, as filled in (kept as typed when it is shown again) ----------------------------
+interface PersonForm { name: string; photo: string; dropPhoto: boolean; scope: 'all' | 'some'; chosen: string[]; removed: boolean }
+interface TeamForm { people: PersonForm[]; hours: Record<number, { open: boolean; from: string; to: string }>; lunch: boolean; staleServices: boolean }
+
+function teamFormOf(t: DraftTeam): TeamForm {
+  return {
+    people: t.people.map((p) => ({ name: p.name, photo: p.photo, dropPhoto: false, scope: p.services === 'all' ? 'all' : 'some', chosen: p.services === 'all' ? [] : p.services, removed: false })),
+    hours: Object.fromEntries(WEEKDAYS.map(([wd]) => { const h = t.hours[wd]; return [wd, { open: !!h, from: h ? hhmm(h[0]) : '09:00', to: h ? hhmm(h[1]) : '19:00' }]; })),
+    lunch: t.lunch, staleServices: false,
+  };
+}
+
+/** What was submitted, as is. Nothing is decided here: checkTeam says whether it can be saved. */
+function readTeamForm(body: Record<string, string>, uploaded: Record<string, string[]>, ownPhotos: Set<string>): TeamForm {
+  const people: PersonForm[] = [];
   for (let i = 0; i < MAX_PEOPLE; i++) {
-    const name = String(body[`person_${i}`] ?? '').trim().slice(0, 80);
-    if (!name || body[`remove_${i}`] === 'on') continue;
-    const all = body[`all_${i}`] === 'on';
-    const chosen = names.filter((_, j) => body[`svc_${i}_${j}`] === 'on');
-    people.push({ name, photo: uploaded[`photo_${i}`]?.[0] ?? (before[i]?.name === name ? before[i].photo : ''), services: all || !chosen.length ? 'all' as const : chosen });
+    if (body[`person_${i}`] === undefined) continue;
+    const name = String(body[`person_${i}`]).trim().slice(0, 80);
+    const carried = String(body[`photo_cur_${i}`] ?? '');
+    const chosen: string[] = [];
+    // Services are ticked by name: a list that changed since the form was made (another tab) is noticed, not misread.
+    for (let j = 0; j < 100; j++) if (body[`svc_${i}_${j}`] !== undefined) chosen.push(String(body[`svc_${i}_${j}`]));
+    people.push({
+      name, photo: uploaded[`photo_${i}`]?.[0] ?? (ownPhotos.has(carried) ? carried : ''), dropPhoto: body[`dropphoto_${i}`] === 'on' && !uploaded[`photo_${i}`]?.[0],
+      scope: body[`scope_${i}`] === 'some' ? 'some' : 'all', chosen, removed: body[`remove_${i}`] === 'on',
+    });
   }
-  if (!people.length) errs.add('_', tr('pt', 'Indique pelo menos uma pessoa: quem faz os serviços.', 'Add at least one person: who does the services.'));
+  const hours: TeamForm['hours'] = {};
+  for (const [wd] of WEEKDAYS) hours[wd] = { open: body[`open_${wd}`] === 'on', from: String(body[`from_${wd}`] ?? ''), to: String(body[`to_${wd}`] ?? '') };
+  return { people, hours, lunch: body.lunch === 'on', staleServices: false };
+}
+
+/** The team to save, or null with what is wrong. Errors are keyed by the form's rows (person_N, services_N) and days (hours_D). */
+function checkTeam(form: TeamForm, names: string[], l: Locale): { team: DraftTeam | null; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+  const people: DraftPerson[] = [];
+  const seen = new Map<string, number>();
+  form.people.forEach((p, i) => {
+    if (!p.name || p.removed) return;
+    const key = p.name.toLocaleLowerCase('pt-PT');
+    if (seen.has(key)) errors[`person_${i}`] = tr(l, 'Já há uma pessoa com este nome. Use nomes diferentes.', 'There is already someone with this name. Use different names.');
+    seen.set(key, i);
+    let services: DraftPerson['services'] = 'all';
+    // Ticked services are kept by name; one that is no longer in the list means the services changed meanwhile.
+    const known = p.chosen.filter((n) => names.includes(n));
+    if (known.length !== p.chosen.length) form.staleServices = true;
+    if (p.scope === 'some') {
+      if (!known.length) errors[`services_${i}`] = tr(l, 'Escolha pelo menos um serviço, ou passe a «Todos os serviços».', 'Choose at least one service, or switch to “Every service”.');
+      else services = names.filter((n) => known.includes(n));
+    } else if (known.length) {
+      errors[`services_${i}`] = tr(l, 'Marcou serviços, mas «Todos os serviços» está escolhido. Escolha «Só alguns» para guardar a sua seleção, ou desmarque os serviços.', 'You ticked services but “Every service” is chosen. Choose “Only some” to keep your selection, or untick the services.');
+    }
+    people.push({ name: p.name, photo: p.dropPhoto ? '' : p.photo, services });
+  });
+  if (form.staleServices) errors._ = tr(l, 'A lista de serviços mudou entretanto. Reveja quem faz cada serviço.', 'The list of services changed in the meantime. Check who does each service.');
+  else if (!people.length) errors._ = tr(l, 'Indique pelo menos uma pessoa: quem faz os serviços.', 'Add at least one person: who does the services.');
   const hours: DraftTeam['hours'] = {};
-  const toMin = (v: string) => (/^\d{2}:\d{2}$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : NaN);
+  const toMin = (v: string) => (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : NaN);
   for (const [wd] of WEEKDAYS) {
-    if (body[`open_${wd}`] !== 'on') { hours[wd] = null; continue; }
-    const from = toMin(String(body[`from_${wd}`] ?? '')), to = toMin(String(body[`to_${wd}`] ?? ''));
-    if (!(from >= 0 && to <= 1440 && to > from)) { errs.add(`hours_${wd}`, 'invalid'); hours[wd] = null; continue; }
+    const h = form.hours[wd];
+    if (!h.open) { hours[wd] = null; continue; }
+    const from = toMin(h.from), to = toMin(h.to);
+    if (!(from >= 0 && to <= 1440 && to > from)) { errors[`hours_${wd}`] = tr(l, 'A hora de fecho tem de ser depois da de abertura.', 'Closing time must be after opening time.'); continue; }
+    // With the lunch break, a day that fits entirely inside it would have no time left at all.
+    if (form.lunch && from >= 13 * 60 && to <= 14 * 60) { errors[`hours_${wd}`] = tr(l, 'Este horário cabe todo na pausa de almoço (13:00–14:00).', 'These hours fit entirely inside the lunch break (13:00–14:00).'); continue; }
     hours[wd] = [from, to];
   }
-  if (Object.values(hours).every((h) => !h) && !errs.errors._) errs.add('_', tr('pt', 'Marque pelo menos um dia aberto.', 'Mark at least one open day.'));
-  return { people, hours, lunch: body.lunch === 'on' };
+  if (!Object.keys(errors).length && Object.values(hours).every((h) => !h)) errors._ = tr(l, 'Marque pelo menos um dia aberto.', 'Mark at least one open day.');
+  return Object.keys(errors).length ? { team: null, errors } : { team: { people, hours, lunch: form.lunch }, errors };
 }
 
-async function stepTeam(ctx: Ctx, d: Draft, errors: Record<string, string>): Promise<Reply> {
+async function stepTeam(ctx: Ctx, d: Draft, errors: Record<string, string>, submitted?: TeamForm): Promise<Reply> {
   const l = ctx.locale;
-  const team = d.data.team ?? presetTeam(d.data.business!.trade, d.data.business!.owner_name);
+  const form = submitted ?? teamFormOf(d.data.team ?? presetTeam(d.data.business!.trade, d.data.business!.owner_name));
   const services = d.data.services ?? [];
   const media = new Map((await draftMedia(d.id, d.tenant_id)).map((m) => [m.file, m]));
-  const rows = Math.min(MAX_PEOPLE, team.people.length + 1);
+  const rows: (PersonForm | null)[] = [...form.people, ...(form.people.length < MAX_PEOPLE ? [null] : [])];
   const inner = html`
     <fieldset><legend>${tr(l, 'Quem faz os serviços', 'Who does the services')}</legend>
-      <p class="mc-hint">${tr(l, 'Cada pessoa tem a sua agenda: os clientes podem escolher com quem marcar. Se trabalha sozinha, deixe só o seu nome.', 'Each person has their own diary: customers can choose who to book with. If you work alone, keep just your name.')}</p>
-      ${Array.from({ length: rows }, (_, i) => {
-        const p = team.people[i];
+      <p class="mc-hint">${tr(l, 'Cada pessoa tem a sua agenda: os clientes podem escolher com quem marcar. Se trabalha sozinha, deixe só o seu nome. «Tirar» só tem efeito quando carregar em Guardar, e pode anular até lá.', 'Each person has their own diary: customers can choose who to book with. If you work alone, keep just your name. “Remove” only takes effect when you press Save, and you can undo it until then.')}</p>
+      <div class="person-rows" data-remove="${tr(l, 'Tirar', 'Remove')}" data-undo="${tr(l, 'Anular', 'Undo')}" data-removed="${tr(l, 'Pessoa retirada', 'Person removed')}" data-photo-remove="${tr(l, 'Tirar a foto', 'Remove photo')}" data-photo-removed="${tr(l, 'Foto retirada', 'Photo removed')}">
+      ${rows.map((p, i) => {
         const photo = p?.photo ? media.get(p.photo) : undefined;
-        return html`<fieldset class="row-item person-row"><legend>${p ? p.name : tr(l, 'Outra pessoa (opcional)', 'Someone else (optional)')}</legend>
-          <label>${tr(l, 'Nome', 'Name')}<input name="person_${i}" value="${p?.name ?? ''}" maxlength="80"></label>
-          <label>${tr(l, 'Foto (opcional)', 'Photo (optional)')}${photo ? html`<img class="person-thumb" src="${mediaThumbUrl(photo)}" alt="">` : ''}<input type="file" name="photo_${i}" accept="${IMAGE_ACCEPT}"></label>
-          <label class="check"><input type="checkbox" name="all_${i}" ${!p || p.services === 'all' ? 'checked' : ''}> ${tr(l, 'Faz todos os serviços', 'Does every service')}</label>
-          <details ${p && p.services !== 'all' ? 'open' : ''}><summary>${tr(l, 'Só alguns serviços', 'Only some services')}</summary>
-            ${services.map((s, j) => html`<label class="check"><input type="checkbox" name="svc_${i}_${j}" ${p && p.services !== 'all' && p.services.includes(s.name_pt) ? 'checked' : ''}> ${s.name_pt}</label>`)}
-          </details>
-          ${p && i > 0 ? html`<label class="check remove"><input type="checkbox" name="remove_${i}"> ${tr(l, 'Tirar', 'Remove')}</label>` : ''}
+        return html`<fieldset class="row-item person-row ${p?.removed ? 'is-removed' : ''}" data-removable>
+          <legend>${p?.name || tr(l, 'Outra pessoa (opcional)', 'Someone else (optional)')}</legend>
+          <label>${tr(l, 'Nome', 'Name')}<input name="person_${i}" value="${p?.name ?? ''}" maxlength="80" data-removable-name>${fieldErr(ctx, errors, `person_${i}`)}</label>
+          <div class="person-photo ${p?.dropPhoto ? 'is-removed' : ''}" data-removable="photo">
+            <label>${tr(l, 'Foto (opcional)', 'Photo (optional)')}${photo ? html`<img class="person-thumb" src="${mediaThumbUrl(photo)}" alt="">` : ''}<input type="file" name="photo_${i}" accept="${IMAGE_ACCEPT}"></label>
+            ${photo ? html`<input type="hidden" name="photo_cur_${i}" value="${photo.file}"><label class="check removal"><input type="checkbox" name="dropphoto_${i}" ${p?.dropPhoto ? 'checked' : ''}> ${tr(l, 'Tirar a foto ao guardar', 'Remove the photo when saving')}</label>` : ''}
+          </div>
+          <fieldset class="person-scope"><legend>${tr(l, 'Serviços que faz', 'Services they do')}</legend>
+            <label class="check"><input type="radio" name="scope_${i}" value="all" ${!p || p.scope === 'all' ? 'checked' : ''}> ${tr(l, 'Todos os serviços', 'Every service')}</label>
+            <label class="check"><input type="radio" name="scope_${i}" value="some" ${p?.scope === 'some' ? 'checked' : ''}> ${tr(l, 'Só alguns', 'Only some')}</label>
+            <details class="person-services" ${p?.scope === 'some' || errors[`services_${i}`] ? 'open' : ''}><summary>${tr(l, 'Escolher os serviços', 'Choose the services')}</summary>
+              ${services.map((sv, j) => html`<label class="check"><input type="checkbox" name="svc_${i}_${j}" value="${sv.name_pt}" ${p?.chosen.includes(sv.name_pt) ? 'checked' : ''}> ${sv.name_pt}</label>`)}
+            </details>
+            ${fieldErr(ctx, errors, `services_${i}`)}
+          </fieldset>
+          ${p?.name ? html`<label class="check remove removal"><input type="checkbox" name="remove_${i}" ${p.removed ? 'checked' : ''}> ${tr(l, `Tirar ${p.name} ao guardar`, `Remove ${p.name} when saving`)}</label>` : ''}
         </fieldset>`;
       })}
+      </div>
     </fieldset>
     <fieldset><legend>${tr(l, 'Horário de abertura', 'Opening hours')}</legend>
       <p class="mc-hint">${tr(l, 'Fica igual para toda a equipa. No painel pode depois dar a cada pessoa o seu horário.', 'It’s the same for the whole team. In the dashboard you can later give each person their own hours.')}</p>
       <table class="hours-edit"><tbody>${WEEKDAYS.map(([wd, pt, en]) => {
-        const h = team.hours[wd];
-        return html`<tr><th scope="row"><label class="check"><input type="checkbox" name="open_${wd}" ${h ? 'checked' : ''}> ${tr(l, pt, en)}</label></th>
-          <td><input type="time" name="from_${wd}" value="${h ? hhmm(h[0]) : '09:00'}" step="900" aria-label="${tr(l, `${pt}, abre`, `${en}, opens`)}"></td>
-          <td><input type="time" name="to_${wd}" value="${h ? hhmm(h[1]) : '19:00'}" step="900" aria-label="${tr(l, `${pt}, fecha`, `${en}, closes`)}">${fieldErr(ctx, errors, `hours_${wd}`)}</td></tr>`;
+        const h = form.hours[wd];
+        return html`<tr><th scope="row"><label class="check"><input type="checkbox" name="open_${wd}" ${h.open ? 'checked' : ''}> ${tr(l, pt, en)}</label></th>
+          <td><input type="time" name="from_${wd}" value="${h.from}" step="900" aria-label="${tr(l, `${pt}, abre`, `${en}, opens`)}"></td>
+          <td><input type="time" name="to_${wd}" value="${h.to}" step="900" aria-label="${tr(l, `${pt}, fecha`, `${en}, closes`)}">${fieldErr(ctx, errors, `hours_${wd}`)}</td></tr>`;
       })}</tbody></table>
-      <label class="check"><input type="checkbox" name="lunch" ${team.lunch ? 'checked' : ''}> ${tr(l, 'Pausa para almoço das 13:00 às 14:00', 'Lunch break from 13:00 to 14:00')}</label>
+      <label class="check"><input type="checkbox" name="lunch" ${form.lunch ? 'checked' : ''}> ${tr(l, 'Pausa para almoço das 13:00 às 14:00', 'Lunch break from 13:00 to 14:00')}</label>
     </fieldset>`;
-  return stepPage(ctx, d, 'equipa', inner, { errors, multipart: true, submit: tr(l, 'Guardar', 'Save') });
+  return stepPage(ctx, d, 'equipa', inner, { errors, multipart: true, submit: tr(l, 'Guardar', 'Save'), scripts: ['/static/js/signup-team.js'] });
 }
 
-async function readLook(body: Record<string, string>, d: Draft, uploaded: Record<string, string[]>): Promise<DraftLook> {
+/** The photos after this save, the files to delete once it has succeeded, and uploads that did not fit. */
+function readLook(body: Record<string, string>, d: Draft, uploaded: Record<string, string[]>): { look: DraftLook; drop: string[]; overflow: string[]; spare: string[] } {
   const before = d.data.look ?? presetLook(d.data.business!.trade);
-  // Photos the person took out are deleted (files too); new ones are added, up to the limit.
-  const removed = new Set(Object.keys(body).filter((k) => k.startsWith('drop_') && body[k] === 'on').map((k) => k.slice(5)));
-  for (const file of removed) await deleteDraftMedia(d.id, d.tenant_id, file);
+  // Only photos this page shows can be taken out (never a team photo), and only those the person marked.
+  const mine = new Set(lookFiles(before));
+  const removed = new Set(Object.keys(body).filter((k) => k.startsWith('drop_') && body[k] === 'on').map((k) => k.slice(5)).filter((f) => mine.has(f)));
   const keep = (f: string) => (f && !removed.has(f) ? f : '');
-  return {
-    theme: directionOf(before.theme), palette: before.palette,
+  const added = uploaded.photos ?? [];
+  const room = Math.max(0, MAX_PHOTOS - before.photos.filter((f) => keep(f)).length);
+  const look: DraftLook = {
+    ...before, theme: directionOf(before.theme),
     logo: uploaded.logo?.[0] ?? keep(before.logo),
     cover: uploaded.cover?.[0] ?? keep(before.cover),
-    photos: [...before.photos.filter((f) => keep(f)), ...(uploaded.photos ?? [])].slice(0, MAX_PHOTOS),
+    photos: [...before.photos.filter((f) => keep(f)), ...added.slice(0, room)],
   };
+  // Uploads that did not fit, and a second cover or logo chosen in the same field: not kept, and deleted after the save.
+  const overflow = added.slice(room);
+  return { look, drop: [...mine].filter((f) => !lookFiles(look).includes(f)), overflow, spare: [...overflow, ...(uploaded.cover ?? []).slice(1), ...(uploaded.logo ?? []).slice(1)] };
+}
+
+function photoStyleQuery(ctx: Ctx): string {
+  const family = ctx.query.get('familia');
+  if (!config.siteFamiliesEnabled || !isFamily(family)) return '';
+  const palette = ctx.query.get('cores') ?? '';
+  return '?familia=' + family + (FAMILY_INFO[family].palettes.includes(palette) ? '&cores=' + palette : '');
 }
 
 async function stepPhotos(ctx: Ctx, d: Draft, errors: Record<string, string>): Promise<Reply> {
   const l = ctx.locale;
   const look = d.data.look ?? presetLook(d.data.business!.trade);
   const media = new Map((await draftMedia(d.id, d.tenant_id)).map((m) => [m.file, m]));
-  const thumb = (f: string, label: string) => {
+  const card = (f: string, name: string, removeLabel: string) => {
     const m = media.get(f);
-    return m ? html`<li class="media-card"><img src="${mediaThumbUrl(m)}" alt=""><label class="check"><input type="checkbox" name="drop_${f}"> ${tr(l, 'Tirar', 'Remove')} ${label}</label></li>` : '';
+    return m ? html`<li class="media-card" data-removable data-name="${name}"><img src="${mediaThumbUrl(m)}" alt="${name}"><p class="media-name">${name}</p>
+      <label class="check removal"><input type="checkbox" name="drop_${f}"> ${removeLabel}</label></li>` : '';
   };
   const inner = html`
     <label>${tr(l, 'Foto de capa: o espaço, uma marquesa, uma cadeira, o seu trabalho', 'Cover photo: the space, a treatment table, a chair, your work')}<input type="file" name="cover" accept="${IMAGE_ACCEPT}"></label>
     <label>${tr(l, `Mais fotos do espaço e do trabalho (até ${MAX_PHOTOS})`, `More photos of the space and your work (up to ${MAX_PHOTOS})`)}<input type="file" name="photos" accept="${IMAGE_ACCEPT}" multiple></label>
     <label>${tr(l, 'Logótipo (opcional)', 'Logo (optional)')}<input type="file" name="logo" accept="${IMAGE_ACCEPT}"></label>
     <small class="mc-hint">${tr(l, 'Ao telemóvel pode tirar a foto na hora. As melhores fotos do Instagram também servem: guarde-as no telemóvel e escolha-as aqui. A localização GPS e outros dados das fotos são removidos.', 'On a phone you can take the photo right away. Your best Instagram photos work too: save them to your phone and pick them here. GPS location and other photo data are removed.')}</small>
-    <ul class="media-grid">${[thumb(look.cover, tr(l, 'a capa', 'the cover')), ...look.photos.map((f) => thumb(f, '')), thumb(look.logo, tr(l, 'o logótipo', 'the logo'))]}</ul>
+    <p class="mc-hint">${tr(l, '«Tirar» só tem efeito quando carregar em Guardar, e pode anular até lá.', '“Remove” only takes effect when you press Save, and you can undo it until then.')}</p>
+    <ul class="media-grid" data-remove="${tr(l, 'Tirar', 'Remove')}" data-undo="${tr(l, 'Anular', 'Undo')}" data-removed="${tr(l, 'Foto retirada', 'Photo removed')}">${[
+      card(look.cover, tr(l, 'Capa', 'Cover'), tr(l, 'Tirar a capa ao guardar', 'Remove the cover when saving')),
+      ...look.photos.map((f, n) => card(f, tr(l, `Foto ${n + 1}`, `Photo ${n + 1}`), tr(l, `Tirar a foto ${n + 1} ao guardar`, `Remove photo ${n + 1} when saving`))),
+      card(look.logo, tr(l, 'Logótipo', 'Logo'), tr(l, 'Tirar o logótipo ao guardar', 'Remove the logo when saving')),
+    ]}</ul>
     <button class="mc-btn mc-btn-secondary" type="submit" name="again" value="1">${tr(l, 'Guardar e ver as fotos', 'Save and see the photos')}</button>`;
+  const query = photoStyleQuery(ctx);
   return stepPage(ctx, d, 'fotos', inner, {
-    errors, multipart: true, submit: tr(l, 'Guardar', 'Save'),
-    intro: html`${tr(l, 'Opcional. Sem fotos, o site usa um topo só com texto e cor.', 'Optional. Without photos, the site uses a top with type and colour only.')} <a href="/criar/3">${tr(l, 'Mudar o estilo', 'Change the style')}</a>`,
+    errors, multipart: true, actionQuery: query, back: query || d.step === 3 ? '/criar/3' + query : '/criar/4', submit: tr(l, 'Guardar', 'Save'), scripts: ['/static/js/signup-team.js'],
+    intro: html`${tr(l, 'Opcional. Sem fotos, o site usa um topo só com texto e cor.', 'Optional. Without photos, the site uses a top with type and colour only.')} <a href="/criar/3${query}">${tr(l, 'Mudar o estilo', 'Change the style')}</a>`,
   });
 }
 
 // --- Where you work -----------------------------------------------------------------------
-function readPlace(body: Record<string, unknown>, d: Draft, errs: FieldErrors): DraftBusiness {
+function readPlace(body: Record<string, unknown>, d: Draft, errs: FieldErrors, locale: Ctx["locale"]): DraftBusiness {
   const b = d.data.business!;
   const place: Place = (PLACES as readonly string[]).includes(String(body.place)) ? (body.place as Place) : 'studio';
   const address = str(body, 'address', errs, { max: 120, required: false });
   const postal = str(body, 'postal_code', errs, { max: 12, required: false });
-  if (postal && !/^\d{4}(-\d{3})?$/.test(postal)) errs.add('postal_code', tr('pt', 'Use o formato 1234-567.', 'Use the format 1234-567.'));
+  if (postal && !/^\d{4}(-\d{3})?$/.test(postal)) errs.add('postal_code', tr(locale, 'Use o formato 1234-567.', 'Use the format 1234-567.'));
   return {
     ...b, place, address, postal_code: postal,
     city: str(body, 'city', errs, { max: 60 }) || b.city,
@@ -650,13 +860,28 @@ export async function signupPreview(ctx: Ctx): Promise<Reply> {
   if (!d?.data.business || !d.data.services || !d.data.team) return redirect('/criar', 302);
   const framed = ctx.query.get('moldura') === '1';
   if (framed) ctx.frameSameOrigin = true;
+  // ?lingua=en|pt shows the preview in that language without changing the person's own.
+  const lingua = ctx.query.get('lingua');
+  if (lingua === 'en' || lingua === 'pt') ctx.locale = lingua;
   const asked = ctx.query.get('tema') ?? '';
   const base = d.data.look ?? presetLook(d.data.business.trade);
   const theme: Direction = (DIRECTIONS as readonly string[]).includes(asked) || asked in LEGACY_THEME ? directionOf(asked) : directionOf(base.theme);
   const askedPalette = ctx.query.get('cores') ?? '';
   const palette = DIRECTION_INFO[theme].palettes.includes(askedPalette) ? askedPalette : DIRECTION_INFO[theme].palettes.includes(base.palette) ? base.palette : DIRECTION_INFO[theme].palettes[0];
-  const look = { ...base, theme, palette };
-  const spec = draftSpec({ ...d, data: { ...d.data, look, slug: d.data.slug || 'previa' } });
+  const family = ctx.query.get('familia');
+  const look: DraftLook = { ...base, theme, palette };
+  if (config.siteFamiliesEnabled && isFamily(family)) {
+    look.family = family;
+    look.scheme = FAMILY_INFO[family].palettes.includes(askedPalette) ? askedPalette : FAMILY_INFO[family].palettes[0];
+  } else if (asked) {
+    delete look.family;
+    delete look.scheme;
+  }
+  // ?ia=<job>&n=<proposal>: an AI proposal of this draft, built by the same code that will build the business.
+  const found = signupAiOn() ? await aiPickFor(d, ctx.query.get('ia'), ctx.query.get('n')) : null;
+  const ai = found?.pick ?? null;
+  if (ai) { look.family = ai.family; look.scheme = ai.scheme; }
+  const spec = draftSpec({ ...d, data: { ...d.data, look, ...(ai ? { ai } : {}), slug: d.data.slug || 'previa' } });
   // No free times exist before the business does: the preview leaves that panel out.
   for (const sec of spec.site.layout.pages[0].sections) if (sec.type === 'hero') sec.data.openings = false;
   const tenant = {
@@ -671,8 +896,10 @@ export async function signupPreview(ctx: Ctx): Promise<Reply> {
   const pics = photos(new Map((await draftMedia(d.id, d.tenant_id)).map((m) => [m.file, m])));
   ctx.tenant = tenant;
   const { body } = renderPage(spec.site.layout.pages[0], { tenant, site: spec.site.layout, l: ctx.locale, services, staff, hours, openings: [], pics });
-  const back = d.step >= 4 ? '/criar/4' : '/criar/3';
-  const bar = framed ? '' : html`<p class="preview-bar" role="status">${tr(ctx.locale, 'Pré-visualização: o site ainda não está publicado.', 'Preview: the site isn’t published yet.')} <a href="${back}">${tr(ctx.locale, 'Voltar', 'Back')}</a></p>`;
+  const back = !ai && config.siteFamiliesEnabled && isFamily(family) ? `/criar/3?familia=${family}&cores=${look.scheme}` : d.step >= 4 && !ai && !asked ? '/criar/4' : '/criar/3';
+  // A proposal made from details the draft no longer has says so, framed or not: it can't be chosen any more.
+  const obsolete = found?.stale ? html`<p class="preview-bar preview-obsolete" role="alert"><strong>${tr(ctx.locale, 'Proposta desatualizada.', 'Out-of-date proposal.')}</strong> ${tr(ctx.locale, 'Foi criada antes de alterar os seus dados e já não pode ser escolhida. Mostramos o site com os dados atuais.', 'It was made before you changed your details and can no longer be chosen. The site is shown with your current details.')} ${framed ? '' : html`<a href="${back}">${tr(ctx.locale, 'Pedir de novo', 'Ask again')}</a>`}</p>` : '';
+  const bar = framed ? obsolete : html`${obsolete}<p class="preview-bar" role="status">${tr(ctx.locale, 'Pré-visualização: o site ainda não está publicado.', 'Preview: the site isn’t published yet.')} <a href="${back}">${tr(ctx.locale, 'Voltar', 'Back')}</a></p>`;
   const page = sitePage(ctx, { title: spec.name, body: html`${bar}${body}`, bodyClass: 'home', css: pics.css(), noindex: true });
   ctx.tenant = null;
   return htmlReply(page, 200, { 'cache-control': 'private, no-store' });
@@ -685,7 +912,7 @@ async function stepPublish(ctx: Ctx, d: Draft, errors: Record<string, string>, v
   const slug = String(values?.slug ?? d.data.slug ?? suggestSlug(b.name));
   const inner = html`
     <label>${tr(l, 'Endereço do site', 'Website address')}
-      <span class="slug-field"><input name="slug" value="${slug}" maxlength="40" required pattern="[a-z0-9-]{2,40}" autocapitalize="off" spellcheck="false" class="js-slug"><span class="slug-domain">.${config.platformDomain}</span></span>
+      <span class="slug-field"><input name="slug" value="${slug}" maxlength="40" minlength="2" required pattern="[a-z0-9]+(-[a-z0-9]+)*" autocapitalize="off" spellcheck="false" class="js-slug"><span class="slug-domain">.${config.platformDomain}</span></span>
       <small class="js-slug-status" aria-live="polite">${tr(l, 'Letras minúsculas, números e hífenes. Mais tarde pode usar o seu próprio domínio.', 'Lowercase letters, digits and hyphens. Later you can use your own domain.')}</small>
       ${fieldErr(ctx, errors, 'slug')}</label>
     <section class="mc-panel summary-panel"><h2 class="mc-h3">${tr(l, 'O que acontece a seguir', 'What happens next')}</h2>

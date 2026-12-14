@@ -13,6 +13,7 @@ import { log } from '../lib/log.ts';
 import { invalidateTenantCache, type Page, type SiteConfig, type SiteDesign, type Tenant, type TenantContent, type TenantTheme } from './tenants.ts';
 import { DIRECTIONS, DIRECTION_INFO, LEGACY_THEME, PALETTES, directionOf, fontPairFor, type Direction } from './design.ts';
 import { SECTION_ID_RE, checkSection, newSectionId, type Obj, type Section, type SectionType } from './sections.ts';
+import { FAMILY_INFO, familyDesignOf, familyVariants } from './families.ts';
 
 export interface SiteVersion {
   id: string;
@@ -30,6 +31,10 @@ export interface SiteVersion {
   /** Drafts: saved changes so far, and when the first one was made. */
   changes: number;
   started_at: Date | null;
+  /** Drafts: the revision (draft_revisions.seq) the draft shows now. Moves back and forth with undo and redo. */
+  head: number;
+  /** Drafts: how many times the draft was written (saves, undos, redos). Only goes up: the token an edit presents. */
+  rev: number;
 }
 
 /** What a version holds. */
@@ -139,7 +144,12 @@ function convertOldSite(raw: Obj, content: TenantContent, theme: TenantTheme, fo
 export function checkSite(raw: unknown, opts: { isPhoto?: (v: string) => boolean; dropInvalid?: boolean; strict?: boolean; legacy?: TenantTheme } = {}): { site: SiteConfig; problems: string[] } {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Obj;
   const problems: string[] = [];
-  const design = designOf(o, opts.legacy, problems);
+  // A design family (schema 3) keeps direction and font set to its closest direction, for code that only knows those.
+  const fam = familyDesignOf((o.design && typeof o.design === 'object' ? o.design : {}) as Obj, problems);
+  const design: SiteDesign = fam
+    ? { direction: FAMILY_INFO[fam.family].legacy, palette: 'custom', font: fontPairFor(FAMILY_INFO[fam.family].legacy, undefined), ...fam }
+    : designOf(o, opts.legacy, problems);
+  const sectionOpts = fam ? { ...opts, variants: (t: SectionType) => familyVariants(fam.family, t), coerceVariant: !!opts.dropInvalid } : opts;
   const pagesIn = list(o.pages);
   if (pagesIn.length > MAX_PAGES) problems.push(`pages: at most ${MAX_PAGES}`);
   const slugs = new Set<string>();
@@ -159,7 +169,7 @@ export function checkSite(raw: unknown, opts: { isPhoto?: (v: string) => boolean
     if (sectionsIn.length > MAX_SECTIONS) problems.push(`${at}sections: at most ${MAX_SECTIONS}`);
     const sections: Section[] = [];
     for (const [j, rs] of sectionsIn.slice(0, MAX_SECTIONS).entries()) {
-      const r = checkSection(rs, `${at}sections[${j}].`, opts);
+      const r = checkSection(rs, `${at}sections[${j}].`, sectionOpts);
       problems.push(...r.problems);
       if (!r.section || (opts.dropInvalid && r.problems.length)) continue;
       if (ids.has(r.section.id)) r.section.id = newSectionId();
@@ -171,7 +181,7 @@ export function checkSite(raw: unknown, opts: { isPhoto?: (v: string) => boolean
     pages.push({ id: typeof p.id === 'string' && SECTION_ID_RE.test(p.id) ? p.id : i === 0 ? 'home' : newSectionId(), slug, title_pt, title_en: str(p, 'title_en', 60), show_in_nav: i > 0 && p.show_in_nav !== false, sections });
   }
   if (!pages.length || pages[0].slug !== '') pages.unshift({ id: 'home', slug: '', title_pt: 'Início', title_en: 'Home', show_in_nav: false, sections: [] });
-  return { site: { schema: 2, design, pages }, problems };
+  return { site: { schema: fam ? 3 : 2, design, pages }, problems };
 }
 
 /**
@@ -255,11 +265,13 @@ async function lockTenant(tx: Tx, tenantId: string): Promise<void> {
  */
 export async function saveDraft(
   tenantId: string, change: (current: SiteFields) => SiteFields, by: string,
-  after?: (tx: Tx, before: SiteFields, next: SiteFields) => Promise<void>,
+  after?: ((tx: Tx, before: SiteFields, next: SiteFields) => Promise<void>) | null,
+  opts: { expect?: DraftToken; source?: string } = {},
 ): Promise<SiteVersion> {
   return sql.begin(async (tx) => {
     await lockTenant(tx, tenantId);
     const draft = await draftVersion(tenantId, tx);
+    if (opts.expect && !sameToken(opts.expect, draftToken(draft))) throw new StaleDraftError();
     const base = draft ?? (await publishedVersion(tenantId, tx));
     // A tenant created before it had any version starts from its live fields.
     const [live] = base ? [base] : await tx<SiteVersion[]>`select name, content, theme, site from tenants where id = ${tenantId}`;
@@ -270,41 +282,125 @@ export async function saveDraft(
     next.site = checked.site;
     let v: SiteVersion;
     if (draft) {
+      // A draft from before the history existed (or after a publish cleared it) starts its history here.
+      const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from draft_revisions where draft_id = ${draft.id}`;
+      if (!n) await recordRevision(tx, tenantId, draft.id, draft.head, before, 'base', by);
+      // Saving after an undo drops what could have been redone.
+      await tx`delete from draft_revisions where draft_id = ${draft.id} and seq > ${draft.head}`;
       [v] = await tx<SiteVersion[]>`
         update site_versions set name = ${next.name}, content = ${tx.json(next.content as never)}, theme = ${tx.json(next.theme as never)},
-          site = ${tx.json(next.site as never)}, created_by = ${by}, created_at = now(), changes = changes + 1
+          site = ${tx.json(next.site as never)}, created_by = ${by}, created_at = now(), changes = changes + 1, head = ${draft.head + 1}, rev = rev + 1
         where id = ${draft.id} returning *`;
+      await recordRevision(tx, tenantId, draft.id, draft.head + 1, next, opts.source ?? 'edit', by);
+      await tx`delete from draft_revisions where draft_id = ${draft.id} and seq < ${draft.head + 1 - KEEP_DRAFT_REVISIONS}`;
     } else {
       [v] = await tx<SiteVersion[]>`
-        insert into site_versions (tenant_id, number, status, name, content, theme, site, created_by, changes, started_at)
+        insert into site_versions (tenant_id, number, status, name, content, theme, site, created_by, changes, started_at, head, rev)
         values (${tenantId}, ${await nextNumber(tx, tenantId)}, 'draft', ${next.name}, ${tx.json(next.content as never)},
-          ${tx.json(next.theme as never)}, ${tx.json(next.site as never)}, ${by}, 1, now())
+          ${tx.json(next.theme as never)}, ${tx.json(next.site as never)}, ${by}, 1, now(), 1, 1)
         returning *`;
+      await recordRevision(tx, tenantId, v.id, 0, before, 'base', by);
+      await recordRevision(tx, tenantId, v.id, 1, next, opts.source ?? 'edit', by);
     }
     if (after) await after(tx, before, next);
     return v;
   });
 }
 
-export async function discardDraft(tenantId: string): Promise<boolean> {
-  const r = await sql`delete from site_versions where tenant_id = ${tenantId} and status = 'draft'`;
-  return r.count > 0;
+// --- Draft history: one undo and redo for everything that changes the draft -----------------
+const KEEP_DRAFT_REVISIONS = 60;
+
+/**
+ * What an edit was based on: which draft (none: '') and its write generation.
+ * Not the history position: after an undo and a new edit the position repeats
+ * for a different state, while the generation never does.
+ */
+export interface DraftToken { draftId: string; rev: number }
+export const draftToken = (v: Pick<SiteVersion, 'id' | 'rev'> | null | undefined): DraftToken => ({ draftId: v?.id ?? '', rev: v?.rev ?? 0 });
+const sameToken = (a: DraftToken, b: DraftToken): boolean => a.draftId === b.draftId && a.rev === b.rev;
+
+/** The draft changed (another tab, another person, an undo) since the state a save was based on. */
+export class StaleDraftError extends Error {
+  constructor() { super('The draft has changed since this edit was prepared'); }
+}
+
+async function recordRevision(tx: Tx, tenantId: string, draftId: string, seq: number, f: SiteFields, source: string, by: string): Promise<void> {
+  await tx`
+    insert into draft_revisions (tenant_id, draft_id, seq, name, content, theme, site, source, created_by)
+    values (${tenantId}, ${draftId}, ${seq}, ${f.name}, ${tx.json(f.content as never)}, ${tx.json(f.theme as never)}, ${tx.json(f.site as never)}, ${source}, ${by})
+    on conflict (draft_id, seq) do update set name = excluded.name, content = excluded.content, theme = excluded.theme, site = excluded.site,
+      source = excluded.source, created_by = excluded.created_by, created_at = now()`;
+}
+
+/** What the editor is working on right now: the draft, or what is published if there is none, with its token. */
+export async function workingFields(tenantId: string): Promise<{ fields: SiteFields; token: DraftToken }> {
+  const draft = await draftVersion(tenantId);
+  const base = draft ?? (await publishedVersion(tenantId));
+  const [live] = base ? [base] : await sql<SiteVersion[]>`select name, content, theme, site from tenants where id = ${tenantId}`;
+  return { fields: fieldsOf(live), token: draftToken(draft) };
+}
+
+/** Where the draft stands in its history. */
+export async function draftSteps(tenantId: string): Promise<DraftToken & { undo: boolean; redo: boolean }> {
+  const draft = await draftVersion(tenantId);
+  if (!draft) return { draftId: '', rev: 0, undo: false, redo: false };
+  const [r] = await sql<{ lo: number | null; hi: number | null }[]>`select min(seq)::int as lo, max(seq)::int as hi from draft_revisions where tenant_id = ${tenantId} and draft_id = ${draft.id}`;
+  return { ...draftToken(draft), undo: r.lo !== null && r.lo < draft.head, redo: r.hi !== null && r.hi > draft.head };
+}
+
+/**
+ * Undo (-1) or redo (+1): the draft takes the neighbouring revision whole
+ * (texts, photos, design, business details). Returns null when there is
+ * nothing in that direction. Refuses if `expect` names an older state.
+ */
+export async function stepDraft(tenantId: string, dir: -1 | 1, by: string, expect?: DraftToken): Promise<SiteVersion | null> {
+  return sql.begin(async (tx) => {
+    await lockTenant(tx, tenantId);
+    const draft = await draftVersion(tenantId, tx);
+    if (expect && !sameToken(expect, draftToken(draft))) throw new StaleDraftError();
+    if (!draft) return null;
+    // tenant_id in the WHERE: another business's revisions are never found.
+    const [r] = await tx<(SiteFields & { seq: number })[]>`select seq, name, content, theme, site from draft_revisions where tenant_id = ${tenantId} and draft_id = ${draft.id} and seq = ${draft.head + dir}`;
+    if (!r) return null;
+    const [v] = await tx<SiteVersion[]>`
+      update site_versions set name = ${r.name}, content = ${tx.json(r.content as never)}, theme = ${tx.json(r.theme as never)}, site = ${tx.json(r.site as never)},
+        head = ${r.seq}, rev = rev + 1, created_by = ${by}, created_at = now(), changes = greatest(changes + ${dir}, 0)
+      where id = ${draft.id} returning *`;
+    return v;
+  });
+}
+
+/** Throws the draft away. With `expect`, only the draft the confirmation was shown for: a newer one is kept (StaleDraftError). */
+export async function discardDraft(tenantId: string, expect?: DraftToken): Promise<boolean> {
+  return sql.begin(async (tx) => {
+    await lockTenant(tx, tenantId);
+    if (expect && !sameToken(expect, draftToken(await draftVersion(tenantId, tx)))) throw new StaleDraftError();
+    const r = await tx`delete from site_versions where tenant_id = ${tenantId} and status = 'draft'`;
+    return r.count > 0;
+  });
 }
 
 async function makeLive(tx: Tx, tenantId: string, v: SiteVersion, userId: string | null, action: string): Promise<void> {
   await tx`update site_versions set status = 'archived' where tenant_id = ${tenantId} and status = 'published' and id <> ${v.id}`;
   await tx`update site_versions set status = 'published', published_at = now() where id = ${v.id}`;
+  // What went live is no longer a draft: its undo history ends here.
+  await tx`delete from draft_revisions where tenant_id = ${tenantId} and draft_id = ${v.id}`;
   const f = fieldsOf(v);
   await tx`update tenants set name = ${f.name}, content = ${tx.json(f.content as never)}, theme = ${tx.json(f.theme as never)},
     site = ${tx.json(f.site as never)}, updated_at = now() where id = ${tenantId}`;
   await tx`insert into audit_log (tenant_id, user_id, action, details) values (${tenantId}, ${userId}, ${action}, ${tx.json({ version: v.number } as never)})`;
 }
 
-/** Publishes the draft. Returns null if there is no draft. */
-export async function publishDraft(tenantId: string, userId: string | null): Promise<SiteVersion | null> {
+/**
+ * Publishes the draft. Returns null if there is no draft. With `expect`, only
+ * the draft as the owner last saw it: if it has changed since (another tab),
+ * nothing is published (StaleDraftError).
+ */
+export async function publishDraft(tenantId: string, userId: string | null, expect?: DraftToken): Promise<SiteVersion | null> {
   const v = await sql.begin(async (tx) => {
     await lockTenant(tx, tenantId);
     const draft = await draftVersion(tenantId, tx);
+    if (expect && !sameToken(expect, draftToken(draft))) throw new StaleDraftError();
     if (!draft) return null;
     await makeLive(tx, tenantId, draft, userId, 'site.publish');
     return draft;
@@ -364,7 +460,7 @@ export async function convertToSchema2(tenantId: string, by: string): Promise<{ 
   return sql.begin(async (tx) => {
     await lockTenant(tx, tenantId);
     const out = { published: false, draft: false };
-    const isV2 = (site: unknown) => !!site && typeof site === 'object' && (site as Obj).schema === 2;
+    const isV2 = (site: unknown) => !!site && typeof site === 'object' && Number((site as Obj).schema) >= 2;
     const current = await publishedVersion(tenantId, tx);
     if (current && !isV2(current.site)) {
       const f = fieldsOf(current);

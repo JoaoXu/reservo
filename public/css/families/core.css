@@ -1,0 +1,159 @@
+/* Design families: what they share. Fonts, the token contract, the page
+   reset, buttons, section bands and the sections that look alike in every
+   family (FAQ, reviews, history, text with image, announcement, video).
+   Each family's own stylesheet (css/families/<family>.css) follows this one.
+
+   Tokens come from the page's nonce'd style block (web/families/index.ts):
+   --bg --bg2 --surface --text --text2 --muted --accent --on-accent --border
+   --display --body --space. Everything here is written against them. */
+
+@font-face { font-family: "Instrument Sans"; src: url("/static/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Instrument Serif"; src: url("/static/fonts/instrument-serif.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Bodoni Moda"; src: url("/static/fonts/bodoni-moda.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: "Space Grotesk"; src: url("/static/fonts/space-grotesk.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/static/fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Schibsted Grotesk"; src: url("/static/fonts/schibsted-grotesk.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: "Cormorant Garamond"; src: url("/static/fonts/cormorant-garamond.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Fraunces"; src: url("/static/fonts/fraunces.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Jost"; src: url("/static/fonts/jost.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Newsreader"; src: url("/static/fonts/newsreader.woff") format("woff"); font-weight: 300 600; font-display: swap; }
+@font-face { font-family: "Figtree"; src: url("/static/fonts/figtree.woff") format("woff"); font-weight: 300 900; font-display: swap; }
+@font-face { font-family: "Oswald"; src: url("/static/fonts/oswald.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Sora"; src: url("/static/fonts/sora.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+
+@view-transition { navigation: auto; }
+
+.fam {
+  --wrap: 1320px;
+  --gutter: clamp(20px, 4.5vw, 64px);
+  --sec: calc(clamp(64px, 10vw, 148px) * var(--space, 1));
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* Pages built from sections (home and the business's own pages). Booking,
+   legal and error pages keep css/site/base.css for their bodies. */
+body.fam-page { margin: 0; background: var(--bg); color: var(--text); font: 400 1rem/1.6 var(--body); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overflow-x: clip; }
+/* The reset is written with :where() so it weighs nothing: any class in a
+   family's stylesheet overrides it without a specificity contest. */
+.fam-page *, .fam-page *::before, .fam-page *::after { box-sizing: border-box; }
+:where(.fam-page) :where(h1, h2, h3, p, ul, ol, dl, dd, figure, blockquote) { margin: 0; padding: 0; }
+:where(.fam-page) :where(ul, ol) { list-style: none; }
+/* A cropped photograph keeps its upper middle (where faces are) unless the owner framed it. */
+:where(.fam-page) img { display: block; max-width: 100%; height: auto; object-position: 50% 32%; }
+:where(.fam-page) a { color: inherit; }
+:where(.fam-page) table { border-collapse: collapse; }
+.fam :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.fam-page ::selection { background: var(--accent); color: var(--on-accent); }
+
+.fam .wrap { width: min(100% - 2 * var(--gutter), var(--wrap)); margin-inline: auto; }
+.fam-page .skip { position: absolute; left: -9999px; top: 8px; z-index: 100; padding: 10px 14px; background: var(--text); color: var(--bg); }
+.fam-page .skip:focus { left: 8px; }
+.fam-page .preview-bar { margin: 0; padding: 8px var(--gutter); background: var(--text); color: var(--bg); font-size: 0.875rem; text-align: center; }
+.fam-page .preview-bar a { color: inherit; }
+
+.f-sec { padding-block: var(--sec); }
+.f-h2 { font: 500 clamp(2rem, 4.6vw, 3.75rem)/1.02 var(--display); letter-spacing: -0.03em; text-wrap: balance; overflow-wrap: break-word; }
+.f-lede { color: var(--text2); font-size: 1.125rem; max-width: 56ch; margin-top: 16px; }
+
+.f-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 28px; background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); border-radius: var(--r-btn, 0); font: 600 1rem/1 var(--body); text-decoration: none; transition: background 0.2s, color 0.2s, border-color 0.2s; }
+.f-btn:hover { background: color-mix(in oklch, var(--accent) 84%, var(--text)); border-color: color-mix(in oklch, var(--accent) 84%, var(--text)); }
+.fam-page a.f-btn { color: var(--on-accent); }
+.fam-page a.f-btn--ghost { background: transparent; color: var(--text); border-color: color-mix(in oklch, var(--text) 45%, transparent); }
+.fam-page a.f-btn--ghost:hover { background: color-mix(in oklch, var(--text) 10%, transparent); border-color: var(--text); }
+.fam-page a.f-btn--invert { background: var(--on-accent); color: var(--accent); border-color: var(--on-accent); }
+.fam-page a.f-btn--invert:hover { background: color-mix(in oklch, var(--on-accent) 88%, var(--accent)); }
+
+/* Section bands the owner can choose. The --k-* copies are the page's own
+   colours, so a band can swap text and background without a circular reference. */
+.fam-page [data-bg="surface"] { background: var(--bg2); }
+.fam-page [data-bg="ink"] {
+  --bg: var(--k-text); --bg2: color-mix(in oklch, var(--k-text) 90%, var(--k-bg)); --surface: color-mix(in oklch, var(--k-text) 84%, var(--k-bg));
+  --text: var(--k-bg); --text2: color-mix(in oklch, var(--k-bg) 82%, var(--k-text)); --muted: color-mix(in oklch, var(--k-bg) 70%, var(--k-text));
+  --border: color-mix(in oklch, var(--k-bg) 24%, var(--k-text)); --accent: var(--k-bg); --on-accent: var(--k-text);
+  background: var(--bg); color: var(--text);
+}
+.fam-page [data-bg="accent"] {
+  --bg: var(--k-accent); --bg2: color-mix(in oklch, var(--k-accent) 90%, var(--k-on-accent)); --surface: color-mix(in oklch, var(--k-accent) 84%, var(--k-on-accent));
+  --text: var(--k-on-accent); --text2: var(--k-on-accent); --muted: var(--k-on-accent);
+  --border: color-mix(in oklch, var(--k-on-accent) 35%, var(--k-accent)); --accent: var(--k-on-accent); --on-accent: var(--k-accent);
+  background: var(--bg); color: var(--text);
+}
+
+/* A quiet second action beside a button (WhatsApp): an underlined word */
+.fam-page a.f-quiet { display: inline-flex; align-items: center; min-height: 44px; font: 500 0.9375rem/1.2 var(--body); color: var(--text2); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+.fam-page a.f-quiet:hover { color: var(--text); }
+
+/* A phone's header: the other language and the menu. Hidden on wider screens. */
+.f-phone { display: none; }
+@media (max-width: 820px) {
+  .f-phone { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  .fam .f-lang { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; font: 500 0.875rem/1 var(--body); letter-spacing: 0.02em; text-decoration: none; color: var(--text); }
+  .f-menu summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px 0 10px; cursor: pointer; list-style: none; font: 500 0.9375rem/1 var(--body); color: var(--text); }
+  .f-menu summary::-webkit-details-marker { display: none; }
+  .f-menu[open] summary { text-decoration: underline; text-underline-offset: 5px; }
+  .f-menu nav { position: absolute; inset: 100% 0 auto 0; z-index: 60; display: grid; padding: 4px var(--gutter) 18px; background: var(--k-bg); border-bottom: 1px solid var(--border); box-shadow: 0 24px 40px rgb(0 0 0 / 0.18); }
+  .fam .f-menu nav a { padding: 15px 0; border-top: 1px solid var(--border); font: 500 1.25rem/1.2 var(--display); letter-spacing: -0.015em; text-decoration: none; color: var(--k-text); }
+  .f-menu nav a:first-child { border-top: 0; }
+}
+
+/* The booking button that follows a phone's thumb. It appears only while no
+   booking button of the page itself is in view (js/site.js adds .is-on), so
+   there is one booking action on screen at a time. */
+.f-sticky { display: none; }
+@media (max-width: 820px) {
+  .f-sticky { display: flex; position: fixed; inset: auto 12px calc(12px + env(safe-area-inset-bottom)) 12px; z-index: 40; min-height: 54px; align-items: center; justify-content: center; background: var(--k-accent); font: 600 1rem/1 var(--body); text-decoration: none; border-radius: var(--r-btn, 0); box-shadow: 0 10px 30px rgb(0 0 0 / 0.3); transform: translateY(140%); visibility: hidden; transition: transform 0.28s var(--ease), visibility 0s 0.28s; }
+  .f-sticky.is-on { transform: none; visibility: visible; transition: transform 0.28s var(--ease); }
+  .fam-page a.f-sticky { color: var(--k-on-accent); }
+  body.fam-page { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
+}
+
+/* One entrance, on load: the hero's lines rise. No scroll effects. */
+@keyframes f-rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+@keyframes f-settle { from { transform: scale(1.07); } to { transform: none; } }
+
+/* ---------- Sections shared by every family ---------- */
+.cm-split { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: clamp(28px, 6vw, 96px); align-items: start; }
+.cm-q { border-top: 1px solid var(--border); }
+.cm-q:last-child { border-bottom: 1px solid var(--border); }
+.cm-q summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 24px; padding: 20px 0; font: 500 1.1875rem/1.3 var(--display); letter-spacing: -0.01em; }
+.cm-q summary::-webkit-details-marker { display: none; }
+.cm-q summary::after { content: "+"; flex: none; font: 400 1.5rem/1 var(--body); color: var(--muted); transition: transform 0.25s var(--ease); }
+.cm-q[open] summary::after { transform: rotate(45deg); }
+.cm-q p { color: var(--text2); max-width: 62ch; padding-bottom: 20px; }
+.cm-q p + p { margin-top: -8px; }
+
+.cm-quotes { display: grid; gap: clamp(32px, 5vw, 64px); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); margin-top: clamp(28px, 4vw, 56px); }
+.cm-quotes blockquote p { font: 400 clamp(1.375rem, 2.2vw, 1.875rem)/1.28 var(--display); letter-spacing: -0.015em; text-wrap: pretty; }
+.cm-quote-by { margin-top: 16px; color: var(--muted); font-size: 0.9375rem; }
+.cm-quote-by span { margin-left: 10px; }
+
+.cm-timeline { display: grid; gap: 0; margin-top: clamp(28px, 4vw, 56px); border-top: 1px solid var(--border); }
+.cm-timeline li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 6fr) minmax(0, 4fr); gap: clamp(16px, 4vw, 56px); padding: 28px 0; border-bottom: 1px solid var(--border); align-items: start; }
+.cm-when { font: 500 1.125rem/1.3 var(--display); color: var(--muted); font-variant-numeric: tabular-nums; }
+.cm-timeline h3 { font: 500 1.375rem/1.2 var(--display); letter-spacing: -0.015em; margin-bottom: 8px; }
+.cm-timeline p { color: var(--text2); max-width: 56ch; }
+.cm-timeline-photo { aspect-ratio: 4 / 3; object-fit: cover; width: 100%; }
+
+.cm-ti-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(28px, 6vw, 96px); align-items: center; }
+.cm-ti.is-flip .cm-ti-media { order: 2; }
+.cm-ti.no-photo .cm-ti-grid { grid-template-columns: minmax(0, 760px); }
+.cm-ti-photo { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; }
+.cm-ti-text { display: grid; gap: 20px; justify-items: start; }
+.cm-ti-text p { color: var(--text2); max-width: 54ch; }
+.cm-ti-text p + p { margin-top: 0.9em; }
+
+.cm-bar { margin: 0; padding: 10px var(--gutter); background: var(--accent); color: var(--on-accent); text-align: center; font: 500 0.9375rem/1.4 var(--body); }
+.fam-page .cm-bar a { color: inherit; }
+.cm-notice p { border: 1px solid var(--text); padding: clamp(20px, 3vw, 36px); font: 500 clamp(1.125rem, 2vw, 1.5rem)/1.3 var(--display); }
+.cm-video .f-h2 { margin-bottom: clamp(24px, 4vw, 48px); }
+.cm-video-frame { aspect-ratio: 16 / 9; background: var(--bg2); }
+.cm-video-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+
+@media (max-width: 820px) {
+  .cm-split, .cm-ti-grid { grid-template-columns: minmax(0, 1fr); }
+  .cm-ti.is-flip .cm-ti-media { order: 0; }
+  .cm-timeline li { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fam *, .fam *::before, .fam *::after { animation: none !important; transition: none !important; }
+}

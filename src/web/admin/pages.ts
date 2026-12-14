@@ -6,11 +6,11 @@ import { html, type SafeHtml } from '../../lib/html.ts';
 import { HttpError, readBody, redirect, type Ctx, type Reply } from '../../http/core.ts';
 import { listServices, listStaff } from '../../domain/bookings.ts';
 import { listMedia } from '../../domain/media.ts';
-import { SiteError, saveDraft } from '../../domain/sites.ts';
-import { addSection, deleteSection, duplicateSection, findSection, moveSection, saveSection, undoSection, undoable, updatePage } from '../../domain/site-edit.ts';
-import { SECTION_SPECS, SECTION_TYPES, type Section, type SectionType } from '../../domain/sections.ts';
+import { SiteError } from '../../domain/sites.ts';
+import { addSection, deleteSection, duplicateSection, findSection, moveSection, saveSection, siteVariants, undoSection, undoable, updatePage } from '../../domain/site-edit.ts';
+import { SECTION_TYPES, type Section, type SectionType } from '../../domain/sections.ts';
 import type { Page, SiteConfig } from '../../domain/tenants.ts';
-import { ID_RE, editorState, guard, moveButton, problemsBox, siteShell } from './site.ts';
+import { ID_RE, editorState, fresh, guard, moveButton, problemsBox, saveCtxDraft, siteShell } from './site.ts';
 import { problemText, readSectionFields, sectionFields, sectionSummary, sectionTypeName, variantName, variantSketch, type FormSources } from './fields.ts';
 import { csrfField, tr } from './layout.ts';
 
@@ -80,7 +80,7 @@ export async function pageSave(ctx: Ctx): Promise<Reply> {
   const body = await readBody(ctx);
   const l = ctx.locale;
   try {
-    await guard(() => saveDraft(ctx.tenant!.id, (cur) => ({
+    await guard(() => saveCtxDraft(ctx, (cur) => ({
       ...cur,
       site: updatePage(cur.site, pid, {
         title_pt: String(body.title_pt ?? '').trim().slice(0, 60), title_en: String(body.title_en ?? '').trim().slice(0, 60),
@@ -106,7 +106,7 @@ export async function sectionChooser(ctx: Ctx): Promise<Reply> {
   const body = html`<p class="muted">${tr(l, 'Escolha o tipo de secção e a disposição. O conteúdo preenche-se a seguir.', 'Choose the kind of section and its layout. You fill in the content next.')}</p>
   <form method="post" action="/admin/site/pages/${page.id}/sections" class="form">${csrfField(ctx)}
     ${SECTION_TYPES.map((type) => html`<fieldset class="type-choice"><legend>${sectionTypeName(type, l)}</legend>
-      <div class="variant-choices">${SECTION_SPECS[type].variants.map((v) => html`<label class="variant-choice">
+      <div class="variant-choices">${siteVariants(state.site, type).map((v) => html`<label class="variant-choice">
         <input type="radio" name="kind" value="${type}:${v}" required>${variantSketch(type, v)}<span>${variantName(type, v, l)}</span></label>`)}</div>
     </fieldset>`)}
     <div class="sticky-actions"><button class="btn" type="submit">${tr(l, 'Adicionar e editar', 'Add and edit')}</button></div>
@@ -128,9 +128,10 @@ export async function sectionAdd(ctx: Ctx): Promise<Reply> {
   const { pid } = ids(ctx);
   const body = await readBody(ctx);
   const [type, variant] = String(body.kind ?? '').split(':') as [SectionType, string];
-  if (!(SECTION_TYPES as readonly string[]).includes(type) || !SECTION_SPECS[type].variants.includes(variant)) return redirect(`/admin/site/pages/${pid}/add`);
+  if (!(SECTION_TYPES as readonly string[]).includes(type)) return redirect(`/admin/site/pages/${pid}/add`);
   let sid = '';
-  await guard(() => saveDraft(ctx.tenant!.id, (cur) => {
+  await guard(() => saveCtxDraft(ctx, (cur) => {
+    if (!siteVariants(cur.site, type).includes(variant)) throw new HttpError(400, tr(ctx.locale, 'Disposição inválida.', 'Invalid layout.'));
     const r = addSection(cur.site, pid, type, variant);
     sid = r.section.id;
     return { ...cur, site: r.site };
@@ -161,8 +162,8 @@ export async function sectionEditor(ctx: Ctx, rejected?: { section: Section; pro
   const body = html`
   ${rejected ? problemsBox(ctx, rejected.problems.map((p) => problemText(s.type, p, l))) : ''}
   <form method="post" action="${base}" class="form section-form">${csrfField(ctx)}
-    ${SECTION_SPECS[s.type].variants.length > 1 ? html`<fieldset><legend>${tr(l, 'Disposição', 'Layout')}</legend>
-      <div class="variant-choices">${SECTION_SPECS[s.type].variants.map((v) => html`<label class="variant-choice">
+    ${siteVariants(state.site, s.type).length > 1 ? html`<fieldset><legend>${tr(l, 'Disposição', 'Layout')}</legend>
+      <div class="variant-choices">${siteVariants(state.site, s.type).map((v) => html`<label class="variant-choice">
         <input type="radio" name="variant" value="${v}" ${s.variant === v ? 'checked' : ''}>${variantSketch(s.type, v)}<span>${variantName(s.type, v, l)}</span></label>`)}</div>
     </fieldset>` : html`<input type="hidden" name="variant" value="${s.variant}">`}
     <label class="check"><input type="checkbox" name="visible" ${s.visible ? 'checked' : ''}> ${tr(l, 'Mostrar esta secção no site', 'Show this section on the site')}</label>
@@ -191,7 +192,7 @@ export async function sectionSave(ctx: Ctx): Promise<Reply> {
     background: body.background === undefined ? current.background : (String(body.background) as Section['background']),
   };
   try {
-    await saveSection(ctx.tenant!.id, pid, sid, () => next, ctx.session!.name);
+    await fresh(ctx, (expect) => saveSection(ctx.tenant!.id, pid, sid, () => next, ctx.session!.name, expect));
   } catch (err) {
     if (!(err instanceof SiteError)) throw err;
     return sectionEditor(ctx, { section: { ...current, ...next }, problems: err.problems });
@@ -203,7 +204,7 @@ export async function sectionMove(ctx: Ctx): Promise<Reply> {
   const { pid, sid } = ids(ctx);
   const body = await readBody(ctx);
   const dir = body.dir === 'up' ? 'up' : 'down';
-  await guard(() => saveDraft(ctx.tenant!.id, (cur) => {
+  await guard(() => saveCtxDraft(ctx, (cur) => {
     if (!findSection(cur.site, pid, sid)) throw new SiteError(['section not found']);
     return { ...cur, site: moveSection(cur.site, pid, sid, dir) };
   }, ctx.session!.name));
@@ -212,13 +213,13 @@ export async function sectionMove(ctx: Ctx): Promise<Reply> {
 
 export async function sectionToggle(ctx: Ctx): Promise<Reply> {
   const { pid, sid } = ids(ctx);
-  await guard(() => saveSection(ctx.tenant!.id, pid, sid, (s) => ({ visible: !s.visible }), ctx.session!.name));
+  await guard(() => fresh(ctx, (expect) => saveSection(ctx.tenant!.id, pid, sid, (s) => ({ visible: !s.visible }), ctx.session!.name, expect)));
   return (await editorReturn(ctx, pid, sid, 'draft')) ?? redirect(`/admin/site/pages/${pid}?ok=draft`);
 }
 
 export async function sectionUndo(ctx: Ctx): Promise<Reply> {
   const { pid, sid } = ids(ctx);
-  const done = await guard(() => undoSection(ctx.tenant!.id, pid, sid, ctx.session!.name));
+  const done = await guard(() => fresh(ctx, (expect) => undoSection(ctx.tenant!.id, pid, sid, ctx.session!.name, expect)));
   const toEditor = await editorReturn(ctx, pid, sid, done ? 'undone' : 'nothing_to_undo');
   if (toEditor) return toEditor;
   const back = String(ctx.req.headers.referer ?? '').includes(`/sections/${sid}`) ? `/admin/site/pages/${pid}/sections/${sid}` : `/admin/site/pages/${pid}`;
@@ -244,7 +245,7 @@ export async function sectionDelete(ctx: Ctx): Promise<Reply> {
   const { pid, sid } = ids(ctx);
   const body = await readBody(ctx);
   if (body.confirm !== '1') return redirect(`/admin/site/pages/${pid}/sections/${sid}/delete`);
-  await guard(() => saveDraft(ctx.tenant!.id, (cur) => {
+  await guard(() => saveCtxDraft(ctx, (cur) => {
     if (!findSection(cur.site, pid, sid)) throw new SiteError(['section not found']);
     return { ...cur, site: deleteSection(cur.site, pid, sid) };
   }, ctx.session!.name));
@@ -255,7 +256,7 @@ export async function sectionDelete(ctx: Ctx): Promise<Reply> {
 export async function sectionDuplicate(ctx: Ctx): Promise<Reply> {
   const { pid, sid } = ids(ctx);
   let copy = '';
-  await guard(() => saveDraft(ctx.tenant!.id, (cur) => {
+  await guard(() => saveCtxDraft(ctx, (cur) => {
     const r = duplicateSection(cur.site, pid, sid);
     copy = r.section.id;
     return { ...cur, site: r.site };

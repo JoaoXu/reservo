@@ -11,6 +11,7 @@ import type { Service, Staff } from '../domain/bookings.ts';
 import { publicAddress, type Page, type SiteConfig, type Tenant } from '../domain/tenants.ts';
 import { youtubeId, type Obj, type Section } from '../domain/sections.ts';
 import { displayPhone, whatsappLink } from './layout.ts';
+import { familyRenderers } from './families/index.ts';
 
 /**
  * Library photos for one page: an <img> offering every stored width (srcset),
@@ -55,16 +56,16 @@ export interface RenderCtx {
   editing?: boolean;
 }
 
-const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 /** Anchors the navigation links to (first section of each type on the home page). */
 const ANCHORS: Partial<Record<Section['type'], string>> = {
   services: 'tratamentos', team: 'equipa', hours_location: 'visite', gallery: 'galeria', faq: 'perguntas', reviews: 'opinioes', history: 'historia',
 };
 
-const text = (d: Obj, key: string, l: Locale): string => loc(d, key, l);
-const rows = (d: Obj, key: string): Obj[] => (Array.isArray(d[key]) ? (d[key] as Obj[]) : []);
+export const text = (d: Obj, key: string, l: Locale): string => loc(d, key, l);
+export const rows = (d: Obj, key: string): Obj[] => (Array.isArray(d[key]) ? (d[key] as Obj[]) : []);
 
-function dayLabel(date: string, tenant: Tenant, l: Locale, startUtc: Date): string {
+export function dayLabel(date: string, tenant: Tenant, l: Locale, startUtc: Date): string {
   const today = localDateStr(new Date(), tenant.timezone);
   if (date === today) return t(l, 'hero.today');
   if (date === addDays(today, 1)) return t(l, 'hero.tomorrow');
@@ -73,12 +74,12 @@ function dayLabel(date: string, tenant: Tenant, l: Locale, startUtc: Date): stri
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-function monogram(name: string): string {
+export function monogram(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 }
 
 /** Where a section's link goes: the booking page, a page of this site, or an https address. */
-function linkHref(v: unknown, site: SiteConfig): { href: string; external: boolean } | null {
+export function linkHref(v: unknown, site: SiteConfig): { href: string; external: boolean } | null {
   if (v === 'booking') return { href: '/marcar', external: false };
   if (typeof v === 'string' && v.startsWith('page:')) {
     const slug = v.slice(5);
@@ -128,7 +129,7 @@ function staffCard(s: Staff, l: Locale, pics: Photos, big: boolean, solo = false
   </li>`;
 }
 
-type Renderer = (s: Section, rc: RenderCtx, ids: { anchor: string; title: string }) => SafeHtml | '';
+export type Renderer = (s: Section, rc: RenderCtx, ids: { anchor: string; title: string }) => SafeHtml | '';
 
 const RENDER: Record<Section['type'], Renderer> = {
   hero(s, rc) {
@@ -386,7 +387,9 @@ export function renderPage(page: Page, rc: RenderCtx): { body: SafeHtml; topBann
     seen.add(s.type);
     const anchor = first && page.slug === '' ? ANCHORS[s.type] ?? '' : `s-${s.id}`;
     try {
-      const out = RENDER[s.type](s, rc, { anchor, title: `${s.type}-${s.id}-title` });
+      // A design family brings its own markup for every section type; older sites use the renderers above.
+      const render = rc.site.design.family ? familyRenderers(rc.site.design.family) : RENDER;
+      const out = render[s.type](s, rc, { anchor, title: `${s.type}-${s.id}-title` });
       (s.type === 'banner' && s.variant === 'bar' ? bars : parts).push(decorate(out, s, !!rc.editing));
     } catch (err) {
       log.warn('section skipped', { tenant: rc.tenant.slug, section: s.id, type: s.type, err });

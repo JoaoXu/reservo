@@ -4,7 +4,9 @@
 // previous state in section_revisions.
 import { sql, type Tx } from '../db.ts';
 import type { Page, SiteConfig } from './tenants.ts';
-import { MAX_SECTIONS, SiteError, saveDraft, slugProblem, type SiteFields } from './sites.ts';
+import { MAX_SECTIONS, SiteError, saveDraft, slugProblem, type DraftToken, type SiteFields } from './sites.ts';
+import { FAMILY_INFO, familyVariants, type Family, type FamilyDesign } from './families.ts';
+import { fontPairFor } from './design.ts';
 import { SECTION_SPECS, blankSection, checkSection, newSectionId, type Obj, type Section, type SectionType } from './sections.ts';
 
 const KEEP_REVISIONS = 20;
@@ -52,7 +54,10 @@ export function addPage(site: SiteConfig, p: { title_pt: string; title_en: strin
   if (site.pages.some((x) => x.slug === slug)) throw new SiteError([`slug: "${slug}" is already used by another page`]);
   const page: Page = {
     id: newSectionId(), slug, title_pt: p.title_pt, title_en: p.title_en, show_in_nav: true,
-    sections: PAGE_TEMPLATES[p.template].sections.map(([type, variant]) => blankSection(type, variant)),
+    sections: PAGE_TEMPLATES[p.template].sections.map(([type, variant]) => {
+      const offered = siteVariants(site, type);
+      return { ...blankSection(type), variant: offered.includes(variant) ? variant : offered[0] };
+    }),
   };
   return { site: { ...site, pages: [...site.pages, page] }, page };
 }
@@ -87,9 +92,13 @@ export function deletePage(site: SiteConfig, pageId: string): SiteConfig {
 }
 
 // --- Sections ----------------------------------------------------------------------
+export function siteVariants(site: SiteConfig, type: SectionType): readonly string[] {
+  return site.design.family ? familyVariants(site.design.family, type) : SECTION_SPECS[type].variants;
+}
+
 export function addSection(site: SiteConfig, pageId: string, type: SectionType, variant: string): { site: SiteConfig; section: Section } {
-  if (!SECTION_SPECS[type]?.variants.includes(variant)) throw new SiteError(['unknown section type or variant']);
-  const section = blankSection(type, variant);
+  if (!SECTION_SPECS[type] || !siteVariants(site, type).includes(variant)) throw new SiteError(['unknown section type or variant']);
+  const section = { ...blankSection(type), variant };
   return { site: withPage(site, pageId, (p) => ({ ...p, sections: [...p.sections, section] })), section };
 }
 
@@ -120,14 +129,14 @@ function replaceSection(site: SiteConfig, pageId: string, section: Section): Sit
  * its previous state for undo. The change is checked against the section's
  * rules first; problems are thrown as a SiteError.
  */
-export async function saveSection(tenantId: string, pageId: string, sectionId: string, change: (s: Section) => { variant?: string; visible?: boolean; data?: Obj; background?: Section['background'] }, by: string): Promise<void> {
+export async function saveSection(tenantId: string, pageId: string, sectionId: string, change: (s: Section) => { variant?: string; visible?: boolean; data?: Obj; background?: Section['background'] }, by: string, expect?: DraftToken): Promise<void> {
   await saveDraft(tenantId, (cur) => {
     const s = findSection(cur.site, pageId, sectionId);
     if (!s) throw new SiteError(['section not found']);
-    const r = checkSection({ ...s, ...change(s), id: s.id, type: s.type }, '', { strict: true });
+    const r = checkSection({ ...s, ...change(s), id: s.id, type: s.type }, '', { strict: true, ...(cur.site.design.family ? { variants: (t: SectionType) => siteVariants(cur.site, t) } : {}) });
     if (r.problems.length) throw new SiteError(r.problems);
     return { ...cur, site: replaceSection(cur.site, pageId, r.section!) };
-  }, by, (tx, before) => recordRevision(tx, tenantId, findSection(before.site, pageId, sectionId)!, by));
+  }, by, (tx, before) => recordRevision(tx, tenantId, findSection(before.site, pageId, sectionId)!, by), { expect });
 }
 
 async function recordRevision(tx: Tx, tenantId: string, section: Section, by: string): Promise<void> {
@@ -144,13 +153,46 @@ export async function undoable(tenantId: string, sectionIds: string[]): Promise<
 }
 
 /** Puts a section back as it was before its last change. Returns false if there is nothing to undo. */
-export async function undoSection(tenantId: string, pageId: string, sectionId: string, by: string): Promise<boolean> {
+export async function undoSection(tenantId: string, pageId: string, sectionId: string, by: string, expect?: DraftToken): Promise<boolean> {
   const [rev] = await sql<{ id: string; section: Section }[]>`
     select id, section from section_revisions where tenant_id = ${tenantId} and section_id = ${sectionId} order by saved_at desc limit 1`;
   if (!rev) return false;
   await saveDraft(tenantId, (cur: SiteFields) => {
     if (!findSection(cur.site, pageId, sectionId)) throw new SiteError(['section not found']);
     return { ...cur, site: replaceSection(cur.site, pageId, { ...rev.section, id: sectionId }) };
-  }, by, async (tx) => { await tx`delete from section_revisions where id = ${rev.id}`; });
+  }, by, async (tx) => { await tx`delete from section_revisions where id = ${rev.id}`; }, { expect });
   return true;
+}
+
+/**
+ * The same site on another design family. Content stays exactly as it is:
+ * pages, section order, texts, photos, service categories and team members.
+ * Only the design changes, and each section takes the variant of the new
+ * family that fits it (a hero keeps its photograph when it has one).
+ */
+export function switchFamily(site: SiteConfig, family: Family, pick: Partial<Omit<FamilyDesign, 'family'>> = {}): SiteConfig {
+  const info = FAMILY_INFO[family];
+  const old = site.design;
+  const design: FamilyDesign = {
+    family,
+    scheme: pick.scheme && info.palettes.includes(pick.scheme) ? pick.scheme : old.family === family && old.scheme ? old.scheme : info.palettes[0],
+    fontPair: pick.fontPair && info.fontPairs.includes(pick.fontPair) ? pick.fontPair : old.family === family && old.fontPair ? old.fontPair : info.fontPairs[0],
+    density: pick.density ?? old.density ?? 'regular',
+  };
+  const accent = pick.accent ?? old.accent;
+  if (accent) design.accent = accent;
+  const variantFor = (s: Section): string => {
+    const offered = familyVariants(family, s.type);
+    if (old.family === family && offered.includes(s.variant)) return s.variant;
+    if (s.type === 'hero') {
+      const want = s.data.photo ? 'photo' : 'type';
+      if (offered.includes(want)) return want;
+    }
+    return offered.includes(s.variant) ? s.variant : offered[0];
+  };
+  return {
+    schema: 3,
+    design: { direction: info.legacy, palette: 'custom', font: fontPairFor(info.legacy, undefined), ...design },
+    pages: site.pages.map((p) => ({ ...p, sections: p.sections.map((s) => ({ ...s, variant: variantFor(s) })) })),
+  };
 }

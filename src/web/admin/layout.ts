@@ -12,8 +12,14 @@ export function tr(l: Locale, pt: string, en: string): string {
   return l === 'en' ? en : pt;
 }
 
+/**
+ * The hidden fields of every dashboard form: the CSRF token and, on the site
+ * editor's pages, the state of the draft the form was made from. A form sent
+ * after the draft changed elsewhere is refused instead of overwriting it.
+ */
 export function csrfField(ctx: Ctx): SafeHtml {
-  return html`<input type="hidden" name="_csrf" value="${ctx.session?.csrf ?? ''}">`;
+  const d = ctx.draftToken;
+  return html`<input type="hidden" name="_csrf" value="${ctx.session?.csrf ?? ''}">${d ? html`<input type="hidden" name="draft" value="${d.draftId}"><input type="hidden" name="rev" value="${d.rev}">` : ''}`;
 }
 
 /** `desk`: only in the computer sidebar; on phones it is under «Mais» (/admin/mais). */
@@ -98,6 +104,14 @@ ${(opts.scripts ?? []).map((src) => html`<script src="${src}?v=${ASSET_VERSION}"
 /** Flash messages travel in the redirect URL as a short code. */
 const FLASH: Record<string, [string, string, 'ok' | 'error']> = {
   saved: ['Guardado.', 'Saved.', 'ok'],
+  theme: ['Tema aplicado ao rascunho. Os seus textos, serviços e fotos ficaram como estavam.', 'Theme applied to the draft. Your texts, services and photos are as they were.', 'ok'],
+  look: ['Guardado no rascunho.', 'Saved to the draft.', 'ok'],
+  step_back: ['Alteração anulada.', 'Change undone.', 'ok'],
+  ai_applied: ['Aplicado ao rascunho. Veja o resultado; «Anular» desfaz. Nada foi publicado.', 'Applied to the draft. Check the result; “Undo” takes it back. Nothing was published.', 'ok'],
+  ai_gone: ['Esse resultado já não está disponível. Peça de novo.', 'That result is no longer available. Ask again.', 'error'],
+  step_forward: ['Alteração refeita.', 'Change redone.', 'ok'],
+  nothing: ['Não há mais nada para anular.', 'There is nothing more to undo.', 'error'],
+  stale: ['O rascunho mudou entretanto (noutro separador ou aparelho). Nada foi alterado: veja o estado atual e tente de novo.', 'The draft changed in the meantime (another tab or device). Nothing was changed: check the current state and try again.', 'error'],
   push_on: ['Avisos ligados neste aparelho.', 'Alerts are on for this device.', 'ok'],
   push_off: ['Avisos desligados nesse aparelho.', 'Alerts are off for that device.', 'ok'],
   push_test: ['Aviso de teste enviado. Deve aparecer dentro de segundos.', 'Test alert sent. It should show within seconds.', 'ok'],

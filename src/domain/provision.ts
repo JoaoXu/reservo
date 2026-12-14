@@ -16,6 +16,7 @@ import { hashPassword, randomToken } from '../lib/crypto.ts';
 import { BUSINESS_TYPES, invalidateTenantCache, type BusinessType, type SiteConfig, type TenantContent, type TenantTheme } from './tenants.ts';
 import { checkSite, draftVersion, normalizeSite, publishFields, publishedVersion, sameFields, type SiteFields } from './sites.ts';
 import { mapSectionPhotos, sectionPhotos } from './sections.ts';
+import { FAMILY_INFO, familyDesignOf, familyTheme } from './families.ts';
 import { DIRECTIONS, DIRECTION_INFO, FONT_PAIRS, LEGACY_FONT, LEGACY_THEME, PALETTES, contrastProblems, directionOf, fontPairFor, type Direction } from './design.ts';
 
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
@@ -59,7 +60,7 @@ export interface ClientSpec {
     /** Pages and sections; photo fields hold image paths until applied. */
     layout: SiteConfig;
     /** Image paths relative to the client file, uploaded on apply. */
-    images: { logo: string | null; paths: string[] };
+    images: { logo: string | null; paths: string[]; /** Framing per image path: the point (percent) that stays in view when a photo is cropped. */ focal: Record<string, [number, number]> };
   };
   services: ServiceSpec[];
   staff: StaffSpec[];
@@ -224,7 +225,12 @@ export function parseClientSpec(raw: unknown): ClientSpec {
   const fontIn = t.font === undefined ? undefined : r.oneOf(t, 'font', 'site.look.', [...FONT_PAIRS, ...Object.keys(LEGACY_FONT)]);
   const font = fontPairFor(direction, fontIn);
   if (fontIn !== undefined && font !== (LEGACY_FONT[fontIn] ?? fontIn)) r.problems.push(`site.look.font: the ${direction} direction uses ${DIRECTION_INFO[direction].fonts.join(' or ')}`);
-  const theme: TenantTheme = { ...colours, palette: customised ? 'custom' : palette, font };
+  // "family" puts the site on a design family (schema 3): its palette ("scheme"), font pair, density and optional brand colour.
+  const famProblems: string[] = [];
+  const fam = s.family === undefined ? null
+    : familyDesignOf({ family: s.family, scheme: t.scheme, fontPair: t.fontPair, density: t.density, accent: t.accent }, famProblems);
+  for (const fp of famProblems) r.problems.push(`site.${fp.replace(/^design\.family/, 'family').replace(/^design\./, 'look.')}`);
+  const theme: TenantTheme = fam ? { ...familyTheme(fam), font: fontPairFor(FAMILY_INFO[fam.family].legacy, undefined) } : { ...colours, palette: customised ? 'custom' : palette, font };
   const logo = r.str(t, 'logo', 'site.look.', { pattern: IMAGE_PATH, hint: IMAGE_HINT }) || null;
 
   // Pages and sections, checked by the same rules as the dashboard; photo fields are image paths here.
@@ -241,7 +247,7 @@ export function parseClientSpec(raw: unknown): ClientSpec {
       return { ...x, id: n.get(base)! > 1 ? `${base}-${n.get(base)}` : base };
     }) };
   });
-  const checked = checkSite({ design: { direction, palette: theme.palette, font }, pages: pagesIn }, { isPhoto: (v) => IMAGE_PATH.test(v), strict: true });
+  const checked = checkSite({ design: fam ? { ...fam } : { direction, palette: theme.palette, font }, pages: pagesIn }, { isPhoto: (v) => IMAGE_PATH.test(v), strict: true });
   for (const p of checked.problems) r.problems.push(`site.${p}${/not a photo/.test(p) ? ` (${IMAGE_HINT})` : ''}`);
   const layout = checked.site;
   for (const [i, page] of layout.pages.entries()) {
@@ -250,6 +256,14 @@ export function parseClientSpec(raw: unknown): ClientSpec {
     }
   }
   const paths = [...new Set(layout.pages.flatMap((p) => p.sections.flatMap(sectionPhotos)))];
+  // "focal": { "<image path>": [x, y] }, the point of each photo that stays in view when it is cropped.
+  const focal: Record<string, [number, number]> = {};
+  for (const [path, at] of Object.entries(r.obj(s, 'focal', 'site.', false))) {
+    const ok = Array.isArray(at) && at.length === 2 && at.every((n) => Number.isInteger(n) && n >= 0 && n <= 100);
+    if (!ok) r.problems.push(`site.focal.${path}: must be [x, y], each from 0 to 100`);
+    else if (!paths.includes(path)) r.problems.push(`site.focal.${path}: not a photo used on the site`);
+    else focal[path] = at as [number, number];
+  }
 
   const services: ServiceSpec[] = r.arr(raw, 'services', '').map((x, i) => {
     const at = `services[${i}].`;
@@ -315,7 +329,7 @@ export function parseClientSpec(raw: unknown): ClientSpec {
   });
 
   if (r.problems.length) throw new SpecError(r.problems);
-  return { slug, name, business_type, status, default_locale, timezone, owner, notify_owner_email, booking, payments, site: { content, theme, layout, images: { logo, paths } }, services, staff };
+  return { slug, name, business_type, status, default_locale, timezone, owner, notify_owner_email, booking, payments, site: { content, theme, layout, images: { logo, paths, focal } }, services, staff };
 }
 
 // --- Applying -------------------------------------------------------------------
@@ -441,6 +455,11 @@ async function uploadImages(tx: Tx, spec: ClientSpec, res: ApplyResult, baseDir:
     if (!have) {
       res.changes.push(`upload image ${path}`);
       if (!dryRun) await addMedia(res.tenantId, data, { name: basename(path), by: 'tenant:apply', contentHash: true, tx });
+    }
+    const at = spec.site.images.focal[path];
+    if (at && !dryRun) {
+      const moved = await tx`update media set focal_x = ${at[0]}, focal_y = ${at[1]} where tenant_id = ${res.tenantId} and file = ${file} and (focal_x, focal_y) is distinct from (${at[0]}, ${at[1]}) returning id`;
+      if (moved.length) res.changes.push(`frame image ${path}`);
     }
     files.set(path, file);
   }

@@ -1,5 +1,6 @@
 // The Stripe webhook, the mock checkout used in demos, health checks and the
 // cron endpoint.
+import { sweep as sweepAi } from '../ai/jobs.ts';
 import { ASSET_VERSION } from './layout.ts';
 import { sql } from '../db.ts';
 import { config } from '../config.ts';
@@ -155,5 +156,7 @@ export async function cron(ctx: Ctx): Promise<Reply> {
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
   if (!token || !safeEqual(token, config.cronSecret)) return textReply('forbidden', 403);
   const result = await runJobs();
+  // AI jobs run in the web process; this only picks up queued or abandoned ones without waiting for them.
+  await sweepAi().catch(() => null);
   return jsonReply(result);
 }

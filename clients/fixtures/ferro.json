@@ -1,0 +1,320 @@
+{
+  "slug": "ferro",
+  "name": "Ferro Barbearia",
+  "business_type": "barber",
+  "status": "demo",
+  "default_locale": "pt",
+  "timezone": "Europe/Lisbon",
+  "owner": {
+    "email": "ferro@fixtures.example",
+    "name": "Vasco Meireles",
+    "password": "fixture-ferro-2026"
+  },
+  "notify_owner_email": "ferro@fixtures.example",
+  "booking": {
+    "slot_interval_min": 15,
+    "min_lead_hours": 2,
+    "max_advance_days": 45,
+    "cancel_window_hours": 24
+  },
+  "payments": {
+    "mode": "deposit",
+    "deposit_percent": 30,
+    "pay_at_studio_allowed": true,
+    "provider": "mock"
+  },
+  "site": {
+    "family": "noir",
+    "look": {
+      "scheme": "brasa",
+      "fontPair": "grotesk-inter",
+      "density": "regular"
+    },
+    "content": {
+      "address": "Rua do Almada 212",
+      "postal_code": "4050-032",
+      "city": "Porto",
+      "map_url": "https://maps.google.com/?q=Rua+do+Almada+212+Porto",
+      "phone": "+351 220 000 712",
+      "whatsapp": "+351930000712",
+      "email": "ola@ferro.example",
+      "instagram": "@ferro.barbearia",
+      "legal_name": "Ferro Barbearia, Lda. (demonstração)"
+    },
+    "pages": [
+      {
+        "sections": [
+          {
+            "type": "hero",
+            "variant": "photo",
+            "data": {
+              "headline_pt": "Corte, barba e conversa.",
+              "headline_en": "Cut, beard and conversation.",
+              "intro_pt": "Três cadeiras na Rua do Almada, no centro do Porto. Marque a hora e sente-se: aqui não há fila.",
+              "intro_en": "Three chairs on Rua do Almada, in the centre of Porto. Book a time and sit down: there is no queue here.",
+              "photo": "navalha/cadeiras.jpg",
+              "openings": true
+            }
+          },
+          {
+            "type": "services",
+            "variant": "rows",
+            "data": {
+              "note_pt": "Toque num serviço para marcar.",
+              "note_en": "Tap a service to book."
+            }
+          },
+          {
+            "type": "gallery",
+            "variant": "strip",
+            "data": {
+              "title_pt": "Na cadeira",
+              "title_en": "In the chair",
+              "photos": [
+                {
+                  "file": "navalha/corte.jpg",
+                  "alt_pt": "Corte com máquina"
+                },
+                {
+                  "file": "navalha/ferramentas.jpg",
+                  "alt_pt": "Máquinas, tesouras e pomadas"
+                },
+                {
+                  "file": "navalha/loja.jpg",
+                  "alt_pt": "A barbearia à noite"
+                },
+                {
+                  "file": "navalha/tesouras.jpg",
+                  "alt_pt": "Tesouras e pentes sobre a toalha"
+                }
+              ]
+            }
+          },
+          {
+            "type": "team",
+            "variant": "default",
+            "data": {
+              "intro_pt": "Escolha o barbeiro ou marque com o primeiro livre.",
+              "intro_en": "Choose your barber or book the first one free."
+            }
+          },
+          {
+            "type": "about",
+            "variant": "default",
+            "data": {
+              "title_pt": "A barbearia",
+              "title_en": "The shop",
+              "body_pt": "A Ferro abriu em 2021 numa antiga serralharia da Rua do Almada. Ficaram o chão de ferro e o balcão.\n\nTrabalhamos só com marcação. Chega, senta-se e sai à hora que combinámos.",
+              "body_en": "Ferro opened in 2021 in a former ironworks on Rua do Almada. The iron floor and the counter stayed.\n\nWe work by appointment only. You arrive, sit down and leave at the time we agreed.",
+              "photo": "navalha/loja.jpg"
+            }
+          },
+          {
+            "type": "faq",
+            "variant": "default",
+            "data": {
+              "items": [
+                {
+                  "q_pt": "Atendem sem marcação?",
+                  "a_pt": "Só se houver uma cadeira livre nesse momento. Com marcação, a hora é sua.",
+                  "q_en": "Do you take walk-ins?",
+                  "a_en": "Only if a chair is free at that moment. With a booking, the time is yours."
+                },
+                {
+                  "q_pt": "Como pago?",
+                  "a_pt": "Paga o sinal ao marcar, por MB WAY ou cartão, e o resto na barbearia.",
+                  "q_en": "How do I pay?",
+                  "a_en": "You pay the deposit when booking, by MB WAY or card, and the rest in the shop."
+                },
+                {
+                  "q_pt": "E se me atrasar?",
+                  "a_pt": "Guardamos a cadeira dez minutos. Depois disso, fazemos o que couber no tempo que sobra.",
+                  "q_en": "What if I’m late?",
+                  "a_en": "We hold the chair for ten minutes. After that, we do what fits in the time left."
+                }
+              ]
+            }
+          },
+          {
+            "type": "hours_location",
+            "variant": "default",
+            "data": {}
+          },
+          {
+            "type": "cta",
+            "variant": "default",
+            "data": {
+              "title_pt": "A sua cadeira está à espera",
+              "title_en": "Your chair is waiting",
+              "text_pt": "Escolha o serviço e a hora. Sinal por MB WAY ou cartão.",
+              "text_en": "Choose the service and the time. Deposit by MB WAY or card."
+            }
+          }
+        ]
+      }
+    ],
+    "focal": {
+      "navalha/cadeiras.jpg": [
+        50,
+        78
+      ]
+    }
+  },
+  "services": [
+    {
+      "category": "Cabelo",
+      "name_pt": "Corte",
+      "duration_min": 30,
+      "buffer_min": 5,
+      "price_eur": 16,
+      "category_en": "Hair",
+      "name_en": "Haircut"
+    },
+    {
+      "category": "Cabelo",
+      "name_pt": "Fade",
+      "duration_min": 40,
+      "buffer_min": 5,
+      "price_eur": 19,
+      "category_en": "Hair",
+      "name_en": "Fade",
+      "description_pt": "Degradê à máquina, acabamento à navalha.",
+      "description_en": "Clipper fade, razor finish."
+    },
+    {
+      "category": "Cabelo",
+      "name_pt": "Corte criança",
+      "duration_min": 25,
+      "buffer_min": 5,
+      "price_eur": 12,
+      "category_en": "Hair",
+      "name_en": "Kids’ cut",
+      "description_pt": "Até aos 12 anos.",
+      "description_en": "Up to 12 years old."
+    },
+    {
+      "category": "Barba",
+      "name_pt": "Barba à navalha",
+      "duration_min": 30,
+      "buffer_min": 5,
+      "price_eur": 14,
+      "category_en": "Beard",
+      "name_en": "Razor shave",
+      "description_pt": "Toalha quente, navalha e bálsamo.",
+      "description_en": "Hot towel, straight razor and balm."
+    },
+    {
+      "category": "Barba",
+      "name_pt": "Aparar barba",
+      "duration_min": 20,
+      "buffer_min": 5,
+      "price_eur": 10,
+      "category_en": "Beard",
+      "name_en": "Beard trim"
+    },
+    {
+      "category": "Completo",
+      "name_pt": "Corte e barba",
+      "duration_min": 55,
+      "buffer_min": 5,
+      "price_eur": 27,
+      "category_en": "Full service",
+      "name_en": "Cut and beard"
+    },
+    {
+      "category": "Completo",
+      "name_pt": "Fade e barba à navalha",
+      "duration_min": 70,
+      "buffer_min": 5,
+      "price_eur": 31,
+      "category_en": "Full service",
+      "name_en": "Fade and razor shave"
+    }
+  ],
+  "staff": [
+    {
+      "name": "Vasco Meireles",
+      "title_pt": "Barbeiro, fundador",
+      "title_en": "Barber, founder",
+      "bio_pt": "Doze anos de cadeira. Fades e barbas à navalha.",
+      "bio_en": "Twelve years at the chair. Fades and razor shaves.",
+      "services": "all",
+      "hours": {
+        "mon": [
+          "10:00-20:00"
+        ],
+        "tue": [
+          "10:00-20:00"
+        ],
+        "wed": [
+          "10:00-20:00"
+        ],
+        "thu": [
+          "10:00-20:00"
+        ],
+        "fri": [
+          "10:00-21:00"
+        ],
+        "sat": [
+          "09:00-18:00"
+        ]
+      }
+    },
+    {
+      "name": "Diogo Antunes",
+      "title_pt": "Barbeiro",
+      "title_en": "Barber",
+      "bio_pt": "Cortes clássicos, à tesoura.",
+      "bio_en": "Classic scissor cuts.",
+      "services": "all",
+      "hours": {
+        "mon": [
+          "10:00-20:00"
+        ],
+        "tue": [
+          "10:00-20:00"
+        ],
+        "wed": [
+          "10:00-20:00"
+        ],
+        "thu": [
+          "10:00-20:00"
+        ],
+        "fri": [
+          "10:00-21:00"
+        ],
+        "sat": [
+          "09:00-18:00"
+        ]
+      }
+    },
+    {
+      "name": "Samuel Pinho",
+      "title_pt": "Barbeiro",
+      "title_en": "Barber",
+      "bio_pt": "O mais paciente com os miúdos.",
+      "bio_en": "The most patient with kids.",
+      "services": "all",
+      "hours": {
+        "mon": [
+          "10:00-20:00"
+        ],
+        "tue": [
+          "10:00-20:00"
+        ],
+        "wed": [
+          "10:00-20:00"
+        ],
+        "thu": [
+          "10:00-20:00"
+        ],
+        "fri": [
+          "10:00-21:00"
+        ],
+        "sat": [
+          "09:00-18:00"
+        ]
+      }
+    }
+  ]
+}

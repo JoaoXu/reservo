@@ -25,7 +25,11 @@ import {
 import {
   dpaPage, signInPage, signInSubmit, signupPreview, signupResume, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
 } from './web/signup.ts';
-import { devDirection } from './web/site.ts';
+import { devDirection, devFamily } from './web/site.ts';
+import { draftStep, familyApply } from './web/admin/themes.ts';
+import { aiApply, aiCancel, aiEdit, aiGenerate, aiJob } from './web/admin/ai.ts';
+import { aiSignupCancel, aiSignupChoose, aiSignupGenerate, aiSignupJob } from './web/signup-ai.ts';
+import { stopAi } from './ai/jobs.ts';
 import { designGallery } from './web/design-gallery.ts';
 import { ogImage } from './web/og-image.ts';
 import { platformRobotsTxt, robotsTxt, sitemapXml } from './web/seo.ts';
@@ -67,6 +71,10 @@ const signup = new Router()
   .get('/criar', signupStart)
   .get('/criar/endereco', signupSlugCheck)
   .get('/criar/previa', signupPreview)
+  .post('/criar/ia/gerar', aiSignupGenerate)
+  .get('/criar/ia/:id', aiSignupJob)
+  .post('/criar/ia/:id/cancelar', aiSignupCancel)
+  .post('/criar/ia/:id/escolher', aiSignupChoose)
   .get('/criar/continuar/:token', signupResume)
   .get('/criar/:step', (ctx) => signupStep(ctx))
   .post('/criar/:step', signupSave)
@@ -174,6 +182,14 @@ const site = new Router()
   .get('/admin/site', o((ctx) => siteAdminPage(ctx)))
   .post('/admin/site', o(siteSave))
   .post('/admin/site/publish', o(sitePublish))
+  .post('/admin/site/family', o(familyApply))
+  .post('/admin/site/ai/generate', o(aiGenerate))
+  .post('/admin/site/ai/edit', o(aiEdit))
+  .get('/admin/site/ai/jobs/:id', o(aiJob))
+  .post('/admin/site/ai/jobs/:id/apply', o(aiApply))
+  .post('/admin/site/ai/jobs/:id/cancel', o(aiCancel))
+  .post('/admin/site/undo', o((ctx) => draftStep(ctx, -1)))
+  .post('/admin/site/redo', o((ctx) => draftStep(ctx, 1)))
   .post('/admin/site/discard', o(siteDiscard))
   .post('/admin/site/versions/:id/restore', o(siteRestore))
   .post('/admin/site/pages', o(pageAdd))
@@ -312,7 +328,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         reply = await p.handler(ctx);
       } else {
         ctx.tenant = await tenantForHost(ctx.host);
-        if (ctx.tenant) ctx.tenant = devDirection(ctx, ctx.tenant);
+        if (ctx.tenant) ctx.tenant = devFamily(ctx, devDirection(ctx, ctx.tenant));
         const moved = ctx.tenant && primaryDomainRedirect(ctx, ctx.tenant);
         if (!ctx.tenant && isPlatformRoot(ctx.host)) {
           const lc = chooseLocale(ctx);
@@ -382,6 +398,7 @@ if (isMain(import.meta.url)) {
   const shutdown = (sig: string) => {
     log.info('shutting down', { sig });
     stopJobs();
+    void stopAi();
     server.close(async () => { await closeDb(); process.exit(0); });
     setTimeout(() => process.exit(1), 10_000).unref();
   };

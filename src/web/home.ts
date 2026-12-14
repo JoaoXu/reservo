@@ -63,7 +63,7 @@ function page(ctx: Ctx, body: SafeHtml, status = 200): Reply {
 <link rel="stylesheet" href="/static/css/home.css?v=${ASSET_VERSION}">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 </head>
-<body class="home">
+<body class="home${config.siteFamiliesEnabled ? ' home-families' : ''}">
 <a class="skip" href="#main">${tr(l, 'Saltar para o conteúdo', 'Skip to content')}</a>
 <header class="bar">
   ${wordmark('/')}
@@ -100,6 +100,30 @@ function reminderClaim(l: Locale): string {
 const img = (name: string, w: number, h: number, alt: string, eager = false) =>
   html`<img src="/static/img/home/${name}.webp?v=${ASSET_VERSION}" width="${w}" height="${h}" alt="${alt}" ${eager ? '' : html`loading="lazy"`} decoding="async">`;
 
+function familyHero(l: Locale): SafeHtml {
+  const designs = [['editorial', 'Éditorial'], ['noir', 'Noir'], ['aura', 'Aura']] as const;
+  return html`<section class="family-hero" aria-labelledby="hero-title">
+    <div class="family-intro">
+      <h1 id="hero-title">${tr(l, 'Crie o seu site com marcações online.', 'Create your website with online booking.')}</h1>
+      <p class="lede">${tr(l, 'Apresente o seu espaço, escolha um design e deixe os clientes marcar a qualquer hora.', 'Introduce your business, choose a design and let clients book at any time.')}</p>
+      <form class="family-start" method="post" action="/criar/inicio">
+        <label for="business-intro">${tr(l, 'Como apresentaria o seu negócio?', 'How would you introduce your business?')}</label>
+        <textarea id="business-intro" name="brief" maxlength="300" rows="3" placeholder="${tr(l, 'Somos um salão de cabeleireiro em Lisboa, especializado em caracóis…', 'We’re a hair salon in Lisbon specialising in curls…')}"></textarea>
+        <button class="mc-btn" type="submit">${tr(l, 'Criar o meu site', 'Create my website')} <span aria-hidden="true">→</span></button>
+      </form>
+      <p class="terms">${tr(l, `${TRIAL_DAYS} dias grátis, sem cartão. Sem comissão sobre marcações.`, `${TRIAL_DAYS} days free, no card needed. No commission on bookings.`)}</p>
+      <a class="quiet" href="#contacto">${tr(l, 'Prefiro ajuda na criação', 'Get help with setup')}</a>
+    </div>
+    <fieldset class="family-demo"><legend>${tr(l, 'Casa Lume em três designs', 'Casa Lume in three designs')}</legend>
+      ${designs.map(([id, name], i) => html`<input type="radio" name="show-design" id="demo-${id}" ${i === 0 ? 'checked' : ''}><label for="demo-${id}">${name}</label>`)}
+      ${designs.map(([id, name], i) => html`<picture class="demo-view view-${id}">
+        <source media="(max-width: 600px)" srcset="/static/img/home/casa-${id}-${l}-phone.webp?v=${ASSET_VERSION}">
+        ${img(`casa-${id}-${l}-wide`, 1200, 750, tr(l, `O salão Casa Lume no design ${name}`, `Casa Lume salon in the ${name} design`), i === 0)}
+      </picture>`)}
+    </fieldset>
+  </section>`;
+}
+
 export async function homePage(ctx: Ctx, form?: { values: ContactForm; errors: Record<string, string> }): Promise<Reply> {
   const l = ctx.locale;
   const list = await demos();
@@ -111,7 +135,7 @@ export async function homePage(ctx: Ctx, form?: { values: ContactForm; errors: R
   const mare = list.find((d) => d.slug === 'mare');
 
   const body = html`
-  <section class="hero" aria-labelledby="hero-title">
+  ${config.siteFamiliesEnabled ? familyHero(l) : html`<section class="hero" aria-labelledby="hero-title">
     <div class="hero-text">
       <h1 id="hero-title" class="mc-display">${tr(l, 'O seu site, com marcações, feito no telemóvel.', 'Your website, with booking, made on your phone.')}</h1>
       <p class="lede">${tr(l, 'Para barbearias, cabeleireiros, unhas e massagem. Diga-nos o nome e o que faz: mostramos-lhe logo três propostas do seu próprio site, já com os seus serviços. Escolha uma, reveja e publique.',
@@ -128,7 +152,7 @@ export async function homePage(ctx: Ctx, form?: { values: ContactForm; errors: R
       </ul>
       <figcaption>${tr(l, 'O mesmo negócio, três propostas: é o que vê depois de nos dizer o nome.', 'One business, three proposals: what you see after telling us your name.')}${mare ? html` <a href="${mare.url}" target="_blank" rel="noopener">${tr(l, 'Abrir o site de Maré', 'Open Maré’s site')}</a>` : ''}</figcaption>
     </figure>
-  </section>
+  </section>`}
 
   <section class="band steps" id="como" aria-labelledby="steps-title">
     <h2 id="steps-title" class="mc-h1">${tr(l, 'Do email ao site publicado', 'From your email to a published site')}</h2>
