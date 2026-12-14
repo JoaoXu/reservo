@@ -92,7 +92,7 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 |---|---|---|---|
 | 1 | Quick fixes and spikes | ✅ | Spikes work in desktop Chromium and in WebKit at iPhone size; the screenshot script runs; the home page makes no false claim |
 | 2 | Foundations: platform tokens and components, wordmark, schema v2, conversion of all sites, focal-point migration, SEO and sharing head, OG image | ✅ | All sites on the new pipeline, old renderer deleted; WhatsApp link preview; no inline styles; tests pass |
-| 3 | Site design: 5 directions (Organic, Soft, Dark, Editorial, Minimal), ~26 layouts, 8 font pairings, ~15 palettes plus accent, content rules, booking restyle, 5 fixtures, demos rebuilt | ⬜ | No overflow at 9 widths and no empty blocks in any fixture and direction; directions read as different brands; Lighthouse on phone at least 90 for performance and 95 for accessibility |
+| 3 | Site design: 5 directions (Organic, Soft, Dark, Editorial, Minimal), ~26 layouts, 8 font pairings, ~15 palettes plus accent, content rules, booking restyle, 5 fixtures, demos rebuilt | ✅ (Lighthouse measurement moved to phase 9) | No overflow at 9 widths and no empty blocks in any fixture and direction; directions read as different brands; Lighthouse on phone at least 90 for performance and 95 for accessibility |
 | 4 | Editor: panel or sheet over the live draft, layout thumbnails, image (focal point), button and business panels, undo, history, publish dialog | ⬜ | Hero photo, headline, palette and a layout changed on a phone and published without help; live site unchanged before Publish |
 | 5 | Creation flow: email first, three proposals plus nudges, checklist (paste a price list), optional address, publish, resumable links | ⬜ | Three proposals within 60 seconds on a phone; an email link resumes the draft (including from the Instagram in-app browser) |
 | 6 | Owner app: dashboard on `platform.css`, phone-first agenda, installable app with push, calendar feed, sharing kit | ⬜ | Push arrives within 10 seconds; the calendar feed works; the QR code scans; dashboard tests unchanged |
@@ -195,9 +195,94 @@ Wired through `PageOpts.seo` in `layout.ts`, never on previews.
 
 **Not done (moved to phase 3):** a generated share image for sites without photos. The Alpine image has no fonts, so it will use sharp's `text` input with a bundled TTF.
 
+### Phase 3: site design (done 14 Dec 2026)
+
+**Directions** (`design.ts` `DIRECTIONS`): organic, soft, dark, editorial and minimal.
+- `public/css/site/editorial.css`:
+  - asymmetric 4/8 section grid, sticky section titles on the left;
+  - large serif; 21:9 or editorial crop hero;
+  - mosaic gallery whose last tile closes the row for any count;
+  - pull-quote reviews; ink call-to-action band; masthead footer.
+- `public/css/site/minimal.css`:
+  - very large tight headline; small firm section titles under a hairline;
+  - clean price list; square photos; pill buttons; designed for no photos.
+- Organic, soft and dark keep their earlier compositions, plus the shared blocks below.
+
+**Fonts and palettes:**
+- Eight font pairs (`FONT_PAIRS`; stacks in `layout.ts` `FONT_PAIRS_CSS`). Self-hosted woff2 files added: Cormorant Garamond, Schibsted Grotesk, Instrument Serif and Bodoni Moda (OFL).
+- New palettes: jornal, vinho, grafite (editorial); branco, cinza, azul (minimal). All pass the contrast test.
+- `themeStyle()` adds `--on-accent`: white or the ink, whichever contrasts more with the accent.
+
+**Shared blocks in `base.css`:**
+- `[data-bg]` full-bleed bands (surface, accent, ink), using the new optional `Section.background` (`SECTION_BACKGROUNDS`, checked in `checkSection`);
+- `.menu-jump` category links (sticky on phones) for 3+ categories with 12+ services;
+- `.is-single` focused layout for a one-service menu;
+- `.v-solo` «Sobre mim»: a person without a photo gets no monogram box;
+- hero variant `editorial`, with the headline over the photo on paper-coloured line bands so it always reads;
+- balanced wrapping, with hyphenation only in service names.
+
+**Renderer** (`sections.ts`):
+- `decorate()` adds `data-bg` and the editor markers;
+- solo team; jump links; contacts heading when there is no address (`visit.contact_title`).
+
+**Layout:** the language switch shows only when the site has English text (`hasEnglish`).
+
+**Booking:**
+- `booking.js` groups times by morning, afternoon and evening (`book.morning`, `book.afternoon`, `book.evening`);
+- the summary appears only once a service is chosen;
+- `.book-submit` is sticky on phones.
+
+**Demo checkout** (`hooks.ts` `mockPage`): redesigned as a neutral platform page (`platform.css`, payment-method tiles).
+
+**Share image** (`src/web/og-image.ts`, `GET /og.png`):
+- a 1200×630 card for businesses without photos, in their palette and display face;
+- TrueType fonts and `fonts.conf` in `src/assets/og-fonts` (copied by the Dockerfile with `src`; Linux fontconfig needs them);
+- `seo.ts` uses it whenever there is no photo.
+- Verified in the production image (`docker run` with `src` mounted). macOS ignores `fontfile`, so local cards use a system font.
+
+**Fixtures** (`scripts/make-fixtures.py` → `clients/fixtures/*.json`, `seed-demo.ts --fixtures`; photo paths relative to `clients/`):
+- `unhas-da-rita`: minimal; no photos, logo or address; 1 person; 9 services.
+- `estudio-bela`: soft; 52 services in 6 categories; 5 staff; no English.
+- `atelier-cabelo`: editorial; photos; 4 staff.
+
+Demos: reviews removed (no invented testimonials); Esmalte palette is rose (was lilac).
+
+**Development tools:**
+- `?_dir=<direction>` (plus `_pal`, `_font`; `devDirection` in `site.ts`, applied in `server.ts`; ignored in production);
+- `npm run shots -- --matrix`: six businesses × five directions plus booking.
+
+**Verification:**
+- 69/69 tests. New tests: content rules (solo without photos, no English, no address, 52-service jump links, no inline styles) and the share image. Tests updated for the solo team, `--on-accent` and the demos without reviews.
+- Matrix `phase3-matrix`: all 36 combinations with no overflow at nine widths.
+- Reviewed by eye:
+  - Maré in all five directions;
+  - Rita in minimal and in dark without photos;
+  - Atelier in editorial;
+  - Bela's long menu on a phone;
+  - booking and the demo checkout on a phone;
+  - share cards in the production image.
+- Fixed after review:
+  - the editorial hero grid on phones;
+  - the editorial gallery mosaic;
+  - mid-word headline hyphens;
+  - the jump-bar background;
+  - minimal hour digits and spacing;
+  - the slot-group spacing.
+
+**Not yet done:** a Lighthouse measurement (phase 9).
+
 ## 8. Remaining tasks
 
-Phases 3 to 9 (section 6). Next: **phase 3, site design** (the biggest phase).
+Phases 4 to 9 (section 6). Next: **phase 4, the editor.** It builds on the phase 1 spike (`src/web/admin/editor.ts`, `public/js/editor*.js`), to be turned into the real editor:
+- design panel (direction, palette, font) with thumbnails;
+- section background choice;
+- layout thumbnails with the owner's content;
+- image panel with focal point (`setFocalPoint`);
+- outline, add, move, duplicate, hide and delete;
+- undo (existing `undoSection`) and the publish dialog;
+- shorter sheet height on phones and stacked bilingual fields;
+- pt and en strings;
+- remove the production 404 guard.
 
 ## 9. How to run and verify locally
 

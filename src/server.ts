@@ -26,6 +26,7 @@ import {
 } from './web/signup.ts';
 import { devDirection } from './web/site.ts';
 import { designGallery } from './web/design-gallery.ts';
+import { ogImage } from './web/og-image.ts';
 import { platformRobotsTxt, robotsTxt, sitemapXml } from './web/seo.ts';
 import { editorPage } from './web/admin/editor.ts';
 import { adminSlots, agenda, bookingAction, bookingDetail, bookingList, bookingPay, bookingRefund, newBookingForm, newBookingSubmit } from './web/admin/bookings.ts';
@@ -195,6 +196,7 @@ const site = new Router()
   .post('/admin/legal', o(acceptLegal))
   .post('/admin/dpa', o(acceptLegal)) // the notice's address until 13 Dec 2026
   .get('/robots.txt', robotsTxt)
+  .get('/og.png', ogImage)
   .get('/sitemap.xml', sitemapXml)
   // Pages the business added (/<address>); last, so the app's own paths win.
   .get('/:page', customPage);

@@ -37,7 +37,8 @@ export function indexable(t: Tenant): boolean {
 export function seoHead(ctx: Ctx, t: Tenant, info: SeoInfo, title: string, description: string): SafeHtml {
   const l: Locale = ctx.locale;
   const canonical = `${tenantBaseUrl(t)}${info.path}${l === 'en' && t.default_locale !== 'en' ? '?lang=en' : ''}`;
-  const image = absoluteMedia(t, info.imageFile) || absoluteMedia(t, t.theme.logo_file);
+  // A photo of the business if it has one; otherwise its generated card (name, trade, town in its own design).
+  const image = absoluteMedia(t, info.imageFile) || `${tenantBaseUrl(t)}/og.png${l === 'en' ? '?lang=en' : ''}`;
   return html`<link rel="canonical" href="${canonical}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${t.name}">
@@ -45,8 +46,8 @@ export function seoHead(ctx: Ctx, t: Tenant, info: SeoInfo, title: string, descr
 ${description ? html`<meta property="og:description" content="${description}">` : ''}
 <meta property="og:url" content="${canonical}">
 <meta property="og:locale" content="${l === 'en' ? 'en_GB' : 'pt_PT'}">
-${image ? html`<meta property="og:image" content="${image}">` : ''}
-<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}">
+<meta property="og:image" content="${image}">
+<meta name="twitter:card" content="summary_large_image">
 ${info.jsonLd ?? ''}`;
 }
 

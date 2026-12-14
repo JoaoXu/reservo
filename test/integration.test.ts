@@ -1913,3 +1913,16 @@ test('content rules: a solo pro without photos or English, and a 52-service menu
   assert.equal((bela.match(/class="menu-item"/g) ?? []).length, 52);
   assert.doesNotMatch(bela, / style="/);
 });
+
+test('link preview image: generated for a business without photos, its photo otherwise', async () => {
+  const rita = await call('GET', '/', { host: 'unhas-da-rita.localhost' });
+  assert.match(rita.text, /<meta property="og:image" content="http:\/\/unhas-da-rita\.localhost:\d+\/og\.png">/);
+  const res = await realFetch(`${base}/og.png`, { headers: { host: 'unhas-da-rita.localhost' } });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'image/png');
+  const { default: sharp } = await import('sharp');
+  const meta = await sharp(Buffer.from(await res.arrayBuffer())).metadata();
+  assert.deepEqual([meta.width, meta.height], [1200, 630]);
+  const mare = await call('GET', '/');
+  assert.match(mare.text, /<meta property="og:image" content="[^"]+\/media\/t\/[^"]+">/, 'a business with a cover photo shares the photo');
+});
