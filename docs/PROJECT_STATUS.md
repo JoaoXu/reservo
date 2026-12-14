@@ -8,8 +8,8 @@ detail in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | | |
 |---|---|
-| Last code commit | `2342dce` (final terms of service on /termos, one dashboard notice for terms and DPA; before that `33eb2ec`: /dpa not indexed) |
-| Production | AWS eu-west-1, ECS task definition `reservo:16`, image `2342dce`, migrations up to `013` (released 13 Dec 2026: sites spec phases 1–6 since 3 Nov, email through Brevo from `reservas@marcame.pt` since 11 Nov, domain `marcame.pt` since 14 Nov; Stripe on live keys since 9 Dec) |
+| Last code commit | `0b575e0` (automatic and owner refunds on the studio's Stripe account; terms and DPA versions 2026-12-13; before that `2342dce`: final terms of service) |
+| Production | AWS eu-west-1, ECS task definition `reservo:17`, image `0b575e0`, migrations up to `014` (released 14 Dec 2026: sites spec phases 1–6 since 3 Nov, email through Brevo from `reservas@marcame.pt` since 11 Nov, domain `marcame.pt` since 14 Nov; Stripe on live keys since 9 Dec) |
 | Schema | migrations `001`–`006` applied in production |
 | Tests | 55 (28 unit, 27 integration), all passing; typecheck clean |
 | Platform host | https://app.marcame.pt (home page https://marcame.pt); the old `*.reservo.joaoxu.dev` addresses redirect |

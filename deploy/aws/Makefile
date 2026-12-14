@@ -8,11 +8,13 @@
 AWS ?= $(firstword $(wildcard /opt/homebrew/bin/aws) aws)
 export AWS
 ifneq ($(wildcard $(HOME)/.aws/terraform.config),)
-export AWS_CONFIG_FILE ?= $(HOME)/.aws/terraform.config
+AWS_CONFIG_FILE ?= $(HOME)/.aws/terraform.config
+export AWS_CONFIG_FILE
 endif
 TAG ?= $(shell git rev-parse --short HEAD)
 TF_VARS = -var image_tag=$(TAG)
-out = $(shell terraform output -raw $(1))
+# GNU make 3.81 (macOS) doesn't pass exported variables to $(shell), so name it here.
+out = $(shell $(if $(AWS_CONFIG_FILE),AWS_CONFIG_FILE=$(AWS_CONFIG_FILE) )terraform output -raw $(1))
 # Paths baked into the image (everything else is in .dockerignore)
 IMAGE_PATHS = src scripts migrations clients public package.json package-lock.json Dockerfile
 
