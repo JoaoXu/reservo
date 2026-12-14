@@ -98,7 +98,7 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 | 6 | Owner app: dashboard on `platform.css`, phone-first agenda, installable app with push, calendar feed, sharing kit | ✅ (push on the founder's iPhone and the calendar in iPhone Calendar to check after release) | Push arrives within 10 seconds; the calendar feed works; the QR code scans; dashboard tests unchanged |
 | 7 | Customer rescheduling | ✅ | Tests: inside and outside the window, race, payment kept, cross-tenant |
 | 8 | Marketing site from real fixture sites | ✅ (Lighthouse measured in phase 9) | Every claim real; Lighthouse on phone at least 95 |
-| 9 | Quality pass: WCAG 2.2 AA, performance budget, full screenshot set | ⬜ | Axe shows no serious issues; layout shift under 0.05 |
+| 9 | Quality pass: WCAG 2.2 AA, performance budget, full screenshot set | ✅ (the founder's iPhone checks remain) | Axe shows no serious issues; layout shift under 0.05 |
 
 ## 7. Progress log
 
@@ -480,15 +480,55 @@ Built as designed in section 8, with one addition: **«Trabalho em casa» is rea
 - Also fixed: a clock-dependent flake in the schema-2 conversion test (the «Próximas vagas» panel is now left out of its before/after page comparison).
 - `ASSET_VERSION` is 20.
 
+### Phase 9: quality pass (done 14 Dec 2026)
+
+**Accessibility:**
+- `scripts/a11y.ts` runs axe-core 4.10.2 (dev-only; WCAG 2.0, 2.1 and 2.2, A and AA) on 38 screens: the site in five directions, the three demos, three fixtures, booking, the customer's booking page and move, the platform home, every sign-up page, sign-in, 12 dashboard pages at phone width, the editor and the computer agenda. Result: no violations at any impact.
+- A control page with known faults was flagged (contrast, image alt, label), so the run is real.
+- Reflow: no horizontal overflow at 320 px or any of the nine widths for every `npm run shots` target.
+- Every stylesheet with motion has a `prefers-reduced-motion` rule; focus styles come from `base.css` and `platform.css`.
+- Not done by machine: a full keyboard-only walk of every flow, and screen-reader runs (VoiceOver). Do them on the founder's iPhone or Mac before launch.
+
+**Performance and SEO:** Lighthouse 12 on mobile emulation, local server:
+
+| Page | Performance | Accessibility | Best practices | SEO | LCP | CLS |
+|---|---|---|---|---|---|---|
+| Maré (organic, photos) | 99 | 100 | 100 | 100 | 2.0 s | 0 |
+| Unhas da Rita (minimal, no photos) | 100 | 100 | 100 | 100 | 1.5 s | 0 |
+| Platform home | 99 | 100 | 100 | 92, fixed after the run | 2.3 s | 0 |
+
+The home's SEO miss was relative `hreflang` links: now absolute, with `x-default` and a canonical.
+
+**Screenshots** (in `.playwright-mcp/shots/`):
+- the full set: `phase9` (all targets, 390/768/1440, overflow at 9 widths);
+- `phase9/editor-*` and `phase9/signup-*` (walk-throughs, no problems);
+- before and after pairs: `phase1-before` (sites), `phase6-before` and `phase6-after` (dashboard), `phase8-before` and `phase8-after` (home).
+
+**Also:** local demo data reseeded with `--fixtures`; CLAUDE.md, `docs/PROJECT_STATUS.md` and `docs/NEXT_STEPS.md` updated.
+
+## Release (not done: needs the founder)
+
+Committed locally on `main`; nothing pushed or deployed. In the release order from CLAUDE.md, with the founder's OK at each plan and apply:
+1. Commit (done), then build and push the image.
+2. Plan, then a targeted apply of `aws_ecs_task_definition.migrate`, then `./run-task.sh` to run migrations `015_media_focal.sql` and `016_owner_app.sql`. Both are additive; the old app keeps running on them.
+3. Re-plan, check, full apply, `aws ecs wait services-stable`.
+4. Once: `./run-task.sh node scripts/convert-sites.ts`. It stores every published site and draft as schema 2 (a new version; the old one stays in history). The sites render the same without it, because reading converts.
+5. `make seed SEED_ARGS=--with-bookings` (the demos changed: no invented reviews; Esmalte's rosa palette).
+6. Smoke test, then the founder's iPhone checks:
+   - edit and publish on the phone;
+   - sign-up from Instagram's in-app browser plus the emailed link;
+   - a push within 10 seconds of a test booking;
+   - the calendar link in iPhone Calendar;
+   - the poster's QR code;
+   - VoiceOver on booking.
+- **No new secrets or infrastructure.** The Web Push keys are created on first use and kept encrypted in the database with `DATA_ENCRYPTION_KEY`. `ASSET_VERSION` is 20 (cache-busting is built in).
+
 ## 8. Remaining tasks
 
-Phase 9 (section 6) is next, the quality pass:
-- **Accessibility:** axe-core with Playwright on every screen type (site home in each direction, booking, booking page and move, sign-up pages, editor, dashboard pages, marketing home); keyboard paths; visible focus; reduced motion; 200% zoom.
-- **Performance:** Lighthouse on phone for the fixtures and the marketing home (targets: performance ≥ 90 and accessibility ≥ 95 on sites; ≥ 95 for both on the home); font loading; layout shift < 0.05.
-- **The full screenshot set:** `npm run shots`, `editor-shots`, `signup-shots`.
-- **The demo reseed:** `seed:demo` with `--fixtures`.
-- **Docs:** CLAUDE.md, PROJECT_STATUS and NEXT_STEPS brought up to date.
-- **The final report** to the founder: changes, before and after, verification, limitations, migration and deployment steps.
+All nine phases are done. What remains is the release above and the founder's checks. Small follow-ups, not in the plan:
+- the owner moving a booking from the dashboard (the domain function exists);
+- a keyboard-only and VoiceOver walk;
+- confirming the prices in `plans.ts` before launch.
 
 The phase 5 design below is kept for reference.
 

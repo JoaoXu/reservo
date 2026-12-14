@@ -18,6 +18,7 @@ import type { Locale } from '../lib/i18n.ts';
 import { inTown } from '../lib/i18n.ts';
 import { ASSET_VERSION } from './layout.ts';
 import { wordmark } from './brand.ts';
+import { platformHomeUrl } from '../domain/legal.ts';
 
 /** The demo businesses, in the order shown; each has a screenshot. */
 const DEMOS = ['navalha', 'esmalte', 'mare'] as const;
@@ -54,7 +55,8 @@ function page(ctx: Ctx, body: SafeHtml, status = 200): Reply {
 <meta name="description" content="${description}">
 <meta property="og:title" content="${config.platformName}">
 <meta property="og:description" content="${description}">
-<link rel="alternate" hreflang="pt-PT" href="/?lang=pt"><link rel="alternate" hreflang="en" href="/?lang=en">
+<link rel="canonical" href="${platformHomeUrl()}/${l === 'en' ? '?lang=en' : ''}">
+<link rel="alternate" hreflang="pt-PT" href="${platformHomeUrl()}/?lang=pt"><link rel="alternate" hreflang="en" href="${platformHomeUrl()}/?lang=en"><link rel="alternate" hreflang="x-default" href="${platformHomeUrl()}/">
 <link rel="preload" href="/static/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/css/platform.css?v=${ASSET_VERSION}">

@@ -4,6 +4,21 @@ Snapshot: **2 Nov 2026**. Update this file when a phase ships or a known
 issue is fixed. Prioritised work is in [NEXT_STEPS.md](NEXT_STEPS.md); design
 detail in [ARCHITECTURE.md](ARCHITECTURE.md).
 
+## Launch redesign (14 Dec 2026, committed locally, not released)
+
+All nine phases of `REDESIGN_PLAN.md` are done and committed on `main`, not
+pushed or deployed:
+- five site directions on schema 2, with conversion of the old sites;
+- the visual editor;
+- the new sign-up (email first, three proposals, checklist, resume link);
+- the owner app (dashboard on `platform.css`, booking alerts by Web Push, calendar links, sharing kit with QR);
+- customer rescheduling;
+- the marketing home;
+- the quality pass: axe shows no issues on 38 screens; Lighthouse on phone 99–100 performance and 100 accessibility; no overflow at nine widths.
+
+Tests: 77 integration plus unit tests, typecheck clean. Release steps are in
+`REDESIGN_PLAN.md`, section «Release». Migrations to apply: `015`, `016`.
+
 ## At a glance
 
 | | |

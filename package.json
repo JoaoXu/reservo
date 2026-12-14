@@ -30,6 +30,7 @@
   "devDependencies": {
     "@types/busboy": "1.5.5",
     "@types/node": "^22.18.0",
+    "axe-core": "4.10.2",
     "playwright": "1.57.0",
     "typescript": "^5.9.0"
   }

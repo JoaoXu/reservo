@@ -129,7 +129,17 @@ running locally, and wait for the founder's approval before the next.
   Markup is shared; each design direction is a stylesheet
   (`public/css/site/<direction>.css`) over `public/css/site/base.css`. Never
   put inline styles in markup: per-page values go in the nonce'd style block.
-  The launch redesign is tracked in `REDESIGN_PLAN.md` (read it first).
+  The launch redesign is tracked in `REDESIGN_PLAN.md` (read it first). All
+  nine phases were done on 14 Dec 2026, committed locally but not
+  released. Its section «Release» lists the steps (migrations `015`–`016`,
+  `scripts/convert-sites.ts`, demo reseed) and the founder's iPhone checks.
+- **Owner app** (phase 6):
+  - `/admin/telemovel`: Web Push alerts (`src/lib/webpush.ts` and `src/domain/push.ts`; the VAPID keys are made on first use and kept encrypted in `platform_keys`) and private calendar links (`src/domain/calendar-feed.ts`);
+  - `/admin/partilhar`: the sharing kit (`src/lib/qr.ts`, a hand-written QR encoder);
+  - `/admin/mais`: the phone menu.
+  - The dashboard uses `platform.css` plus `dashboard.css`, with no studio colours.
+- **Rescheduling** (phase 7): `src/domain/reschedule.ts` and `/reserva/:ref/alterar`. `getSlots` takes `excludeBookingId`; the payment stays on the booking.
+- **Dev QA scripts** (Playwright and axe-core are dev-only): `npm run shots`, `scripts/editor-shots.ts`, `scripts/signup-shots.ts`, `scripts/a11y.ts`, `scripts/qr-check.ts`, `scripts/home-images.ts`, `scripts/kit-render.ts` (run it inside the production image for the real fonts).
 - **Images come only from the business's own library** (`src/domain/media.ts`):
   stored at `t/<tenant_id>/<file>` (local folder in dev/tests, S3 + CloudFront
   in production); site JSON keeps file names only, URLs are built with the

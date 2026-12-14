@@ -6,6 +6,22 @@ founder (an account, a decision or a click). The rest is code or Terraform
 work Claude can do once asked. Every `terraform apply` still waits for the
 founder's OK.
 
+## P0: release the launch redesign (14 Dec 2026)
+
+Committed locally; not pushed or deployed. The founder's OK is needed for each step of the release order in CLAUDE.md. Steps (also in `REDESIGN_PLAN.md`, «Release»):
+1. Push and build the image as usual.
+2. Run migrations `015` and `016` (additive) with the migrate task.
+3. Roll out the app.
+4. Run `./run-task.sh node scripts/convert-sites.ts` once: it stores every site as schema 2, keeping the old version in history.
+5. Reseed the demos: `make seed SEED_ARGS=--with-bookings`.
+
+Then the founder's checks on a real iPhone:
+- editing and publishing from the phone;
+- sign-up started inside Instagram's in-app browser and finished from the emailed link;
+- a booking alert as a push within 10 seconds (dashboard added to the home screen);
+- the calendar link in iPhone Calendar;
+- the poster's QR code scanning.
+
 ## P1: before the first paying business
 
 Without these, a real studio can't safely go live.
