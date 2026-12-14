@@ -43,8 +43,8 @@ export const PRESETS: Record<Trade, Preset> = {
       barba('Barba', 'Beard trim', 20, 10), barba('Barba com toalha quente', 'Hot towel shave', 30, 15),
       cortes('Corte criança (até 12 anos)', 'Kids’ cut (up to 12)', 25, 12), cortes('Desenho/risca', 'Design/line', 10, 3),
     ],
-    headline: { pt: 'Corte e barba em {town}.', en: 'Haircuts and beards in {town}.' },
-    intro: { pt: '{name}: escolha o serviço, o barbeiro e a hora, e marque em dois minutos.', en: '{name}: pick the service, the barber and the time, and book in two minutes.' },
+    headline: { pt: 'Barbearia em {town}.', en: 'Barbershop in {town}.' },
+    intro: { pt: 'Consulte os preços e escolha a hora da sua próxima visita.', en: 'See prices and choose a time to visit {name}.' },
   },
   cabeleireiro: {
     pt: 'Cabeleireiro', en: 'Hair salon', business_type: 'salon', direction: 'soft',
@@ -54,8 +54,8 @@ export const PRESETS: Record<Trade, Preset> = {
       sCortes('Corte homem', 'Men’s cut', 30, 15), sCor('Coloração raiz', 'Root colour', 90, 40), sCor('Madeixas', 'Highlights', 120, 65),
       sTrat('Tratamento hidratante', 'Hydrating treatment', 30, 20),
     ],
-    headline: { pt: 'O seu cabeleireiro em {town}.', en: 'Your hair salon in {town}.' },
-    intro: { pt: '{name}: cortes, cor e tratamentos. Escolha o serviço, a pessoa e a hora, e marque em dois minutos.', en: '{name}: cuts, colour and treatments. Pick the service, the stylist and the time, and book in two minutes.' },
+    headline: { pt: 'Cabeleireiro em {town}.', en: 'Hair studio in {town}.' },
+    intro: { pt: 'Uma mudança de visual ou só um retoque? Escolha o serviço e a hora.', en: 'A new look or a quick touch-up? Choose your service and time.' },
   },
   unhas: {
     pt: 'Unhas', en: 'Nail salon', business_type: 'nails', direction: 'soft',
@@ -65,8 +65,8 @@ export const PRESETS: Record<Trade, Preset> = {
       maos('Unhas de gel (construção)', 'Gel nail extensions', 90, 35), maos('Manutenção de gel', 'Gel maintenance', 75, 28),
       maos('Remoção de gel', 'Gel removal', 20, 8), pes('Pedicure simples', 'Classic pedicure', 45, 20), pes('Pedicure com verniz gel', 'Pedicure with gel polish', 60, 28),
     ],
-    headline: { pt: 'Unhas cuidadas em {town}.', en: 'Well-kept nails in {town}.' },
-    intro: { pt: '{name}: manicure, pedicure e gel. Escolha o serviço e a hora, e marque em dois minutos.', en: '{name}: manicures, pedicures and gel. Pick the service and the time, and book in two minutes.' },
+    headline: { pt: 'Estúdio de unhas em {town}.', en: 'Nail studio in {town}.' },
+    intro: { pt: 'Veja os serviços de {name}, os preços e a duração de cada sessão.', en: 'Explore services at {name}, with prices and appointment lengths.' },
   },
   massagem: {
     pt: 'Massagem', en: 'Massage', business_type: 'massage', direction: 'organic',
@@ -76,8 +76,8 @@ export const PRESETS: Record<Trade, Preset> = {
       massagens('Tecidos profundos', 'Deep tissue', 60, 55), terapias('Drenagem linfática', 'Lymphatic drainage', 60, 50),
       massagens('Pedras quentes', 'Hot stones', 75, 65), terapias('Reflexologia', 'Reflexology', 45, 35),
     ],
-    headline: { pt: 'Massagem em {town}, à sua medida.', en: 'Massage in {town}, made for you.' },
-    intro: { pt: '{name}: massagens de relaxamento e terapêuticas. Escolha o tratamento e a hora, e marque em dois minutos.', en: '{name}: relaxing and therapeutic massages. Pick the treatment and the time, and book in two minutes.' },
+    headline: { pt: 'Massagem em {town}.', en: 'Massage in {town}.' },
+    intro: { pt: 'Reserve um momento para si. Escolha a sessão e a hora que lhe convêm.', en: 'Take a moment for yourself. Explore sessions and available times at {name}.' },
   },
 };
 

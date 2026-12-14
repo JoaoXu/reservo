@@ -24,7 +24,7 @@ import { readMultipart } from '../http/multipart.ts';
 import { IMAGE_ACCEPT, ImageError, looksHeic } from '../lib/images.ts';
 import { MediaError, addMedia, deleteDraftMedia, draftMedia, mediaThumbUrl } from '../domain/media.ts';
 import { DIRECTIONS, DIRECTION_INFO, LEGACY_THEME, NUDGES, PALETTES, directionOf, proposals, type Direction, type Nudge } from '../domain/design.ts';
-import { FAMILIES, FAMILY_INFO, FAMILY_PALETTES, isFamily, recommendFamilies, type Family } from '../domain/families.ts';
+import { FAMILIES, FAMILY_INFO, FAMILY_PALETTES, isFamily, recommendFamilies, starterScheme, type Family } from '../domain/families.ts';
 import { luminance } from '../domain/design.ts';
 import { PRESETS, TRADES, uniqueNames, type Trade } from '../domain/presets.ts';
 import { parsePriceList } from '../domain/price-list.ts';
@@ -363,7 +363,8 @@ function signupFamilyProposals(d: Draft, nudges: Nudge[]) {
   const bold = count('forte') - count('calmo'), dark = count('escuro') - count('claro');
   const choices = FAMILIES.map((family) => {
     const rank = picks.findIndex((p) => p.family === family);
-    const palettes = FAMILY_INFO[family].palettes.map((palette, i) => ({ palette, score: -i * 0.01 - dark * 4 * luminance(FAMILY_PALETTES[palette].bg) }));
+    const initial = starterScheme(family, PRESETS[b.trade].business_type);
+    const palettes = FAMILY_INFO[family].palettes.map((palette, i) => ({ palette, score: (palette === initial ? 0 : -(i + 1) * 0.01) - dark * 4 * luminance(FAMILY_PALETTES[palette].bg) }));
     const best = palettes.sort((a, b) => b.score - a.score)[0];
     return { family, palette: best.palette, score: (rank < 0 ? 0 : 3 - rank) + bold * strength[family] + best.score };
   });

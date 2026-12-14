@@ -36,7 +36,7 @@ const hero: Renderer = (s, rc) => {
   <h1 class="au-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>
   ${intro ? html`<p class="au-hero-intro" data-mc-field="intro">${intro}</p>` : ''}
   <div class="au-actions">${heroActions(rc)}</div>
-  ${free && free.items.length ? html`<aside class="au-next" aria-labelledby="au-next"><h2 id="au-next">${t(l, 'hero.next')}</h2>
+  ${free && free.items.length ? html`<aside class="au-next" aria-labelledby="au-next"><h2 id="au-next">${t(l, 'hero.next')}</h2><p>${free.service}</p>
     <ul>${free.items.slice(0, 4).map((o) => html`<li><a href="${o.href}">${o.day} <strong>${o.time}</strong></a></li>`)}</ul></aside>` : ''}
   ${photo ? html`<div class="au-arch">${photo}</div>` : ''}
 </div></section>`;

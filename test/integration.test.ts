@@ -2551,7 +2551,11 @@ test('theme suggestions: three, distinct, and sensible for the business', () => 
   const none = recommendFamilies({ type: 'nails', photos: 0, services: 9, staff: 1 });
   assert.equal(none.length, 3);
   assert.equal(new Set(none.map((x) => x.family)).size, 3);
-  assert.equal(none[0].family, 'tipo', 'no photos: the type-led theme first');
+  assert.equal(none[0].family, 'aura', 'a photo-free nail studio gets the floral layout');
+  assert.ok(none.some(x => x.family === 'tipo'), 'retain the type-led alternative');
+  for (const [type, first] of [['salon', 'editorial'], ['barber', 'noir'], ['massage', 'sereno']] as const) {
+    assert.equal(recommendFamilies({ type, photos: 0, services: 5, staff: 1 })[0].family, first);
+  }
   assert.ok(!none.some((x) => x.family === 'noir' || x.family === 'editorial'), 'photo-led themes are not suggested without photos');
   assert.equal(recommendFamilies({ type: 'barber', photos: 8, services: 7, staff: 3 })[0].family, 'noir');
   assert.equal(recommendFamilies({ type: 'beauty', photos: 3, services: 52, staff: 5 })[0].family, 'linha', 'a long menu: the table');

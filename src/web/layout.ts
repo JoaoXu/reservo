@@ -17,7 +17,7 @@ function platformHome(): string {
   return `${local ? 'http' : 'https'}://app.${config.platformDomain}${local ? `:${config.port}` : ''}/criar`;
 }
 
-export const ASSET_VERSION = '35';
+export const ASSET_VERSION = '36';
 
 const DEFAULT_THEME = { ink: '#1d3a35', paper: '#eef2ee', accent: '#7a4e63', soft: '#dfe7e1' };
 

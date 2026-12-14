@@ -10,9 +10,9 @@
     else {
       var seen = new Set();
       var io = new IntersectionObserver(function (entries) {
-        entries.forEach(function (e) { if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); });
+        entries.forEach(function (e) { if (e.intersectionRatio >= 0.9) seen.add(e.target); else seen.delete(e.target); });
         sticky.classList.toggle('is-on', seen.size === 0);
-      }, { threshold: 0.5 });
+      }, { threshold: 0.9 });
       marks.forEach(function (m) { io.observe(m); });
     }
   }

@@ -156,3 +156,14 @@
   .nr-cell + .nr-cell { border-left: 0; border-top: 1px solid var(--border); }
   .nr-foot-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* An engraved stripe above the type replaces the full-height photo stage. */
+.nr-hero:not(.has-photo) { min-height: 0; }
+.nr-hero:not(.has-photo) .nr-hero-inner {
+  border-top: 0; padding-top: clamp(12px, 2vw, 30px); gap: clamp(22px, 3.5vw, 50px);
+}
+.nr-hero:not(.has-photo) .nr-hero-inner::before {
+  content: ""; grid-column: 1/-1; height: clamp(18px, 3vw, 44px);
+  background: repeating-linear-gradient(-55deg, var(--accent) 0 8px, transparent 8px 16px);
+}
+.nr-hero:not(.has-photo) .nr-hero-title { max-width: 13ch; }

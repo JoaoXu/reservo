@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 108" fill="none" stroke="black" stroke-width="1.7" stroke-linejoin="round">
+ <g id="petals">
+  <path d="M80 99C45 70 47 28 80 6C113 28 115 70 80 99Z"/>
+  <path d="M80 99C47 83 21 55 31 16C61 23 75 54 80 99Z"/>
+  <path d="M80 99C44 100 15 83 6 50C41 49 67 72 80 99Z"/>
+ </g>
+ <use href="#petals" transform="translate(160) scale(-1 1)"/>
+ <path d="M80 99V34M80 99Q77 57 50 37M80 99Q83 57 110 37"/>
+</svg>

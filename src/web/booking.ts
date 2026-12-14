@@ -150,7 +150,7 @@ export async function apiCreateBooking(ctx: Ctx): Promise<Reply> {
   const email = emailField(body, 'email', errs, true); // confirmations and reminders go by email
   const note = str(body, 'note', errs, { max: 600, required: false });
   if (!bool(body, 'privacy')) errs.add('privacy', 'required');
-  // The note may hold health details (the form suggests injuries or pregnancy): art. 9 GDPR needs explicit consent.
+  // The note may hold health details: art. 9 GDPR needs explicit consent.
   const healthConsent = bool(body, 'health');
   if (note && !healthConsent) errs.add('health', 'health_required');
   const payment = oneOf(body, 'payment', ['online', 'studio', 'none'] as const, errs, 'none');
@@ -318,7 +318,7 @@ export async function manageBookingPage(ctx: Ctx): Promise<Reply> {
     <article class="ticket" data-status="${b.status}">
       <h1>${justCancelled ? t(l, 'booking.cancelled_ok') : ctx.query.get('alterado') === '1' && b.status === 'confirmed' ? t(l, 'booking.moved_ok') : t(l, titleKey)}</h1>
       <dl class="ticket-facts">
-        <div><dt>${t(l, 'book.step_service')}</dt><dd>${lget({ name_pt: b.service_name_pt, name_en: b.service_name_en }, 'name', l)}, ${b.duration_min} ${t(l, 'services.min')}</dd></div>
+        <div><dt>${tb(l, tenant.business_type, 'book.step_service')}</dt><dd>${lget({ name_pt: b.service_name_pt, name_en: b.service_name_en }, 'name', l)}, ${b.duration_min} ${t(l, 'services.min')}</dd></div>
         <div><dt>${t(l, 'booking.when')}</dt><dd>${whenLabel(ctx, b)}</dd></div>
         <div><dt>${t(l, 'booking.with')}</dt><dd>${b.staff_name}</dd></div>
         ${c.address ? html`<div><dt>${t(l, 'booking.where')}</dt><dd>${tenant.name}, ${c.address}</dd></div>` : ''}

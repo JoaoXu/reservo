@@ -102,3 +102,13 @@
 .fam-sereno .cm-quotes { grid-template-columns: minmax(0, 1fr); }
 .fam-sereno .cm-quotes blockquote p { font-size: 1.375rem; }
 .fam-sereno .cm-q summary { font: 500 1.0625rem/1.35 var(--body); padding: 14px 0; }
+
+/* Low-contrast hills at the edge of a photo-free hero, clear of the text. */
+.sr-hero:not(.has-photo) { padding-bottom: 0; }
+.sr-hero:not(.has-photo)::after {
+  content: ""; display: block; width: 100%; height: clamp(110px, 19vw, 285px);
+  background: var(--accent); opacity: .56; pointer-events: none;
+  mask: radial-gradient(circle closest-side, #0009 99%, transparent) 82% 18% / 24% 54% no-repeat,
+        url("/static/img/families/tide.svg") center/100% 100% no-repeat;
+}
+.sr-hero:not(.has-photo) .sr-hero-title { font-size: clamp(2.5rem, 5vw, 4.5rem); }

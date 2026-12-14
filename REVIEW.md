@@ -1,5 +1,15 @@
 # Independent review
 
+## 2026-12-14 · Salon and wellness design audit
+
+Codex and Claude Opus 5.5 reviewed mobile and desktop screenshots independently. Reference sites included [Hershesons Fitzrovia](https://www.hershesons.com/pages/berners-street), [Fellow Barber](https://www.fellowbarber.com/), [Townhouse](https://townhouse.co.uk/) and [The NOW](https://www.thenowmassage.com/). We looked at booking prominence, imagery, service information and hierarchy. The shipped graphics and layouts are original.
+
+- Create a single-person salon, barber, nail studio and massage practice without photos. Three previously opened with the same red headline, including a split word on the nail site. New recommendations use Editorial, Noir, Aura and Sereno respectively. Check the headline, an available time with the correct service and the booking action. A long menu still favours Linha. Existing owner choices remain intact.
+- Compare Casa Lume and Estúdio Onze with photos at 390 and 1440 px. The editorial intro and actions previously fell below the desktop viewport. They now align with the top of the photo. The geometric layout pairs copy and a square photo on desktop. Check 820 and 821 px at the layout switch.
+- A sliver of a booking link used to hide the floating action. Now the link needs 90% visibility. Seven sites across eight widths in Portuguese and English passed the initial viewport, text clipping and mobile booking checks. No automated check substitutes for a physical device.
+- Walked signup to the publish screen in WebKit and Chromium. Separately provisioned four local businesses using the actual starter generator. Tested standard booking and preselected openings, a simulated 429 followed by retry, confirmation and owner visibility for each. Corrected the service label and replaced massage-specific prompts for unrelated trades. The existing limit was unchanged.
+- AI output was mocked in the suite. No live customer bookings, paid generations, charges or outgoing reminders were used. This is a visual and booking release gate, not a full accessibility or payments certification.
+
 ## 2026-12-14 · Release gate for overlapping saves
 
 Delay the first save, submit two different edits on the same form and one on another section, then keep typing. The original code sent the same revision and the response arriving last replaced newer tokens. The new browser test failed before Claude's fix and passed afterward. Saves now retain submitted values, take the latest revision at dispatch and keep later edits unsaved. Opus 5.5 reviewed the queue. An HTTP success page without draft tokens cannot clear the unsaved state.

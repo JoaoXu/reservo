@@ -118,3 +118,14 @@
   .au-about-text p { margin-inline: auto; }
   .au-item-name, .au-item-price { font-size: 1.3125rem; }
 }
+
+/* A line drawing takes the place of the photo on the type-only cover. */
+.au-hero:not(.has-photo) { padding-top: clamp(16px, 2.5vw, 36px); }
+.au-hero:not(.has-photo)::before {
+  content: ""; display: block; width: clamp(74px, 8vw, 116px); aspect-ratio: 160/108;
+  margin: 0 auto clamp(16px, 2vw, 26px); background: var(--accent);
+  mask: url("/static/img/families/bloom.svg") center/contain no-repeat;
+}
+.au-hero:not(.has-photo) .au-actions { flex-flow: row wrap; justify-content: center; gap: 6px 24px; }
+.au-next p { color: var(--text2); margin: 0 auto 12px; font-size: .9375rem; }
+.au-next a { min-height: 44px; align-items: center; }

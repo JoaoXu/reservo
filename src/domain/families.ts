@@ -228,6 +228,14 @@ export function defaultFamilyDesign(family: Family): FamilyDesign {
 
 // --- Suggestions --------------------------------------------------------------------------
 /** What we know about a business when suggesting themes. Counts only; nothing personal. */
+// First suggestion only. Saved designs and explicit palette choices always take precedence.
+export function starterScheme(family: Family, type: string): string {
+  if (family === 'aura' && type === 'nails') return 'duna';
+  if (family === 'editorial' && type === 'salon') return 'bordeus';
+  if (family === 'sereno' && type === 'massage') return 'nevoa';
+  return FAMILY_INFO[family].palettes[0];
+}
+
 export interface BusinessFacts { type: string; photos: number; services: number; staff: number }
 
 const BY_TYPE: Record<string, Family[]> = {
@@ -256,7 +264,14 @@ export function recommendFamilies(f: BusinessFacts): { family: Family; pt: strin
     add('tipo', 6, 'Ainda não tem fotografias: este tema vive das letras e da cor.', 'You have no photos yet: this theme lives on type and colour.');
     add('sereno', 3, 'Funciona bem sem fotografias: texto calmo e direto.', 'Works well without photos: calm, direct text.');
     add('linha', 2, 'Funciona bem sem fotografias: informação clara, em linhas finas.', 'Works well without photos: clear information on fine lines.');
-    add('noir', -4); add('editorial', -3); add('aura', -3);
+    // Match the photo-free compositions to the trade. A long menu still favours Linha.
+    const short = f.services <= 25;
+    if (short && f.type === 'salon') add('editorial', 4, 'Uma capa tipográfica com os próximos horários.', 'A typographic cover with upcoming times.');
+    else add('editorial', -3);
+    if (short && f.type === 'barber') add('noir', 6, 'Contraste forte, com preços e horários em destaque.', 'High contrast with prominent prices and times.');
+    else add('noir', -4);
+    if (short && f.type === 'nails') add('aura', 7, 'Um desenho floral e uma lista de serviços leve.', 'A floral illustration and a light service menu.');
+    else add('aura', -3);
   } else if (f.photos >= 5) {
     add('editorial', 1); add('noir', 1); add('aura', 1);
   }

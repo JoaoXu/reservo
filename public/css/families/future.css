@@ -2,7 +2,7 @@
    square corners: navigation as cells, a headline that fills the width, the
    photograph in a hard frame with an accent block behind it, tiles that
    invert on hover, and one vivid colour used in few places. */
-.fam-future { --r-btn: 0; --wrap: 1440px; }
+.fam-future { --r-btn: 0; --wrap: 1440px; --fu-off: clamp(8px, 0.8vw, 12px); }
 
 /* Navigation: a ruled bar of cells */
 .fu-nav { position: sticky; top: 0; z-index: 30; display: flex; align-items: stretch; min-height: 60px; background: var(--bg); border-bottom: 1px solid var(--text); }
@@ -17,18 +17,29 @@
 
 /* Hero */
 .fu-hero { padding: clamp(24px, 4vw, 56px) 0 var(--sec); border-bottom: 1px solid var(--text); }
-.fu-hero-title { font: 600 clamp(3rem, 11.4vw, 12rem)/0.88 var(--display); letter-spacing: -0.065em; text-wrap: balance; overflow-wrap: break-word; padding-bottom: 0.06em; margin-bottom: clamp(28px, 4.5vw, 72px); }
+.fu-hero-title { font: 600 clamp(2.75rem, 10.4vw, 11rem)/0.9 var(--display); letter-spacing: -0.055em; text-wrap: balance; overflow-wrap: break-word; padding-bottom: 0.06em; margin-bottom: clamp(24px, 4vw, 64px); }
 .fu-hero-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(24px, 4vw, 64px); align-items: start; }
 .fu-hero-text { display: grid; gap: 24px; align-content: start; }
-.fu-hero-intro { font-size: clamp(1.0625rem, 1.45vw, 1.375rem); line-height: 1.42; color: var(--text2); max-width: 36ch; }
+.fu-hero-intro { font-size: clamp(1.0625rem, 1.45vw, 1.375rem); line-height: 1.42; color: var(--text2); max-width: 36ch; text-wrap: pretty; overflow-wrap: break-word; }
 .fu-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
-.fu-frame { position: relative; aspect-ratio: 16 / 11; margin: 0 18px 18px 0; }
-.fu-frame::before { content: ""; position: absolute; inset: 18px -18px -18px 18px; background: var(--accent); }
+/* A hard frame with a short, square accent offset behind it */
+.fu-frame { position: relative; justify-self: stretch; aspect-ratio: 16 / 11; margin: 0 var(--fu-off) var(--fu-off) 0; }
+.fu-frame::before { content: ""; position: absolute; inset: var(--fu-off) calc(-1 * var(--fu-off)) calc(-1 * var(--fu-off)) var(--fu-off); background: var(--accent); }
 .fu-frame img { position: relative; width: 100%; height: 100%; object-fit: cover; border: 1px solid var(--text); }
-.fu-frame--flip { margin: 0 0 18px 18px; aspect-ratio: 4 / 5; }
-.fu-frame--flip::before { inset: 18px 18px -18px -18px; }
-.fu-hero.has-photo .fu-frame { grid-column: 2; grid-row: 1 / span 2; }
-.fu-hero.has-photo .fu-slots { grid-column: 1; grid-row: 2; align-self: end; }
+.fu-frame--flip { margin: 0 0 var(--fu-off) var(--fu-off); aspect-ratio: 4 / 5; }
+.fu-frame--flip::before { inset: var(--fu-off) var(--fu-off) calc(-1 * var(--fu-off)) calc(-1 * var(--fu-off)); }
+/* Keep the nail art beside the headline, with time slots beneath the copy. */
+@media (min-width: 821px) {
+  .fu-hero.has-photo { padding-block: clamp(32px, 5vw, 78px); }
+  .fu-hero.has-photo > .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: clamp(24px, 3vw, 44px) clamp(28px, 5vw, 84px); }
+  .fu-hero.has-photo .fu-hero-title { margin: 0; font-size: clamp(3rem, 6.3vw, 7.25rem); line-height: .96; }
+  .fu-hero.has-photo .fu-hero-grid { display: contents; }
+  .fu-hero.has-photo .fu-hero-text { grid-column: 1; grid-row: 2; gap: clamp(22px, 2.2vw, 30px); padding-top: clamp(14px, 1.4vw, 20px); border-top: 1px solid var(--text); }
+  .fu-hero.has-photo .fu-hero-intro { max-width: 32ch; font: 500 clamp(1.1875rem, 1.6vw, 1.5rem)/1.3 var(--display); letter-spacing: -0.022em; color: var(--text); }
+  .fu-hero.has-photo .fu-frame { grid-column: 2; grid-row: 1 / span 3; aspect-ratio: 1 / 1; }
+  .fu-hero.has-photo .fu-frame img { object-position: 50% 45%; }
+  .fu-hero.has-photo .fu-slots { grid-column: 1; grid-row: 3; align-self: end; }
+}
 .fu-slots { border: 1px solid var(--text); background: var(--bg); }
 .fu-slots h2 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 12px 16px; border-bottom: 1px solid var(--text); font: 600 0.9375rem/1.3 var(--body); }
 .fu-slots h2 span { font-weight: 400; color: var(--muted); }
@@ -44,7 +55,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .fu-hero-title { animation: f-rise 0.8s var(--ease) both; }
   .fu-frame::before { animation: fu-slide 0.9s 0.25s var(--ease) both; }
-  @keyframes fu-slide { from { transform: translate(-18px, -18px); } to { transform: none; } }
+  @keyframes fu-slide { from { transform: translate(calc(-1 * var(--fu-off)), calc(-1 * var(--fu-off))); } to { transform: none; } }
 }
 
 /* Section heads */
@@ -54,7 +65,7 @@
 
 /* Services: tiles on a ruled grid */
 .fu-tabs { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; border: 1px solid var(--text); margin-bottom: clamp(24px, 3.5vw, 44px); }
-.fu-tabs a { padding: 11px 18px; border-right: 1px solid var(--text); margin-right: -1px; font: 500 0.9375rem/1 var(--body); text-decoration: none; transition: background 0.15s, color 0.15s; }
+.fu-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-right: 1px solid var(--text); margin-right: -1px; font: 500 0.9375rem/1 var(--body); text-decoration: none; transition: background 0.15s, color 0.15s; }
 .fam-future .fu-tabs a:hover { background: var(--text); color: var(--bg); }
 .fu-cat { margin-bottom: 48px; scroll-margin-top: 84px; }
 .fu-cat:last-child { margin-bottom: 0; }
@@ -140,10 +151,11 @@
   .fu-links, .fu-book { display: none; }
   .fu-mark { border-right: 0; }
   .fu-nav .f-phone { padding-right: calc(var(--gutter) - 2px); }
-  .fu-hero-title { margin-bottom: 30px; }
+  .fu-hero-title { margin-bottom: 24px; }
   .fu-hero-grid, .fu-about-grid, .fu-about.no-photo .fu-about-grid, .fu-visit-grid, .fu-cta .wrap { grid-template-columns: minmax(0, 1fr); }
-  .fu-hero.has-photo .fu-frame, .fu-hero.has-photo .fu-slots { grid-column: auto; grid-row: auto; }
   .fu-frame { aspect-ratio: 4 / 3; }
+  /* The hero's frame hangs off the right edge, indented from the text's line */
+  .fu-hero.has-photo .fu-frame { aspect-ratio: 5 / 4; margin-left: clamp(20px, 9vw, 72px); }
   .fu-visit-hours { border-left: 0; border-top: 1px solid var(--text); }
   .fu-grid li, .fu-grid li.is-half { grid-column: span 3; aspect-ratio: 1; }
   .fu-grid li.is-lead { grid-column: 1 / -1; aspect-ratio: 3 / 2; }

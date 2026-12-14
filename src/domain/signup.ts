@@ -10,7 +10,7 @@ import { log } from '../lib/log.ts';
 import { randomToken, sha256 } from '../lib/crypto.ts';
 import { applyClient, type ClientSpec } from './provision.ts';
 import { DIRECTION_INFO, PALETTES, directionOf, type Direction } from './design.ts';
-import { DENSITIES, FAMILY_INFO, familyTheme, isFamily, recommendFamilies, type Density, type Family, type FamilyDesign } from './families.ts';
+import { DENSITIES, FAMILY_INFO, familyTheme, isFamily, recommendFamilies, starterScheme, type Density, type Family, type FamilyDesign } from './families.ts';
 import { siteVariants, switchFamily } from './site-edit.ts';
 import { textProblem } from '../ai/validate.ts';
 import { PRESETS, STARTER, fill, uniqueNames, type Trade } from './presets.ts';
@@ -247,7 +247,7 @@ export function presetLook(trade: Trade): DraftLook {
   const look = { theme, palette: DIRECTION_INFO[theme].palettes[0], logo: '', cover: '', photos: [] };
   if (!config.siteFamiliesEnabled) return look;
   const [pick] = recommendFamilies({ type: PRESETS[trade].business_type, services: PRESETS[trade].services.length, staff: 1, photos: 0 });
-  return { ...look, family: pick.family, scheme: FAMILY_INFO[pick.family].palettes[0] };
+  return { ...look, family: pick.family, scheme: starterScheme(pick.family, PRESETS[trade].business_type) };
 }
 
 // --- Addresses -----------------------------------------------------------------------

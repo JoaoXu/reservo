@@ -208,8 +208,10 @@
       method: 'POST', credentials: 'same-origin',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify(body),
-    }).then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
-      .then(function (res) {
+    }).then(function (r) {
+      if (r.status === 429) return { status: 429, body: { message: T['book.err.too_many'] } };
+      return r.json().then(function (j) { return { status: r.status, body: j }; });
+    }).then(function (res) {
         if (res.status === 201) {
           window.location.assign(res.body.paymentUrl || res.body.next);
           return;
