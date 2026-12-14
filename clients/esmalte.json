@@ -26,7 +26,7 @@
   "site": {
     "direction": "soft",
     "look": {
-      "palette": "lilas",
+      "palette": "rosa",
       "font": "jost"
     },
     "content": {
@@ -109,24 +109,6 @@
                   "file": "esmalte/limas.jpg",
                   "alt_pt": "Limas de unhas cruzadas sobre fundo rosa",
                   "alt_en": "Nail files crossed on a pink background"
-                }
-              ]
-            }
-          },
-          {
-            "type": "reviews",
-            "variant": "quote",
-            "data": {
-              "items": [
-                {
-                  "quote_pt": "O gel aguentou três semanas certinhas e a Carolina acertou na cor à primeira.",
-                  "quote_en": "The gel lasted exactly three weeks and Carolina got the colour right first time.",
-                  "name": "Mariana, Santa Clara"
-                },
-                {
-                  "quote_pt": "Marquei à hora de almoço, foi pontual e saí com as unhas impecáveis.",
-                  "quote_en": "Booked on my lunch break, they were on time and I left with perfect nails.",
-                  "name": "Joana, Baixa"
                 }
               ]
             }

@@ -29,6 +29,10 @@
   font-weight: 300 700;
   font-display: swap;
 }
+@font-face { font-family: "Cormorant Garamond"; src: url("/static/fonts/cormorant-garamond.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Schibsted Grotesk"; src: url("/static/fonts/schibsted-grotesk.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: "Instrument Serif"; src: url("/static/fonts/instrument-serif.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Bodoni Moda"; src: url("/static/fonts/bodoni-moda.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
 
 :root {
   --ink: #1d3a35;
@@ -154,7 +158,7 @@ p { margin: 0 0 1em; }
 .section { max-width: var(--wrap); margin: 0 auto; padding: clamp(40px, 7vw, 88px) var(--gutter); }
 .section-title { font-size: clamp(1.9rem, 3.6vw, 2.6rem); font-weight: 300; margin-bottom: 0.8em; }
 .home .section + .section { border-top: 1px solid var(--line); }
-#tratamentos { background: var(--soft); max-width: none; }
+#tratamentos { background: var(--soft); --band: var(--soft); max-width: none; }
 #tratamentos > * { max-width: calc(var(--wrap) - 2 * var(--gutter)); margin-left: auto; margin-right: auto; }
 
 /* Treatment menu: rows like a printed spa menu, not cards */
@@ -533,3 +537,80 @@ p { margin: 0 0 1em; }
 /* Video */
 .video-frame { aspect-ratio: 16 / 9; border-radius: var(--r-panel); overflow: hidden; background: var(--ink); }
 .video-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+
+/* ---------- Schema 2: shared building blocks every direction can restyle ---------- */
+
+/* Long Portuguese headings and service names wrap evenly instead of leaving one word alone */
+.hero-title, .section-title, .menu-item h3, .person h3, .faq-item summary { text-wrap: balance; overflow-wrap: break-word; }
+/* Only long service names may hyphenate (a headline never breaks mid-word) */
+.menu-item h3 { hyphens: auto; }
+.menu-item p, .about p, .hero-intro { text-wrap: pretty; }
+
+/* Background bands (section setting): full bleed behind, content stays in the column */
+[data-bg] { box-shadow: 0 0 0 100vmax var(--band); clip-path: inset(0 -100vmax); background: var(--band); }
+[data-bg="surface"] { --band: var(--soft); }
+[data-bg="accent"] { --band: var(--accent); color: var(--on-accent); --ink-2: color-mix(in oklab, var(--on-accent) 80%, var(--accent)); --line: color-mix(in oklab, var(--on-accent) 28%, var(--accent)); }
+[data-bg="ink"] { --band: var(--ink); color: var(--paper); --ink-2: color-mix(in oklab, var(--paper) 76%, var(--ink)); --line: color-mix(in oklab, var(--paper) 22%, var(--ink)); }
+[data-bg="accent"] .btn, [data-bg="ink"] .btn { background: var(--paper); border-color: var(--paper); color: var(--ink); }
+[data-bg="accent"] .btn-quiet, [data-bg="ink"] .btn-quiet, [data-bg="accent"] .menu-book, [data-bg="ink"] .menu-book { background: transparent; border-color: currentColor; color: inherit; }
+[data-bg="accent"] .menu-category, [data-bg="ink"] .menu-category, [data-bg="accent"] .person-title, [data-bg="ink"] .person-title { color: inherit !important; }
+[data-bg="accent"] :focus-visible, [data-bg="ink"] :focus-visible { outline-color: currentColor; }
+.home .section[data-bg] + .section, .home .section + .section[data-bg] { border-top-color: transparent; }
+
+/* Long menus: jump links to each category, sticky under the top of the screen on phones */
+.menu-jump { margin: 0 0 28px; }
+.menu-jump ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.menu-jump a { display: inline-block; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; font-size: 0.9375rem; background: var(--paper); }
+.menu-jump a:hover { border-color: var(--ink); }
+@media (max-width: 620px) {
+  .menu-jump { position: sticky; top: 0; z-index: 3; margin-inline: calc(-1 * var(--gutter)); padding: 10px var(--gutter); background: color-mix(in oklab, var(--band, var(--paper)) 94%, transparent); backdrop-filter: blur(6px); }
+  .menu-jump ul { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .menu-jump a { white-space: nowrap; }
+}
+.menu-group { scroll-margin-top: 72px; }
+
+/* One service: a focused block instead of a one-line list */
+.sec-services.is-single .menu-item { grid-template-columns: 1fr; gap: 12px; border-top: 0; }
+.sec-services.is-single .menu-item h3 { font-size: clamp(1.6rem, 3vw, 2.2rem); }
+.sec-services.is-single .menu-meta { justify-content: flex-start; gap: 24px; }
+.sec-services.is-single .menu-book { margin-left: 0; }
+
+/* One person: a first-person «about me» with a large portrait (or a large monogram) */
+.v-solo .people { grid-template-columns: 1fr; }
+.v-solo .person { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(24px, 5vw, 64px); align-items: center; }
+.v-solo .person-photo { width: 100%; height: auto; aspect-ratio: 4 / 5; border-radius: var(--r-panel); }
+.v-solo .person-mono { width: 100%; height: auto; aspect-ratio: 4 / 5; font-size: clamp(4rem, 12vw, 8rem); border-radius: var(--r-panel); }
+.v-solo .person h3 { font-size: clamp(1.8rem, 3.4vw, 2.6rem); }
+.v-solo .person.no-photo { grid-template-columns: 1fr; max-width: 44em; }
+.v-solo .person p { font-size: 1.1rem; max-width: 36em; }
+@media (max-width: 700px) { .v-solo .person { grid-template-columns: 1fr; } .v-solo .person-photo, .v-solo .person-mono { max-width: 360px; } }
+
+/* Editorial hero: the photo set to one side, the headline overlapping it */
+.sec-hero.v-editorial.has-photo { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); max-width: var(--wrap); margin: 0 auto; padding: clamp(24px, 4vw, 48px) var(--gutter) clamp(40px, 6vw, 72px); align-items: end; }
+.v-editorial.has-photo .hero { grid-column: 1 / 2; grid-row: 1; display: block; padding: 0 0 clamp(16px, 3vw, 40px); position: relative; z-index: 1; max-width: none; margin: 0; }
+/* Over the photo, each line of the headline sits on a band of the page colour, so it always reads */
+.v-editorial.has-photo .hero-title { display: inline; max-width: none; background: var(--paper); box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 0.04em 0.18em 0.08em 0; line-height: 1.16; }
+.v-editorial.has-photo .hero-copy { margin-right: -38%; }
+.v-editorial.has-photo .hero-intro { margin-top: 0.9em; max-width: 32ch; }
+.v-editorial.has-photo .cover { grid-column: 2 / 3; grid-row: 1; margin: 0; padding: 0; max-width: none; }
+.v-editorial.has-photo .cover img { width: 100%; height: auto; aspect-ratio: 4 / 5; max-height: 86vh; object-fit: cover; border-radius: 0; }
+.v-editorial.has-photo .openings { margin-top: 32px; max-width: 360px; }
+.v-editorial.has-photo .tide { display: none; }
+@media (max-width: 860px) {
+  .sec-hero.v-editorial.has-photo { grid-template-columns: 1fr; }
+  .v-editorial.has-photo .cover { grid-column: 1; grid-row: 1; }
+  .v-editorial.has-photo .hero { grid-column: 1; grid-row: 2; margin-top: -3.2em; padding: 0; }
+  .v-editorial.has-photo .hero-copy { margin-right: 0; }
+  .v-editorial.has-photo .cover img { aspect-ratio: 4 / 5; max-height: 70vh; }
+}
+/* A background band chosen for the services section wins over its direction's own colour */
+#tratamentos[data-bg="surface"] { --band: var(--soft); background: var(--band); }
+#tratamentos[data-bg="accent"] { --band: var(--accent); background: var(--band); }
+#tratamentos[data-bg="ink"] { --band: var(--ink); background: var(--band); }
+
+/* Booking: times by part of the day; the final button stays in reach on phones */
+.slot-group { margin-top: 18px; }
+.slot-group-title { font: 600 0.875rem/1.3 var(--sans); color: var(--ink-2); margin: 0 0 8px; }
+@media (max-width: 620px) {
+  .book-submit { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); width: 100%; z-index: 4; box-shadow: 0 6px 18px color-mix(in oklab, var(--ink) 22%, transparent); }
+}

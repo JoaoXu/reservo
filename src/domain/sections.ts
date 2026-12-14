@@ -41,7 +41,7 @@ const title: Field = { key: 'title', kind: 'text', max: 80, i18n: true };
 export const SECTION_SPECS: Record<SectionType, SectionSpec> = {
   hero: {
     pt: 'Destaque (topo da página)', en: 'Hero (top of the page)',
-    variants: ['photo', 'split', 'text'],
+    variants: ['photo', 'split', 'text', 'editorial'],
     fields: [
       { key: 'headline', kind: 'text', max: 120, i18n: true },
       { key: 'intro', kind: 'text', max: 300, i18n: true, multiline: true },
@@ -229,7 +229,13 @@ export interface Section {
   variant: string;
   visible: boolean;
   data: Obj;
+  /** A band behind the section, from the site's palette; absent = the page background. */
+  background?: SectionBackground;
 }
+
+/** Section backgrounds: the page itself, its surface colour, the accent, or the ink (a dark band). */
+export const SECTION_BACKGROUNDS = ['default', 'surface', 'accent', 'ink'] as const;
+export type SectionBackground = (typeof SECTION_BACKGROUNDS)[number];
 
 export const SECTION_ID_RE = /^[a-z0-9-]{1,24}$/;
 
@@ -255,7 +261,12 @@ export function checkSection(raw: unknown, at = '', opts: { isPhoto?: (v: string
   let variant = typeof o.variant === 'string' ? o.variant : spec.variants[0];
   if (!spec.variants.includes(variant)) { problems.push(`${at}variant: must be one of ${spec.variants.join(', ')}`); variant = spec.variants[0]; }
   const data = cleanFields(spec.fields, (o.data && typeof o.data === 'object' ? o.data : {}) as Obj, `${at}data.`, problems, opts.isPhoto ?? ((v) => FILE_RE.test(v)), opts.strict ?? false);
-  return { section: { id, type, variant, visible: o.visible !== false, data }, problems };
+  let background: SectionBackground | undefined;
+  if (o.background !== undefined && o.background !== 'default') {
+    if ((SECTION_BACKGROUNDS as readonly string[]).includes(o.background as string)) background = o.background as SectionBackground;
+    else problems.push(`${at}background: must be one of ${SECTION_BACKGROUNDS.join(', ')}`);
+  }
+  return { section: { id, type, variant, visible: o.visible !== false, data, ...(background ? { background } : {}) }, problems };
 }
 
 /** A new section with empty content. */

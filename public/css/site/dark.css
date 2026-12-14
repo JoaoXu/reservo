@@ -52,7 +52,7 @@
 .font-figtree .section-title { font-weight: 800; font-size: clamp(1.7rem, 3.4vw, 2.4rem); }
 h3 { font-family: var(--sans); font-weight: 700; }
 .home .section + .section { border-top-color: var(--ink); }
-#tratamentos { background: var(--paper); }
+#tratamentos { background: var(--paper); --band: var(--paper); }
 .menu-category { font: 500 1.3rem/1.2 var(--serif); color: var(--ink); border-bottom: 2px solid var(--ink); padding-bottom: 8px; margin-bottom: 4px; }
 .menu-item h3 { font-size: 1.15rem; }
 .menu-price, .visit-address { font-family: var(--serif); font-weight: 600; }

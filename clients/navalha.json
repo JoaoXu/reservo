@@ -68,29 +68,6 @@
             "data": {}
           },
           {
-            "type": "reviews",
-            "variant": "quote",
-            "data": {
-              "items": [
-                {
-                  "quote_pt": "Melhor fade do Porto e nunca espero mais de cinco minutos.",
-                  "quote_en": "Best fade in Porto and I never wait more than five minutes.",
-                  "name": "Miguel, Bonfim"
-                },
-                {
-                  "quote_pt": "A barba à navalha com toalha quente vale cada cêntimo.",
-                  "quote_en": "The hot towel straight-razor shave is worth every cent.",
-                  "name": "André, Cedofeita"
-                },
-                {
-                  "quote_pt": "Levo o meu filho desde os quatro anos. O Tomás tem uma paciência infinita.",
-                  "quote_en": "I’ve brought my son since he was four. Tomás has endless patience.",
-                  "name": "Pedro, Massarelos"
-                }
-              ]
-            }
-          },
-          {
             "type": "about",
             "variant": "photo_right",
             "data": {

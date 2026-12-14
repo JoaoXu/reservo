@@ -71,7 +71,7 @@ const BOOKING_STRINGS: Partial<Record<MsgKey, true>> = Object.fromEntries(([
   'book.rest_at_studio', 'book.deposit_why', 'book.pay_online', 'book.pay_online_hint', 'book.pay_studio', 'book.pay_studio_hint', 'book.policy_short',
   'book.err.slot_unavailable', 'book.err.payment_required', 'book.err.payment_method_unavailable', 'book.err.payment_unavailable',
   'book.err.generic', 'book.err.too_many', 'field.required', 'field.health_required', 'field.invalid', 'field.too_long', 'field.too_short',
-  'services.min', 'hero.today', 'hero.tomorrow',
+  'services.min', 'hero.today', 'hero.tomorrow', 'book.morning', 'book.afternoon', 'book.evening',
 ] as MsgKey[]).map((k) => [k, true]));
 
 // --- JSON API ---------------------------------------------------------------

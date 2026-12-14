@@ -240,9 +240,22 @@
     ]));
     if (state.loading) out.push(el('p', { class: 'slots-empty' }, [el('span', { class: 'spinner', 'aria-hidden': 'true' }), ' ', T['book.loading']]));
     else if (state.slots && !state.slots.length) out.push(el('p', { class: 'slots-empty', text: T['book.no_slots'] }));
-    else if (state.slots) out.push(el('div', { class: 'slots', role: 'group', 'aria-label': dayLabel(state.date) }, state.slots.map(function (s) {
-      return el('button', { type: 'button', class: 'slot', 'aria-pressed': state.slot && state.slot.start === s.start ? 'true' : 'false', onclick: function () { chooseSlot(s); }, text: s.label });
-    })));
+    else if (state.slots) {
+      // Times grouped by part of the day (labels are 24-hour "HH:MM"); one group needs no title.
+      var slotButton = function (s) {
+        return el('button', { type: 'button', class: 'slot', 'aria-pressed': state.slot && state.slot.start === s.start ? 'true' : 'false', onclick: function () { chooseSlot(s); }, text: s.label });
+      };
+      var parts = [['book.morning', 0, 12], ['book.afternoon', 12, 18], ['book.evening', 18, 24]].map(function (g) {
+        return { title: T[g[0]], items: state.slots.filter(function (s) { var h = parseInt(s.label, 10); return h >= g[1] && h < g[2]; }) };
+      }).filter(function (g) { return g.items.length; });
+      if (parts.length < 2) out.push(el('div', { class: 'slots', role: 'group', 'aria-label': dayLabel(state.date) }, state.slots.map(slotButton)));
+      else parts.forEach(function (g) {
+        out.push(el('div', { class: 'slot-group' }, [
+          el('p', { class: 'slot-group-title', text: g.title }),
+          el('div', { class: 'slots', role: 'group', 'aria-label': g.title + ', ' + dayLabel(state.date) }, g.items.map(slotButton)),
+        ]));
+      });
+    }
     return out;
   }
 
@@ -292,9 +305,9 @@
     ];
     if (state.formError && state.step === 3) out.unshift(el('p', { class: 'form-error', role: 'alert', text: state.formError }));
     if (needsPayment()) {
-      out.push(el('button', { type: 'button', class: 'btn', text: T['book.continue'], onclick: function () { if (validateDetails()) goTo(4); else render(); } }));
+      out.push(el('button', { type: 'button', class: 'btn book-submit', text: T['book.continue'], onclick: function () { if (validateDetails()) goTo(4); else render(); } }));
     } else {
-      out.push(el('button', { type: 'button', class: 'btn', disabled: state.submitting, text: T['book.confirm'], onclick: submit }));
+      out.push(el('button', { type: 'button', class: 'btn book-submit', disabled: state.submitting, text: T['book.confirm'], onclick: submit }));
     }
     return out;
   }
@@ -336,7 +349,6 @@
       if (D.paymentMode === 'deposit') children.push(el('p', { class: 'summary-note', text: T['book.rest_at_studio'] }));
     }
     children.push(el('p', { class: 'summary-note', text: T['book.policy_short'] }));
-    if (!s) children.push(el('p', { class: 'summary-note muted', text: '—' }));
     return el('aside', { class: 'summary', 'aria-label': T['book.summary'] }, children);
   }
 
@@ -350,7 +362,9 @@
     steps.push(stepShell(2, T['book.step_time'], state.slot ? dayLabel(state.date) + ', ' + state.slot.label : '', timeStep));
     steps.push(stepShell(3, T['book.step_details'], state.step > 3 ? state.details.name : '', detailsStep));
     if (needsPayment()) steps.push(stepShell(4, T['book.step_pay'], '', paymentStep));
-    root.replaceChildren(el('ol', { class: 'steps' }, steps), summary());
+    // The summary appears once there is something to sum up.
+    if (s) root.replaceChildren(el('ol', { class: 'steps' }, steps), summary());
+    else root.replaceChildren(el('ol', { class: 'steps' }, steps));
     if (active) { var again = document.getElementById(active); if (again) again.focus(); }
   }
 

@@ -1,5 +1,6 @@
 // The Stripe webhook, the mock checkout used in demos, health checks and the
 // cron endpoint.
+import { ASSET_VERSION } from './layout.ts';
 import { sql } from '../db.ts';
 import { config } from '../config.ts';
 import { log } from '../lib/log.ts';
@@ -49,22 +50,51 @@ async function mockContext(ctx: Ctx): Promise<{ payment: PaymentRow; back: strin
   return { payment, back };
 }
 
+/**
+ * The demo's stand-in for the payment provider's page: a neutral, honest
+ * checkout in the platform's style (not the studio's), clearly marked as a
+ * demonstration where no money moves.
+ */
 function mockPage(ctx: Ctx, payment: PaymentRow, back: string, error = ''): Reply {
   const en = ctx.locale === 'en';
   const amount = formatMoney(payment.amount_cents, ctx.locale);
-  const page = html`<!doctype html><html lang="${ctx.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${en ? 'Test checkout' : 'Pagamento de teste'}</title><link rel="stylesheet" href="/static/css/site/base.css"></head>
-<body class="mock-gateway"><main class="section prose">
-<p><a href="${back}&result=cancel">← ${en ? 'Back' : 'Voltar'}</a></p>
-<h1>${en ? 'Test checkout' : 'Pagamento de teste'}: ${amount}</h1>
-<p class="muted">${en ? 'This page stands in for Stripe’s checkout in demo mode. No money moves. An MB WAY number ending in 0000 is declined.' : 'Esta página substitui a página de pagamento da Stripe no modo de demonstração. Não há dinheiro envolvido. Um número MB WAY terminado em 0000 é recusado.'}</p>
-${error ? html`<p class="form-error" role="alert">${error}</p>` : ''}
-<form method="post" action="/pay/mock-checkout/${payment.id}">
-  <p><label><input type="radio" name="method" value="mbway" checked> MB WAY</label><br>
-     <label>${en ? 'MB WAY number' : 'Número MB WAY'}: <input name="phone" inputmode="tel" value="912 345 678"></label></p>
-  <p><label><input type="radio" name="method" value="card"> ${en ? 'Card' : 'Cartão'} (4242 4242 4242 4242)</label></p>
-  <p><button class="btn" type="submit">${en ? 'Pay' : 'Pagar'} ${amount}</button></p>
-</form>
+  const name = ctx.tenant?.name ?? '';
+  const page = html`<!doctype html><html lang="${en ? 'en' : 'pt-PT'}" class="mc"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${en ? 'Test checkout' : 'Pagamento de teste'} | ${name}</title>
+<link rel="preload" href="/static/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/css/platform.css?v=${ASSET_VERSION}">
+<style nonce="${ctx.nonce}">
+  .mock { min-height: 100dvh; display: grid; place-items: start center; padding: clamp(16px, 6vh, 72px) 16px; background: var(--mc-surface); }
+  .mock-card { width: min(440px, 100%); background: #fff; border: 1px solid var(--mc-line); border-radius: var(--mc-r-panel); padding: var(--mc-s-6); display: grid; gap: var(--mc-s-6); }
+  .mock-amount { font-size: var(--mc-t-38); font-weight: 600; letter-spacing: -0.02em; line-height: 1; margin-top: var(--mc-s-2); }
+  .mock-methods { display: grid; grid-template-columns: 1fr 1fr; gap: var(--mc-s-3); }
+  .mock-methods .mc-choice { padding: var(--mc-s-4); min-height: 64px; align-content: center; }
+  .mock-card-number { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+  .mock-note { display: flex; gap: var(--mc-s-2); align-items: flex-start; }
+</style>
+</head>
+<body><main class="mock">
+<div class="mock-card">
+  <header class="mc-stack">
+    <a class="mc-hint" href="${back}&result=cancel">← ${en ? 'Back to the booking' : 'Voltar à marcação'}</a>
+    <div><p class="mc-muted">${name}</p><p class="mock-amount">${amount}</p></div>
+  </header>
+  ${error ? html`<div class="mc-notice mc-notice-danger" role="alert">${error}</div>` : ''}
+  <form method="post" action="/pay/mock-checkout/${payment.id}" class="mc-stack">
+    <fieldset class="mc-stack">
+      <legend class="mc-label">${en ? 'Pay with' : 'Pagar com'}</legend>
+      <div class="mock-methods">
+        <label class="mc-choice"><input type="radio" name="method" value="mbway" checked><span class="mc-choice-label">MB WAY</span></label>
+        <label class="mc-choice"><input type="radio" name="method" value="card"><span class="mc-choice-label">${en ? 'Card' : 'Cartão'}</span></label>
+      </div>
+    </fieldset>
+    <label class="mc-field"><span class="mc-label">${en ? 'MB WAY number' : 'Número MB WAY'}</span><input class="mc-input" name="phone" inputmode="tel" autocomplete="tel" value="912 345 678"><span class="mc-hint">${en ? 'A number ending in 0000 is declined, to try a failed payment.' : 'Um número terminado em 0000 é recusado, para experimentar um pagamento falhado.'}</span></label>
+    <p class="mc-hint">${en ? 'Test card' : 'Cartão de teste'}: <span class="mock-card-number">4242 4242 4242 4242</span></p>
+    <button class="mc-btn mc-btn-lg mc-btn-block" type="submit">${en ? 'Pay' : 'Pagar'} ${amount}</button>
+  </form>
+  <p class="mock-note mc-hint">${en ? 'Demonstration: this page stands in for the secure payment page. No money moves.' : 'Demonstração: esta página substitui a página de pagamento segura. Não há dinheiro envolvido.'}</p>
+</div>
 </main></body></html>`;
   return htmlReply(page);
 }

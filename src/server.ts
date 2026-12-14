@@ -24,6 +24,7 @@ import {
 import {
   dpaPage, signInPage, signInSubmit, signupPreview, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
 } from './web/signup.ts';
+import { devDirection } from './web/site.ts';
 import { designGallery } from './web/design-gallery.ts';
 import { platformRobotsTxt, robotsTxt, sitemapXml } from './web/seo.ts';
 import { editorPage } from './web/admin/editor.ts';
@@ -285,6 +286,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         reply = await p.handler(ctx);
       } else {
         ctx.tenant = await tenantForHost(ctx.host);
+        if (ctx.tenant) ctx.tenant = devDirection(ctx, ctx.tenant);
         const moved = ctx.tenant && primaryDomainRedirect(ctx, ctx.tenant);
         if (!ctx.tenant && isPlatformRoot(ctx.host)) {
           const lc = chooseLocale(ctx);

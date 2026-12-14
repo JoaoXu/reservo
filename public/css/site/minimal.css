@@ -1,0 +1,85 @@
+/* Direction: minimal. Only the essentials: one grotesk family, the headline
+   set very large and tight, small firm section titles under a hairline, a
+   clean price list, square photos on a strict grid and a lot of space. It is
+   designed first for businesses without photos: type and space carry it. */
+:root { --r-panel: 4px; --r-field: 4px; --wrap: 1180px; }
+body { font-size: 1.0625rem; line-height: 1.6; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.02em; }
+
+.topbar { padding-block: 20px; }
+.wordmark { font: 700 1.25rem/1 var(--serif); letter-spacing: -0.02em; }
+.topnav a { color: var(--ink-2); }
+.btn { border-radius: 999px; min-height: 46px; font-weight: 600; }
+.btn-quiet { border-color: var(--line); }
+.btn-quiet:hover { background: var(--soft); border-color: var(--soft); }
+.menu-book { border-radius: 999px; border-color: var(--line); }
+.menu-book:hover { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+
+/* Hero: the headline is the design */
+.tide { display: none; }
+.hero { grid-template-columns: 1fr; padding-top: clamp(48px, 10vw, 140px); padding-bottom: clamp(40px, 7vw, 96px); }
+.hero-title { font-weight: 650; font-size: clamp(2.9rem, 9.5vw, 7.6rem); line-height: 0.95; letter-spacing: -0.045em; max-width: 14ch; margin-bottom: 0.3em; }
+.hero-intro { font-size: 1.1875rem; max-width: 40ch; }
+.openings { background: none; border: 0; border-radius: 0; padding: 0; max-width: 520px; }
+.openings h2 { font: 600 1rem/1.3 var(--sans); margin-bottom: 2px; }
+.openings-service { font-size: 0.9375rem; }
+.openings-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.openings-list li { display: contents; }
+.openings-list a { flex-direction: column; align-items: flex-start; gap: 4px; border: 1px solid var(--line); border-radius: var(--r-panel); padding: 10px 12px; }
+.openings-list a:hover { border-color: var(--ink); }
+.openings-time { font: 600 1.25rem/1 var(--sans); }
+.openings-day { font-size: 0.875rem; }
+.v-photo.has-photo .cover { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gutter); }
+.v-photo.has-photo .cover img { width: 100%; aspect-ratio: 16 / 7; max-height: 72vh; object-fit: cover; border-radius: var(--r-panel); }
+@media (max-width: 760px) { .v-photo.has-photo .cover img { aspect-ratio: 4 / 5; } }
+.v-split.has-photo .cover img { border-radius: var(--r-panel); aspect-ratio: 1; }
+
+/* Sections: small firm titles under a hairline, lots of air */
+.section { padding-block: clamp(44px, 6.5vw, 88px); }
+.home .section + .section { border-top: 0; }
+.section-title { font: 600 1.0625rem/1.3 var(--serif); letter-spacing: -0.01em; padding-top: 14px; border-top: 1px solid var(--ink); margin-bottom: clamp(24px, 4vw, 40px); }
+#tratamentos { background: none; --band: var(--paper); max-width: var(--wrap); }
+#tratamentos > * { max-width: none; margin: 0; }
+
+/* Price list: name, then duration and price aligned right; one line each */
+.menu-category { font: 600 0.9375rem/1.3 var(--sans); color: var(--ink); margin-bottom: 0; padding: 10px 0; }
+.menu-item { border-top: 1px solid var(--line); padding: 16px 0; gap: 4px 24px; }
+.menu-item h3 { font: 500 1.125rem/1.35 var(--sans); letter-spacing: -0.005em; }
+.menu-item p { font-size: 0.9375rem; }
+.menu-price { font: 600 1.125rem/1 var(--sans); }
+.v-cards .menu-item { background: none; border: 1px solid var(--line); border-radius: var(--r-panel); }
+
+/* About: a calm, readable column */
+.about { font: 400 clamp(1.2rem, 2.2vw, 1.5rem)/1.5 var(--sans); letter-spacing: -0.01em; }
+.about p { max-width: 34em; }
+.split-media img { border-radius: var(--r-panel); aspect-ratio: 1; }
+
+/* Team: square portraits, names small */
+.person h3 { font: 600 1.0625rem/1.3 var(--sans); }
+.person-photo { border-radius: var(--r-panel); }
+.person-mono { border-radius: var(--r-panel); font: 600 1.4rem/1 var(--sans); background: var(--soft); }
+.v-grid .person-photo { aspect-ratio: 1; }
+.v-solo .person-mono { font-size: clamp(4rem, 12vw, 8rem); letter-spacing: -0.04em; }
+
+/* Gallery: a strict square grid */
+.gallery-grid { gap: 8px; }
+.gallery-grid img { border-radius: var(--r-panel); aspect-ratio: 1; object-fit: cover; }
+.v-grid .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+
+/* Reviews: plain text in columns */
+.quote-list blockquote { font: 500 1.1875rem/1.5 var(--sans); }
+.quote-list blockquote p::before, .quote-list blockquote p::after { content: none; }
+.v-quote .quote-list blockquote { font: 600 clamp(1.5rem, 3.4vw, 2.4rem)/1.2 var(--sans); letter-spacing: -0.025em; }
+.faq-item summary { font: 500 1.125rem/1.35 var(--sans); }
+.visit-address { font: 600 1.5rem/1.25 var(--sans); letter-spacing: -0.015em; }
+.hours { font-variant-numeric: normal; }
+
+/* Booking call to action: just the line and the button */
+.sec-cta { border-top: 1px solid var(--ink); }
+.sec-cta .section-title { border-top: 0; padding-top: 0; font-size: clamp(1.8rem, 4vw, 2.8rem); letter-spacing: -0.03em; }
+
+/* Footer: light and small */
+.footer { background: var(--paper); color: var(--ink); border-top: 1px solid var(--line); }
+.footer a { color: var(--ink); }
+.footer-name { font: 700 1.25rem/1.1 var(--serif); letter-spacing: -0.02em; }
+.footer-small { opacity: 1; color: var(--ink-2); }

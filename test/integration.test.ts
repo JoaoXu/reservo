@@ -740,7 +740,7 @@ test('themes: the barbershop and nail salon demos each get their own theme, page
   const home = (await call('GET', '/', { host })).text;
   assert.match(home, /<body class="home dir-dark font-oswald">/);
   assert.match(home, /href="\/static\/css\/site\/dark\.css\?v=\d+"/);
-  assert.match(home, /--accent:#7a5a12;--soft:#e3dfd5;--serif:"Oswald"/);
+  assert.match(home, /--accent:#7a5a12;--soft:#e3dfd5;--on-accent:#[0-9a-f]{6};--serif:"Oswald"/);
   assert.match(home, /<link rel="preload" href="\/static\/fonts\/oswald\.woff2" as="font" type="font\/woff2" crossorigin>/);
   assert.doesNotMatch(home, /newsreader\.woff/, 'no serif font download for this pairing');
   assert.match(home, /class="section sec-services v-board" id="tratamentos"/);
@@ -790,6 +790,9 @@ test('the editor: unreadable colours are refused; look and lists go to the draft
 
   assert.equal((await post('look', { theme: 'barbearia', font: 'sans', palette: 'oceano' })).status, 303);
   const section = (id: string, form: Record<string, string>) => call('POST', `/admin/site/pages/home/sections/${id}`, { cookie, form: { _csrf: token, visible: 'on', ...form } });
+  // The demos carry no invented reviews; the owner adds the section (owner-entered reviews only).
+  const { saveDraft } = await import('../src/domain/sites.ts');
+  await saveDraft(tenantId, (cur) => ({ ...cur, site: { ...cur.site, pages: cur.site.pages.map((pg, i) => (i ? pg : { ...pg, sections: [...pg.sections, { id: 'reviews', type: 'reviews' as const, variant: 'cards', visible: true, data: {} }] })) } }), 'test');
   assert.equal((await section('reviews', { variant: 'cards', 'f.items.0.quote_pt': '<script>alert(1)</script>', 'f.items.0.name': 'Eva <i>' })).status, 303);
   const incomplete = await section('reviews', { variant: 'cards', 'f.items.0.name': 'Só o nome' });
   assert.equal(incomplete.status, 422, 'a review without its text is refused, not silently dropped');
@@ -1140,7 +1143,8 @@ test('every section type and variant renders in every theme: no inline styles, b
     const page = res.text;
     assert.match(page, new RegExp(`dir-${theme}`));
     assert.match(page, new RegExp(`/static/css/site/${theme}\\.css`));
-    for (const x of sections) assert.ok(page.includes(`sec-${x.type} v-${x.variant}`), `${theme}: ${x.type}/${x.variant} rendered`);
+    // The team section here shows one person, so every team variant renders as the solo «about me».
+    for (const x of sections) assert.ok(page.includes(`sec-${x.type} v-${x.type === 'team' ? 'solo' : x.variant}`), `${theme}: ${x.type}/${x.variant} rendered`);
     assert.doesNotMatch(page, / style="/, `${theme}: no inline styles`);
     assert.doesNotMatch(page, /undefined|\[object Object\]|NaN/, theme);
     assert.equal(tagProblem(page), null, `${theme}: balanced markup`);
@@ -1149,7 +1153,7 @@ test('every section type and variant renders in every theme: no inline styles, b
     assert.match(String(res.headers['content-security-policy']), /frame-src https:\/\/www\.youtube-nocookie\.com;/);
     assert.match(page, /<a href="https:\/\/example\.pt\/aviso" rel="noopener" target="_blank">Aviso importante<\/a>/);
     assert.match(page, /<a class="btn btn-quiet" href="\/todos">Ver<\/a>/, 'links to a page of the site');
-    assert.equal((page.match(/<li class="person">/g) ?? []).length, 2, 'the team section shows only the chosen person (twice: two variants)');
+    assert.equal((page.match(/<li class="person[^"]*">/g) ?? []).length, 2, 'the team section shows only the chosen person (twice: two variants)');
   }
 
   // A section that fails its own rules (here, too much text) is skipped when the page is shown; the rest still renders.
@@ -1883,4 +1887,29 @@ test('schema 2 conversion: same page before and after, the old version kept in h
   assert.equal(kept.site.theme, v1.theme, 'the schema-1 version is kept as it was, in history');
   assert.equal(strip((await call('GET', '/')).text), pageBefore, 'the page is the same');
   assert.deepEqual(await convertToSchema2(tenantId, 'test'), { published: false, draft: false }, 'nothing to do the second time');
+});
+
+test('content rules: a solo pro without photos or English, and a 52-service menu, render without gaps', async () => {
+  const { join } = await import('node:path');
+  const clients = join(import.meta.dirname, '..', 'clients');
+  for (const f of ['unhas-da-rita', 'estudio-bela']) {
+    await applyClient(parseClientSpec(JSON.parse(await readFile(join(clients, 'fixtures', `${f}.json`), 'utf8'))), { baseDir: clients, extraDomains: [`${f}.localhost`] });
+  }
+  invalidateTenantCache();
+  const rita = (await call('GET', '/', { host: 'unhas-da-rita.localhost' })).text;
+  assert.match(rita, /class="section sec-team v-solo"/, 'one person: «about me»');
+  assert.match(rita, /Sobre mim/);
+  assert.doesNotMatch(rita, /person-mono/, 'no empty monogram box without a photo');
+  assert.doesNotMatch(rita, /class="lang"/, 'no language switch when nothing is in English');
+  assert.match(rita, /Contactos e horário/, 'no address: contacts and hours, not «how to get there»');
+  assert.doesNotMatch(rita, /<figure|<img/, 'no photos: no image placeholders');
+  assert.match(rita, /dir-minimal/);
+
+  const bela = (await call('GET', '/', { host: 'estudio-bela.localhost' })).text;
+  const jump = bela.match(/<nav class="menu-jump"[^>]*><ul>(.*?)<\/ul><\/nav>/s);
+  assert.ok(jump, 'a long menu gets category links');
+  assert.equal((jump![1].match(/<li>/g) ?? []).length, 6);
+  for (const id of [...jump![1].matchAll(/href="#([^"]+)"/g)].map((m) => m[1])) assert.match(bela, new RegExp(`class="menu-group" id="${id}"`), `${id} exists`);
+  assert.equal((bela.match(/class="menu-item"/g) ?? []).length, 52);
+  assert.doesNotMatch(bela, / style="/);
 });

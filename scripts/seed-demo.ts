@@ -2,7 +2,7 @@
 // clients/*.json with "status": "demo" (Maré, the massage studio, and
 // Navalha, the barbershop). They are fictional: payments are simulated and
 // no messages are sent. Extra domains (e.g. "localhost") go to Maré.
-//   npm run seed:demo -- [extra-domain...] [--with-bookings]
+//   npm run seed:demo -- [extra-domain...] [--with-bookings] [--fixtures]
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { sql, closeDb } from '../src/db.ts';
@@ -24,13 +24,13 @@ export const DEMO_FILE = join(CLIENTS_DIR, 'mare.json');
  * Wipes a demo business (bookings included) and sets it up again from its
  * file. Its own domains (attached with tenant:domain) survive, with their status.
  */
-export async function seedDemoFile(file: string, extraDomains: string[] = [], ownerPassword?: string): Promise<{ id: string; slug: string; name: string; email: string; password: string | null }> {
+export async function seedDemoFile(file: string, extraDomains: string[] = [], ownerPassword?: string, baseDir = dirname(file)): Promise<{ id: string; slug: string; name: string; email: string; password: string | null }> {
   const spec = parseClientSpec(JSON.parse(await readFile(file, 'utf8')));
   if (spec.status !== 'demo') throw new Error(`${file} is not a demo business`);
   const [old] = await sql<{ id: string }[]>`select id from tenants where slug = ${spec.slug}`;
   const keep = old ? await ownDomains(old.id) : [];
   await sql`delete from tenants where slug = ${spec.slug}`;
-  const r = await applyClient(spec, { extraDomains, ownerPassword, baseDir: dirname(file) });
+  const r = await applyClient(spec, { extraDomains, ownerPassword, baseDir });
   // Seed hosts (localhost, the ALB name) are re-added above; keep only domains
   // that went through tenant:domain (pending, or checked at least once).
   await restoreDomains(r.tenantId, keep.filter((d) => d.status === 'pending' || d.checked_at));
@@ -95,6 +95,14 @@ if (isMain(import.meta.url)) {
       const d = await seedDemoFile(file, isMare ? extra : [], isMare ? DEMO.password : undefined);
       console.log(`${d.name}: ${local ? 'http' : 'https'}://${d.slug}.${config.platformDomain}${local ? `:${config.port}` : ''}/  dashboard /admin  login ${d.email} / ${d.password}`);
       if (process.argv.includes('--with-bookings')) console.log(`  sample bookings: ${await seedDemoBookings(d.id)}`);
+    }
+    // The redesign's test businesses (clients/fixtures), for local review only: --fixtures.
+    if (process.argv.includes('--fixtures')) {
+      const dir = join(CLIENTS_DIR, 'fixtures');
+      for (const f of (await readdir(dir)).filter((n) => n.endsWith('.json')).sort()) {
+        const d = await seedDemoFile(join(dir, f), [], undefined, CLIENTS_DIR);
+        console.log(`${d.name} (fixture): ${local ? 'http' : 'https'}://${d.slug}.${config.platformDomain}${local ? `:${config.port}` : ''}/  login ${d.email} / ${d.password}`);
+      }
     }
   } finally {
     await closeDb();

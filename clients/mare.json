@@ -104,29 +104,6 @@
             }
           },
           {
-            "type": "reviews",
-            "variant": "cards",
-            "data": {
-              "items": [
-                {
-                  "quote_pt": "Saí de lá a sentir os ombros pela primeira vez em meses. A Inês percebeu logo onde estava o problema.",
-                  "quote_en": "I walked out feeling my shoulders for the first time in months. Inês found the problem straight away.",
-                  "name": "Rita, Graça"
-                },
-                {
-                  "quote_pt": "Marquei às 23h no telemóvel, paguei o sinal por MB WAY e no dia seguinte estava na marquesa.",
-                  "quote_en": "Booked at 11pm on my phone, paid the deposit with MB WAY, and was on the table the next day.",
-                  "name": "Daniel, Lisboa"
-                },
-                {
-                  "quote_pt": "A massagem pré-natal com a Mariana foi a melhor hora da minha gravidez.",
-                  "quote_en": "The pregnancy massage with Mariana was the best hour of my pregnancy.",
-                  "name": "Joana, Alfama"
-                }
-              ]
-            }
-          },
-          {
             "type": "faq",
             "variant": "accordion",
             "data": {

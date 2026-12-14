@@ -1,0 +1,179 @@
+{
+  "slug": "unhas-da-rita",
+  "name": "Unhas da Rita",
+  "business_type": "nails",
+  "status": "demo",
+  "default_locale": "pt",
+  "timezone": "Europe/Lisbon",
+  "owner": {
+    "email": "rita@fixtures.example",
+    "name": "Rita Gomes",
+    "password": "fixture-rita-2026"
+  },
+  "notify_owner_email": "rita@fixtures.example",
+  "booking": {
+    "slot_interval_min": 15,
+    "min_lead_hours": 2,
+    "max_advance_days": 45,
+    "cancel_window_hours": 24
+  },
+  "payments": {
+    "mode": "deposit",
+    "deposit_percent": 30,
+    "pay_at_studio_allowed": true,
+    "provider": "mock"
+  },
+  "site": {
+    "direction": "minimal",
+    "look": {
+      "palette": "cinza",
+      "font": "schibsted"
+    },
+    "content": {
+      "city": "Braga",
+      "phone": "+351 912 000 301",
+      "whatsapp": "+351912000301",
+      "instagram": "@unhasdarita",
+      "legal_name": "Rita Gomes (demonstração)"
+    },
+    "pages": [
+      {
+        "sections": [
+          {
+            "type": "hero",
+            "variant": "text",
+            "data": {
+              "headline_pt": "Unhas da Rita",
+              "intro_pt": "Manicure, gel e nail art em casa, em Braga. Com hora marcada, sem pressas.",
+              "openings": true
+            }
+          },
+          {
+            "type": "services",
+            "variant": "list",
+            "data": {}
+          },
+          {
+            "type": "team",
+            "variant": "list",
+            "data": {}
+          },
+          {
+            "type": "faq",
+            "variant": "accordion",
+            "data": {
+              "items": [
+                {
+                  "q_pt": "Onde é?",
+                  "a_pt": "Em casa, no centro de Braga. A morada é enviada com a confirmação da marcação."
+                },
+                {
+                  "q_pt": "Posso levar o meu verniz?",
+                  "a_pt": "Pode, claro."
+                }
+              ]
+            }
+          },
+          {
+            "type": "hours_location",
+            "variant": "compact",
+            "data": {}
+          }
+        ]
+      }
+    ]
+  },
+  "services": [
+    {
+      "category": "Mãos",
+      "name_pt": "Manicure simples",
+      "duration_min": 30,
+      "buffer_min": 5,
+      "price_eur": 10
+    },
+    {
+      "category": "Mãos",
+      "name_pt": "Verniz gel",
+      "duration_min": 45,
+      "buffer_min": 5,
+      "price_eur": 18,
+      "description_pt": "Dura duas a três semanas."
+    },
+    {
+      "category": "Mãos",
+      "name_pt": "Gel com nail art simples",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 24
+    },
+    {
+      "category": "Mãos",
+      "name_pt": "Remoção de gel",
+      "duration_min": 20,
+      "buffer_min": 5,
+      "price_eur": 6
+    },
+    {
+      "category": "Extensões",
+      "name_pt": "Extensões de gel",
+      "duration_min": 90,
+      "buffer_min": 5,
+      "price_eur": 35,
+      "description_pt": "Forma e comprimento à escolha."
+    },
+    {
+      "category": "Extensões",
+      "name_pt": "Manutenção de extensões",
+      "duration_min": 75,
+      "buffer_min": 5,
+      "price_eur": 28
+    },
+    {
+      "category": "Pés",
+      "name_pt": "Pedicure simples",
+      "duration_min": 40,
+      "buffer_min": 5,
+      "price_eur": 15
+    },
+    {
+      "category": "Pés",
+      "name_pt": "Pedicure com verniz gel",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 22
+    },
+    {
+      "category": "Pés",
+      "name_pt": "Spa dos pés",
+      "duration_min": 50,
+      "buffer_min": 5,
+      "price_eur": 20,
+      "description_pt": "Esfoliação, massagem e hidratação."
+    }
+  ],
+  "staff": [
+    {
+      "name": "Rita Gomes",
+      "title_pt": "Manicure e nail artist",
+      "bio_pt": "Faço unhas há seis anos, primeiro num salão, agora em casa, com tempo para cada cliente.",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    }
+  ]
+}

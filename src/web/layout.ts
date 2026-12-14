@@ -3,7 +3,7 @@ import { t, tb, type Locale } from '../lib/i18n.ts';
 import type { Ctx } from '../http/core.ts';
 import type { Tenant } from '../domain/tenants.ts';
 import { homeHas, siteOf } from '../domain/sites.ts';
-import type { FontPair } from '../domain/design.ts';
+import { contrast, type FontPair } from '../domain/design.ts';
 import { mediaUrl } from '../domain/media.ts';
 import { indexable, seoHead, type SeoInfo } from './seo.ts';
 import { config } from '../config.ts';
@@ -23,22 +23,53 @@ export function siteFont(tenant: Tenant): FontPair {
   return siteOf(tenant).design.font;
 }
 
-// Which font files each pairing needs (preloaded so headings don't jump).
-const FONT_FILES: Record<FontPair, string[]> = {
-  newsreader: ['/static/fonts/newsreader.woff'], figtree: [], oswald: ['/static/fonts/oswald.woff2'], jost: ['/static/fonts/jost.woff2'],
+const SERIF = '"Iowan Old Style", "Palatino Linotype", Georgia, serif';
+const SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+const FIGTREE = `"Figtree", ${SANS}`;
+/**
+ * Each pairing: the display face (--serif, used by headings), the body face
+ * (--sans) and the files to preload so headings don't jump on load.
+ */
+const FONT_PAIRS_CSS: Record<FontPair, { display: string; body: string; files: string[] }> = {
+  newsreader: { display: `"Newsreader", ${SERIF}`, body: FIGTREE, files: ['/static/fonts/newsreader.woff'] },
+  cormorant: { display: `"Cormorant Garamond", ${SERIF}`, body: FIGTREE, files: ['/static/fonts/cormorant-garamond.woff2'] },
+  figtree: { display: FIGTREE, body: FIGTREE, files: [] },
+  jost: { display: `"Jost", "Futura", ${SANS}`, body: `"Jost", "Futura", ${SANS}`, files: ['/static/fonts/jost.woff2'] },
+  oswald: { display: `"Oswald", "Arial Narrow", ${SANS}`, body: FIGTREE, files: ['/static/fonts/oswald.woff2'] },
+  schibsted: { display: `"Schibsted Grotesk", ${SANS}`, body: `"Schibsted Grotesk", ${SANS}`, files: ['/static/fonts/schibsted-grotesk.woff2'] },
+  instrument: { display: `"Instrument Serif", ${SERIF}`, body: FIGTREE, files: ['/static/fonts/instrument-serif.woff2'] },
+  bodoni: { display: `"Bodoni Moda", "Didot", ${SERIF}`, body: FIGTREE, files: ['/static/fonts/bodoni-moda.woff2'] },
 };
 
-/** Theme colours as CSS custom properties; values are validated hex at save time. */
+/**
+ * Palette and font tokens as CSS custom properties, in the page's nonce'd
+ * style block. Colours are validated hex at save time; --on-accent is
+ * whichever of white or the ink reads better on the accent (text on accent
+ * bands and buttons).
+ */
 export function themeStyle(tenant: Tenant, nonce: string, extra = ''): SafeHtml {
   const th = { ...DEFAULT_THEME, ...tenant.theme };
   const hex = (v: string | undefined, d: string) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
-  // Headings use --serif; the other pairings point it (and for Jost, the body) at their font.
-  const font = {
-    newsreader: '', figtree: ';--serif:var(--sans)',
-    oswald: ';--serif:"Oswald","Arial Narrow",sans-serif',
-    jost: ';--serif:"Jost","Futura",system-ui,sans-serif;--sans:"Jost","Futura",system-ui,sans-serif',
-  }[siteFont(tenant)];
-  return raw(`<style nonce="${nonce}">:root{--ink:${hex(th.ink, DEFAULT_THEME.ink)};--paper:${hex(th.paper, DEFAULT_THEME.paper)};--accent:${hex(th.accent, DEFAULT_THEME.accent)};--soft:${hex(th.soft, DEFAULT_THEME.soft)}${font}}${extra}</style>`);
+  const ink = hex(th.ink, DEFAULT_THEME.ink), paper = hex(th.paper, DEFAULT_THEME.paper);
+  const accent = hex(th.accent, DEFAULT_THEME.accent), soft = hex(th.soft, DEFAULT_THEME.soft);
+  const onAccent = contrast(accent, '#ffffff') >= contrast(accent, ink) ? '#ffffff' : ink;
+  const f = FONT_PAIRS_CSS[siteFont(tenant)];
+  return raw(`<style nonce="${nonce}">:root{--ink:${ink};--paper:${paper};--accent:${accent};--soft:${soft};--on-accent:${onAccent};--serif:${f.display};--sans:${f.body}}${extra}</style>`);
+}
+
+/** Font files a page preloads for its pairing. */
+export function fontFiles(tenant: Tenant): string[] {
+  return FONT_PAIRS_CSS[siteFont(tenant)].files;
+}
+
+/** Whether the owner wrote anything in English (any filled *_en text in the site); otherwise no language switch. */
+function hasEnglish(site: { pages: { title_en?: string; sections: { data: Record<string, unknown> }[] }[] }): boolean {
+  const walk = (v: unknown): boolean => {
+    if (Array.isArray(v)) return v.some(walk);
+    if (v && typeof v === 'object') return Object.entries(v).some(([k, x]) => (k.endsWith('_en') && typeof x === 'string' && x.trim() !== '') || walk(x));
+    return false;
+  };
+  return site.pages.some((p) => !!p.title_en?.trim() && p.title_en !== 'Home' || p.sections.some((s) => walk(s.data)));
 }
 
 export function langHref(ctx: Ctx): string {
@@ -90,7 +121,7 @@ ${opts.description ? html`<meta name="description" content="${opts.description}"
 ${opts.noindex || !indexable(tenant) ? html`<meta name="robots" content="noindex">` : ''}
 ${opts.seo && !opts.preview ? seoHead(ctx, tenant, opts.seo, opts.title, opts.description ?? '') : ''}
 <meta name="theme-color" content="${tenant.theme.paper ?? DEFAULT_THEME.paper}">
-${FONT_FILES[font].map((f) => html`<link rel="preload" href="${f}" as="font" type="font/${f.endsWith('2') ? 'woff2' : 'woff'}" crossorigin>`)}
+${FONT_PAIRS_CSS[font].files.map((f) => html`<link rel="preload" href="${f}" as="font" type="font/${f.endsWith('2') ? 'woff2' : 'woff'}" crossorigin>`)}
 <link rel="stylesheet" href="/static/css/site/base.css?v=${ASSET_VERSION}">
 <link rel="stylesheet" href="/static/css/site/${site.design.direction}.css?v=${ASSET_VERSION}">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
@@ -108,7 +139,7 @@ ${opts.banner ?? ''}
     ${homeHas(site, 'team') ? html`<a href="/#equipa">${t(l, 'nav.team')}</a>` : ''}
     ${homeHas(site, 'hours_location') ? html`<a href="/#visite">${t(l, 'nav.visit')}</a>` : ''}
     ${navPages.map((p) => html`<a href="/${p.slug}">${l === 'en' && p.title_en ? p.title_en : p.title_pt}</a>`)}
-    <a class="lang" href="${langHref(ctx)}" hreflang="${l === 'pt' ? 'en' : 'pt'}">${t(l, 'lang.switch')}</a>
+    ${l === 'en' || hasEnglish(site) ? html`<a class="lang" href="${langHref(ctx)}" hreflang="${l === 'pt' ? 'en' : 'pt'}">${t(l, 'lang.switch')}</a>` : ''}
   </nav>
   <a class="btn btn-small" href="/marcar">${t(l, 'nav.book')}</a>
 </header>

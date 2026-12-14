@@ -7,7 +7,7 @@ import { HttpError, htmlReply, type Ctx, type Reply } from '../http/core.ts';
 import { listServices, listStaff, nextOpenings } from '../domain/bookings.ts';
 import type { Tenant } from '../domain/tenants.ts';
 import { draftVersion, findPage, siteOf, slugProblem, withVersion } from '../domain/sites.ts';
-import { DIRECTIONS, LEGACY_THEME, directionOf, fontPairFor } from '../domain/design.ts';
+import { DIRECTIONS, DIRECTION_INFO, LEGACY_THEME, PALETTES, directionOf, fontPairFor, type Direction } from '../domain/design.ts';
 import { loadSession } from '../http/guards.ts';
 import { sitePage } from './layout.ts';
 import { businessJsonLd } from './seo.ts';
@@ -31,6 +31,26 @@ export async function previewTenant(ctx: Ctx): Promise<Tenant | null> {
   const site = siteOf(t);
   const direction = directionOf(theme);
   return { ...t, site: { ...site, design: { ...site.design, direction, font: fontPairFor(direction, site.design.font) } } as unknown as Record<string, unknown> };
+}
+
+/**
+ * Development only: ?_dir=<direction> shows any business in another direction
+ * with that direction's own first palette and font, so every direction can be
+ * reviewed with the same content (npm run shots). Ignored in production.
+ */
+export function devDirection(ctx: Ctx, t: Tenant): Tenant {
+  const asked = ctx.query.get('_dir');
+  if (config.isProd || !asked || !(DIRECTIONS as readonly string[]).includes(asked)) return t;
+  const direction = asked as Direction;
+  const info = DIRECTION_INFO[direction];
+  const pal = PALETTES[ctx.query.get('_pal') ?? ''] ?? PALETTES[info.palettes[0]];
+  const site = siteOf(t);
+  const font = fontPairFor(direction, ctx.query.get('_font') ?? info.fonts[0]);
+  return {
+    ...t,
+    theme: { ...t.theme, ink: pal.ink, paper: pal.paper, accent: pal.accent, soft: pal.soft },
+    site: { ...site, design: { direction, palette: info.palettes[0], font } } as unknown as Record<string, unknown>,
+  };
 }
 
 /** Studio opening hours per weekday: the union of all therapists' shifts. */

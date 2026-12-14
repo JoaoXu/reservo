@@ -1,0 +1,325 @@
+{
+  "slug": "atelier-cabelo",
+  "name": "Atelier do Cabelo",
+  "business_type": "salon",
+  "status": "demo",
+  "default_locale": "pt",
+  "timezone": "Europe/Lisbon",
+  "owner": {
+    "email": "atelier@fixtures.example",
+    "name": "Marta Reis",
+    "password": "fixture-atelier-2026"
+  },
+  "notify_owner_email": "atelier@fixtures.example",
+  "booking": {
+    "slot_interval_min": 15,
+    "min_lead_hours": 2,
+    "max_advance_days": 45,
+    "cancel_window_hours": 24
+  },
+  "payments": {
+    "mode": "deposit",
+    "deposit_percent": 30,
+    "pay_at_studio_allowed": true,
+    "provider": "mock"
+  },
+  "site": {
+    "direction": "editorial",
+    "look": {
+      "palette": "vinho",
+      "font": "instrument"
+    },
+    "content": {
+      "address": "Rua da Rosa 120, Bairro Alto",
+      "postal_code": "1200-389",
+      "city": "Lisboa",
+      "phone": "+351 210 000 503",
+      "whatsapp": "+351930000503",
+      "email": "ola@atelier.example",
+      "instagram": "@atelierdocabelo",
+      "legal_name": "Atelier do Cabelo, Lda. (demonstração)"
+    },
+    "pages": [
+      {
+        "sections": [
+          {
+            "type": "hero",
+            "variant": "editorial",
+            "data": {
+              "headline_pt": "Cortes que crescem bem.",
+              "headline_en": "Cuts that grow out well.",
+              "intro_pt": "Corte, cor e cuidado no Bairro Alto, com tempo para conversar sobre o que quer.",
+              "intro_en": "Cut, colour and care in Bairro Alto, with time to talk about what you want.",
+              "photo": "navalha/corte.jpg",
+              "openings": false
+            }
+          },
+          {
+            "type": "about",
+            "variant": "photo_right",
+            "data": {
+              "body_pt": "Abrimos em 2018 num primeiro andar com janelas altas. Cada marcação começa com dez minutos de conversa, antes da tesoura.",
+              "body_en": "We opened in 2018 on a first floor with tall windows. Every booking starts with ten minutes of talking, before the scissors.",
+              "photo": "navalha/loja.jpg"
+            }
+          },
+          {
+            "type": "services",
+            "variant": "list",
+            "data": {}
+          },
+          {
+            "type": "team",
+            "variant": "grid",
+            "data": {}
+          },
+          {
+            "type": "gallery",
+            "variant": "grid",
+            "data": {
+              "photos": [
+                {
+                  "file": "navalha/tesouras.jpg"
+                },
+                {
+                  "file": "navalha/cadeiras.jpg"
+                },
+                {
+                  "file": "esmalte/sala.jpg"
+                },
+                {
+                  "file": "mare/toalhas.jpg"
+                },
+                {
+                  "file": "navalha/ferramentas.jpg"
+                }
+              ]
+            }
+          },
+          {
+            "type": "hours_location",
+            "variant": "columns",
+            "data": {}
+          },
+          {
+            "type": "cta",
+            "variant": "split",
+            "data": {
+              "title_pt": "Marque o seu próximo corte",
+              "title_en": "Book your next cut"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "services": [
+    {
+      "category": "Corte",
+      "name_pt": "Corte feminino com secagem",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 38,
+      "category_en": "Cut",
+      "name_en": "Women’s cut and blow-dry"
+    },
+    {
+      "category": "Corte",
+      "name_pt": "Corte masculino",
+      "duration_min": 30,
+      "buffer_min": 5,
+      "price_eur": 20,
+      "category_en": "Cut",
+      "name_en": "Men’s cut"
+    },
+    {
+      "category": "Corte",
+      "name_pt": "Corte de franja",
+      "duration_min": 15,
+      "buffer_min": 5,
+      "price_eur": 8,
+      "category_en": "Cut",
+      "name_en": "Fringe trim"
+    },
+    {
+      "category": "Corte",
+      "name_pt": "Corte criança até 10 anos",
+      "duration_min": 30,
+      "buffer_min": 5,
+      "price_eur": 15,
+      "category_en": "Cut",
+      "name_en": "Children’s cut (up to 10)"
+    },
+    {
+      "category": "Cor",
+      "name_pt": "Coloração de raiz",
+      "duration_min": 90,
+      "buffer_min": 5,
+      "price_eur": 45,
+      "category_en": "Colour",
+      "name_en": "Root colour"
+    },
+    {
+      "category": "Cor",
+      "name_pt": "Coloração completa",
+      "duration_min": 120,
+      "buffer_min": 5,
+      "price_eur": 60,
+      "category_en": "Colour",
+      "name_en": "Full colour"
+    },
+    {
+      "category": "Cor",
+      "name_pt": "Madeixas balayage",
+      "duration_min": 180,
+      "buffer_min": 5,
+      "price_eur": 110,
+      "category_en": "Colour",
+      "name_en": "Balayage highlights",
+      "description_pt": "Inclui tonalização e secagem.",
+      "description_en": "Includes toning and blow-dry."
+    },
+    {
+      "category": "Cor",
+      "name_pt": "Tonalização",
+      "duration_min": 45,
+      "buffer_min": 5,
+      "price_eur": 30,
+      "category_en": "Colour",
+      "name_en": "Toning"
+    },
+    {
+      "category": "Tratamentos",
+      "name_pt": "Tratamento de hidratação profunda",
+      "duration_min": 45,
+      "buffer_min": 5,
+      "price_eur": 35,
+      "category_en": "Treatments",
+      "name_en": "Deep conditioning"
+    },
+    {
+      "category": "Tratamentos",
+      "name_pt": "Alisamento de queratina",
+      "duration_min": 180,
+      "buffer_min": 5,
+      "price_eur": 150,
+      "category_en": "Treatments",
+      "name_en": "Keratin smoothing"
+    },
+    {
+      "category": "Penteados",
+      "name_pt": "Brushing",
+      "duration_min": 45,
+      "buffer_min": 5,
+      "price_eur": 22,
+      "category_en": "Styling",
+      "name_en": "Blow-dry"
+    },
+    {
+      "category": "Penteados",
+      "name_pt": "Penteado de cerimónia",
+      "duration_min": 75,
+      "buffer_min": 5,
+      "price_eur": 55,
+      "category_en": "Styling",
+      "name_en": "Occasion styling"
+    }
+  ],
+  "staff": [
+    {
+      "name": "Marta Reis",
+      "title_pt": "Fundadora, corte e cor",
+      "title_en": "Founder, cut and colour",
+      "photo": "navalha/corte.jpg",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    },
+    {
+      "name": "Tiago Alves",
+      "title_pt": "Corte masculino",
+      "title_en": "Men’s cuts",
+      "photo": "navalha/tesouras.jpg",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    },
+    {
+      "name": "Leonor Faria",
+      "title_pt": "Cor e balayage",
+      "title_en": "Colour and balayage",
+      "photo": "esmalte/paleta.jpg",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    },
+    {
+      "name": "Nuno Vaz",
+      "title_pt": "Penteados",
+      "title_en": "Styling",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    }
+  ]
+}

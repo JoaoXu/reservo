@@ -221,7 +221,7 @@ test('pages: the home page first, addresses unique and not taken by the app, lim
     { slug: 'equipa', title_pt: 'A' }, { slug: 'equipa', title_pt: 'B' }, { slug: 'sem-titulo' },
   ] });
   assert.deepEqual(bad.problems, [
-    'design.direction: must be one of organic, soft, dark',
+    'design.direction: must be one of organic, soft, dark, editorial, minimal',
     'pages[0].slug: the first page is the home page and has no address',
     'pages[1].slug: this address is used by the site itself',
     'pages[2].slug: use 2 to 40 lowercase letters, digits and hyphens',

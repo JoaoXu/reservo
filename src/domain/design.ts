@@ -5,24 +5,28 @@
 // readable and on-brand. Each direction has its own stylesheet
 // (public/css/site/<direction>.css) on top of the shared base (site/base.css).
 
-export const DIRECTIONS = ['organic', 'soft', 'dark'] as const;
+export const DIRECTIONS = ['organic', 'soft', 'dark', 'editorial', 'minimal'] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 
 /** Site JSON before schema 2 named the design "theme"; this is the direction each became. */
 export const LEGACY_THEME: Record<string, Direction> = { spa: 'organic', salao: 'soft', barbearia: 'dark' };
 
 // All fonts are self-hosted (see public/fonts).
-export const FONT_PAIRS = ['newsreader', 'figtree', 'oswald', 'jost'] as const;
+export const FONT_PAIRS = ['newsreader', 'cormorant', 'figtree', 'jost', 'oswald', 'schibsted', 'instrument', 'bodoni'] as const;
 export type FontPair = (typeof FONT_PAIRS)[number];
 
 /** Font settings before schema 2; this is the pairing each became. */
 export const LEGACY_FONT: Record<string, FontPair> = { serif: 'newsreader', sans: 'figtree', condensed: 'oswald', geometric: 'jost' };
 
 export const FONT_INFO: Record<FontPair, { pt: string; en: string }> = {
-  newsreader: { pt: 'Serifada nos títulos (Newsreader + Figtree)', en: 'Serif headings (Newsreader + Figtree)' },
-  figtree: { pt: 'Sem serifa (Figtree)', en: 'Sans-serif (Figtree)' },
-  oswald: { pt: 'Títulos estreitos e fortes (Oswald + Figtree)', en: 'Bold condensed headings (Oswald + Figtree)' },
+  newsreader: { pt: 'Serifada e calma (Newsreader + Figtree)', en: 'Calm serif (Newsreader + Figtree)' },
+  cormorant: { pt: 'Clássica e delicada (Cormorant + Figtree)', en: 'Delicate classic (Cormorant + Figtree)' },
+  figtree: { pt: 'Sem serifa, simples (Figtree)', en: 'Simple sans-serif (Figtree)' },
   jost: { pt: 'Geométrica e leve (Jost)', en: 'Light geometric (Jost)' },
+  oswald: { pt: 'Estreita e forte (Oswald + Figtree)', en: 'Bold condensed (Oswald + Figtree)' },
+  schibsted: { pt: 'Moderna e firme (Schibsted Grotesk)', en: 'Firm modern (Schibsted Grotesk)' },
+  instrument: { pt: 'Editorial, de revista (Instrument Serif + Figtree)', en: 'Magazine editorial (Instrument Serif + Figtree)' },
+  bodoni: { pt: 'Contraste alto, de moda (Bodoni Moda + Figtree)', en: 'High-contrast fashion (Bodoni Moda + Figtree)' },
 };
 
 export const DIRECTION_INFO: Record<Direction, { pt: string; en: string; hint_pt: string; hint_en: string; fonts: FontPair[]; palettes: string[] }> = {
@@ -30,19 +34,31 @@ export const DIRECTION_INFO: Record<Direction, { pt: string; en: string; hint_pt
     pt: 'Orgânico', en: 'Organic',
     hint_pt: 'Calmo e natural, títulos serifados e uma linha de maré. Para massagem, spa e bem-estar.',
     hint_en: 'Calm and natural, serif headings and a tide line. For massage, spa and wellness.',
-    fonts: ['newsreader', 'figtree'], palettes: ['salvia', 'terracota', 'oceano', 'oliva'],
+    fonts: ['newsreader', 'cormorant', 'figtree'], palettes: ['salvia', 'terracota', 'oceano', 'oliva'],
   },
   soft: {
     pt: 'Suave', en: 'Soft',
     hint_pt: 'Claro e delicado, muito espaço e fotos em arco como um espelho. Para unhas, beleza e cabeleireiros.',
     hint_en: 'Light and delicate, lots of space and arched photos like a mirror. For nails, beauty and hair.',
-    fonts: ['jost', 'newsreader'], palettes: ['rosa', 'lilas', 'menta', 'coral'],
+    fonts: ['jost', 'newsreader', 'cormorant'], palettes: ['rosa', 'coral', 'menta', 'lilas'],
   },
   dark: {
     pt: 'Escuro', en: 'Dark',
     hint_pt: 'Escuro e forte, letras estreitas e uma tabela de preços como na montra. Para barbearias.',
     hint_en: 'Dark and bold, condensed type and a price board like a shop window. For barbers.',
-    fonts: ['oswald', 'figtree'], palettes: ['carvao', 'noite', 'sangue', 'oficina'],
+    fonts: ['oswald', 'schibsted', 'figtree'], palettes: ['carvao', 'noite', 'sangue', 'oficina'],
+  },
+  editorial: {
+    pt: 'Editorial', en: 'Editorial',
+    hint_pt: 'Como uma revista: títulos grandes, fotos que saem da grelha, composição assimétrica. Para cabeleireiros e estúdios com boas fotos.',
+    hint_en: 'Like a magazine: big headlines, photos breaking the grid, asymmetric layouts. For hair salons and studios with good photos.',
+    fonts: ['instrument', 'bodoni'], palettes: ['jornal', 'vinho', 'grafite'],
+  },
+  minimal: {
+    pt: 'Minimalista', en: 'Minimal',
+    hint_pt: 'Só o essencial: o nome em grande, muito espaço, uma lista de preços limpa. Funciona bem sem fotos.',
+    hint_en: 'Just the essentials: the name set large, lots of space, a clean price list. Works well without photos.',
+    fonts: ['schibsted', 'figtree'], palettes: ['branco', 'cinza', 'azul'],
   },
 };
 
@@ -75,6 +91,12 @@ export const PALETTES: Record<string, Palette & { pt: string; en: string }> = {
   noite: { pt: 'Noite', en: 'Night', ink: '#16181d', paper: '#efece6', accent: '#8a5a14', soft: '#e0dbd1' },
   sangue: { pt: 'Sangue de boi', en: 'Oxblood', ink: '#1e1414', paper: '#f1ece6', accent: '#8c2a2a', soft: '#e3d9d0' },
   oficina: { pt: 'Oficina', en: 'Workshop green', ink: '#1b2420', paper: '#ecefe9', accent: '#4e6a2c', soft: '#dbe1d6' },
+  jornal: { pt: 'Jornal', en: 'Newsprint', ink: '#121316', paper: '#f4f4f1', accent: '#2f4596', soft: '#e6e5e0' },
+  vinho: { pt: 'Vinho', en: 'Wine', ink: '#1d1416', paper: '#f6f1ef', accent: '#7c1d38', soft: '#ebdfda' },
+  grafite: { pt: 'Grafite', en: 'Graphite', ink: '#1c2024', paper: '#eef0f1', accent: '#3d5c4f', soft: '#dde1e3' },
+  branco: { pt: 'Branco', en: 'White', ink: '#141619', paper: '#ffffff', accent: '#2e5c50', soft: '#f1f2f1' },
+  cinza: { pt: 'Cinza quente', en: 'Warm grey', ink: '#1e1f22', paper: '#f4f3f0', accent: '#6a4a33', soft: '#e7e5e0' },
+  azul: { pt: 'Azul', en: 'Blue', ink: '#10233a', paper: '#f7f9fb', accent: '#2758a0', soft: '#e5ecf4' },
 };
 
 export const DEFAULT_PALETTE = 'salvia';

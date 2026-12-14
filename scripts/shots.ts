@@ -34,6 +34,10 @@ const TARGETS: Target[] = [
   { name: 'mare-policy', host: 'localhost', path: '/cancelamentos' },
   { name: 'esmalte', host: 'esmalte.localhost', path: '/' },
   { name: 'navalha', host: 'navalha.localhost', path: '/' },
+  { name: 'fx-rita', host: 'unhas-da-rita.localhost', path: '/' },
+  { name: 'fx-bela', host: 'estudio-bela.localhost', path: '/' },
+  { name: 'fx-atelier', host: 'atelier-cabelo.localhost', path: '/' },
+  { name: 'fx-bela-booking', host: 'estudio-bela.localhost', path: '/marcar' },
   { name: 'signup-1', host: 'app.localhost', path: '/criar/1' },
   { name: 'platform-home', host: 'app.localhost', path: '/' },
   { name: 'terms', host: 'app.localhost', path: '/termos' },
@@ -52,11 +56,16 @@ const TARGETS: Target[] = [
 const SHOT_WIDTHS = [390, 768, 1440];
 const CHECK_WIDTHS = [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920];
 
-function args(): { label: string; only: string; base: string } {
+function args(): { label: string; only: string; base: string; matrix: boolean } {
   const a = process.argv.slice(2);
   const get = (k: string, d: string) => { const i = a.indexOf(`--${k}`); return i >= 0 && a[i + 1] ? a[i + 1] : d; };
-  return { label: get('label', 'latest'), only: get('only', ''), base: get('base', 'http://localhost:3000') };
+  return { label: get('label', 'latest'), only: get('only', ''), base: get('base', 'http://localhost:3000'), matrix: a.includes('--matrix') };
 }
+
+/** --matrix: every demo business in every design direction (development-only ?_dir= override). */
+const DIRECTIONS = ['organic', 'soft', 'dark', 'editorial', 'minimal'];
+const MATRIX: Target[] = [['mare', 'localhost'], ['navalha', 'navalha.localhost'], ['esmalte', 'esmalte.localhost'], ['rita', 'unhas-da-rita.localhost'], ['bela', 'estudio-bela.localhost'], ['atelier', 'atelier-cabelo.localhost']].flatMap(([name, host]) =>
+  [...DIRECTIONS.map((d) => ({ name: `${name}-${d}`, host, path: `/?_dir=${d}` })), { name: `${name}-${'booking'}-minimal`, host, path: '/marcar?_dir=minimal' }]);
 
 function urlFor(base: string, t: Target): string {
   const u = new URL(base);
@@ -65,9 +74,15 @@ function urlFor(base: string, t: Target): string {
 
 /** Loads lazy images and waits for the page to settle, so screenshots are complete. */
 async function settle(page: Page): Promise<void> {
-  await page.evaluate(() => { for (const img of Array.from(document.images)) img.loading = 'eager'; });
+  await page.evaluate(async () => {
+    for (const img of Array.from(document.images)) img.loading = 'eager';
+    // Walk down the page so every lazy image starts loading, then wait for all of them.
+    for (let y = 0; y < document.body.scrollHeight; y += Math.round(innerHeight * 0.8)) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 40)); }
+    scrollTo(0, 0);
+    await Promise.all(Array.from(document.images).map((img) => img.complete ? null : new Promise((r) => { img.onload = img.onerror = r; setTimeout(r, 4000); })));
+    await document.fonts.ready;
+  });
   await page.waitForLoadState('networkidle').catch(() => {});
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
 /** Elements that stick out past the right edge of the viewport (the page itself, or anything not in a scroll box). */
@@ -105,14 +120,14 @@ async function signIn(context: BrowserContext, base: string, t: Target): Promise
 }
 
 async function main(): Promise<void> {
-  const { label, only, base } = args();
+  const { label, only, base, matrix } = args();
   const dir = join('.playwright-mcp', 'shots', label);
   await mkdir(dir, { recursive: true });
   const browser: Browser = await chromium.launch();
   const report: { target: string; url: string; final: string; status: number | null; overflow: Record<number, string[]>; shots: string[] }[] = [];
   const contexts = new Map<string, BrowserContext>();
 
-  for (const t of TARGETS.filter((x) => !only || x.name.includes(only))) {
+  for (const t of (matrix ? MATRIX : TARGETS).filter((x) => !only || x.name.includes(only))) {
     const key = t.login ? `${t.host}|login` : t.host;
     let context = contexts.get(key);
     if (!context) {

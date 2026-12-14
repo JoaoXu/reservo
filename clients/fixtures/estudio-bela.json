@@ -1,0 +1,576 @@
+{
+  "slug": "estudio-bela",
+  "name": "Estúdio Bela Coimbra",
+  "business_type": "beauty",
+  "status": "demo",
+  "default_locale": "pt",
+  "timezone": "Europe/Lisbon",
+  "owner": {
+    "email": "bela@fixtures.example",
+    "name": "Joana Martins",
+    "password": "fixture-bela-2026"
+  },
+  "notify_owner_email": "bela@fixtures.example",
+  "booking": {
+    "slot_interval_min": 15,
+    "min_lead_hours": 2,
+    "max_advance_days": 45,
+    "cancel_window_hours": 24
+  },
+  "payments": {
+    "mode": "deposit",
+    "deposit_percent": 30,
+    "pay_at_studio_allowed": true,
+    "provider": "mock"
+  },
+  "site": {
+    "direction": "soft",
+    "look": {
+      "palette": "coral",
+      "font": "jost"
+    },
+    "content": {
+      "address": "Avenida Sá da Bandeira 77, Coimbra",
+      "postal_code": "3000-351",
+      "city": "Coimbra",
+      "phone": "+351 239 000 402",
+      "whatsapp": "+351930000402",
+      "email": "ola@bela.example",
+      "legal_name": "Estúdio Bela, Lda. (demonstração)"
+    },
+    "pages": [
+      {
+        "sections": [
+          {
+            "type": "hero",
+            "variant": "split",
+            "data": {
+              "headline_pt": "Rosto, corpo, pestanas e unhas, num só sítio.",
+              "intro_pt": "Cinco esteticistas e mais de cinquenta tratamentos, no centro de Coimbra.",
+              "photo": "esmalte/sala.jpg",
+              "openings": true
+            }
+          },
+          {
+            "type": "services",
+            "variant": "list",
+            "data": {}
+          },
+          {
+            "type": "team",
+            "variant": "grid",
+            "data": {}
+          },
+          {
+            "type": "gallery",
+            "variant": "masonry",
+            "data": {
+              "photos": [
+                {
+                  "file": "esmalte/bancada.jpg"
+                },
+                {
+                  "file": "esmalte/paleta.jpg"
+                },
+                {
+                  "file": "mare/oleos.jpg"
+                }
+              ]
+            }
+          },
+          {
+            "type": "hours_location",
+            "variant": "columns",
+            "data": {}
+          },
+          {
+            "type": "cta",
+            "variant": "centred",
+            "data": {
+              "title_pt": "Marque o seu tratamento",
+              "text_pt": "Escolha o tratamento, a esteticista e a hora."
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "services": [
+    {
+      "category": "Rosto",
+      "name_pt": "Limpeza de pele profunda com extração e máscara calmante",
+      "duration_min": 75,
+      "buffer_min": 5,
+      "price_eur": 55
+    },
+    {
+      "category": "Rosto",
+      "name_pt": "Limpeza de pele express",
+      "duration_min": 40,
+      "buffer_min": 5,
+      "price_eur": 30
+    },
+    {
+      "category": "Rosto",
+      "name_pt": "Tratamento de hidratação intensiva com ácido hialurónico",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 50
+    },
+    {
+      "category": "Rosto",
+      "name_pt": "Peeling químico suave para manchas e textura",
+      "duration_min": 45,
+      "buffer_min": 5,
+      "price_eur": 60
+    },
+    {
+      "category": "Rosto",
+      "name_pt": "Microdermoabrasão com ponta de diamante",
+      "duration_min": 45,
+      "buffer_min": 5,
+      "price_eur": 45
+    },
+    {
+      "category": "Rosto",
+      "name_pt": "Tratamento antienvelhecimento com radiofrequência facial",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 70
+    },
+    {
+      "category": "Rosto",
+      "name_pt": "Massagem facial lifting japonesa (Kobido)",
+      "duration_min": 50,
+      "buffer_min": 5,
+      "price_eur": 48
+    },
+    {
+      "category": "Rosto",
+      "name_pt": "Tratamento para pele oleosa e acneica",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 50
+    },
+    {
+      "category": "Rosto",
+      "name_pt": "Máscara de colagénio e LED",
+      "duration_min": 30,
+      "buffer_min": 5,
+      "price_eur": 28
+    },
+    {
+      "category": "Sobrancelhas e pestanas",
+      "name_pt": "Design de sobrancelhas com linha",
+      "duration_min": 20,
+      "buffer_min": 5,
+      "price_eur": 12
+    },
+    {
+      "category": "Sobrancelhas e pestanas",
+      "name_pt": "Design de sobrancelhas com cera",
+      "duration_min": 20,
+      "buffer_min": 5,
+      "price_eur": 10
+    },
+    {
+      "category": "Sobrancelhas e pestanas",
+      "name_pt": "Laminação de sobrancelhas com coloração",
+      "duration_min": 45,
+      "buffer_min": 5,
+      "price_eur": 35
+    },
+    {
+      "category": "Sobrancelhas e pestanas",
+      "name_pt": "Henna de sobrancelhas",
+      "duration_min": 30,
+      "buffer_min": 5,
+      "price_eur": 18
+    },
+    {
+      "category": "Sobrancelhas e pestanas",
+      "name_pt": "Lifting de pestanas com queratina",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 40
+    },
+    {
+      "category": "Sobrancelhas e pestanas",
+      "name_pt": "Coloração de pestanas",
+      "duration_min": 20,
+      "buffer_min": 5,
+      "price_eur": 12
+    },
+    {
+      "category": "Sobrancelhas e pestanas",
+      "name_pt": "Extensões de pestanas fio a fio (aplicação completa)",
+      "duration_min": 120,
+      "buffer_min": 5,
+      "price_eur": 70
+    },
+    {
+      "category": "Sobrancelhas e pestanas",
+      "name_pt": "Manutenção de extensões de pestanas até três semanas",
+      "duration_min": 75,
+      "buffer_min": 5,
+      "price_eur": 40
+    },
+    {
+      "category": "Sobrancelhas e pestanas",
+      "name_pt": "Extensões de pestanas volume russo",
+      "duration_min": 150,
+      "buffer_min": 5,
+      "price_eur": 90
+    },
+    {
+      "category": "Depilação",
+      "name_pt": "Depilação a cera, buço",
+      "duration_min": 10,
+      "buffer_min": 5,
+      "price_eur": 6
+    },
+    {
+      "category": "Depilação",
+      "name_pt": "Depilação a cera, axilas",
+      "duration_min": 15,
+      "buffer_min": 5,
+      "price_eur": 8
+    },
+    {
+      "category": "Depilação",
+      "name_pt": "Depilação a cera, meia perna",
+      "duration_min": 25,
+      "buffer_min": 5,
+      "price_eur": 14
+    },
+    {
+      "category": "Depilação",
+      "name_pt": "Depilação a cera, perna inteira",
+      "duration_min": 40,
+      "buffer_min": 5,
+      "price_eur": 22
+    },
+    {
+      "category": "Depilação",
+      "name_pt": "Depilação a cera, virilha clássica",
+      "duration_min": 20,
+      "buffer_min": 5,
+      "price_eur": 12
+    },
+    {
+      "category": "Depilação",
+      "name_pt": "Depilação a cera, virilha completa",
+      "duration_min": 30,
+      "buffer_min": 5,
+      "price_eur": 18
+    },
+    {
+      "category": "Depilação",
+      "name_pt": "Depilação a cera, braços",
+      "duration_min": 20,
+      "buffer_min": 5,
+      "price_eur": 12
+    },
+    {
+      "category": "Depilação",
+      "name_pt": "Depilação a linha, rosto completo",
+      "duration_min": 25,
+      "buffer_min": 5,
+      "price_eur": 15
+    },
+    {
+      "category": "Depilação",
+      "name_pt": "Pack perna inteira, axilas e virilha completa",
+      "duration_min": 75,
+      "buffer_min": 5,
+      "price_eur": 45
+    },
+    {
+      "category": "Mãos e pés",
+      "name_pt": "Manicure com verniz normal",
+      "duration_min": 30,
+      "buffer_min": 5,
+      "price_eur": 12
+    },
+    {
+      "category": "Mãos e pés",
+      "name_pt": "Manicure com verniz gel e preparação de cutículas",
+      "duration_min": 50,
+      "buffer_min": 5,
+      "price_eur": 20
+    },
+    {
+      "category": "Mãos e pés",
+      "name_pt": "Remoção de gel com tratamento fortalecedor",
+      "duration_min": 30,
+      "buffer_min": 5,
+      "price_eur": 10
+    },
+    {
+      "category": "Mãos e pés",
+      "name_pt": "Pedicure clássica com verniz normal",
+      "duration_min": 45,
+      "buffer_min": 5,
+      "price_eur": 18
+    },
+    {
+      "category": "Mãos e pés",
+      "name_pt": "Pedicure com verniz gel",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 25
+    },
+    {
+      "category": "Mãos e pés",
+      "name_pt": "Pedicure medicinal para calosidades",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 32
+    },
+    {
+      "category": "Mãos e pés",
+      "name_pt": "Tratamento de parafina para mãos",
+      "duration_min": 20,
+      "buffer_min": 5,
+      "price_eur": 10
+    },
+    {
+      "category": "Mãos e pés",
+      "name_pt": "Spa de pés com esfoliação e máscara",
+      "duration_min": 50,
+      "buffer_min": 5,
+      "price_eur": 28
+    },
+    {
+      "category": "Corpo",
+      "name_pt": "Massagem de relaxamento corpo inteiro",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 45
+    },
+    {
+      "category": "Corpo",
+      "name_pt": "Massagem de relaxamento com pedras quentes",
+      "duration_min": 75,
+      "buffer_min": 5,
+      "price_eur": 58
+    },
+    {
+      "category": "Corpo",
+      "name_pt": "Drenagem linfática manual",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 50
+    },
+    {
+      "category": "Corpo",
+      "name_pt": "Massagem modeladora para a celulite",
+      "duration_min": 50,
+      "buffer_min": 5,
+      "price_eur": 45
+    },
+    {
+      "category": "Corpo",
+      "name_pt": "Esfoliação corporal com óleos essenciais",
+      "duration_min": 40,
+      "buffer_min": 5,
+      "price_eur": 35
+    },
+    {
+      "category": "Corpo",
+      "name_pt": "Envolvimento corporal de argila detox",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 50
+    },
+    {
+      "category": "Corpo",
+      "name_pt": "Pressoterapia",
+      "duration_min": 40,
+      "buffer_min": 5,
+      "price_eur": 25
+    },
+    {
+      "category": "Corpo",
+      "name_pt": "Massagem de costas, pescoço e ombros",
+      "duration_min": 30,
+      "buffer_min": 5,
+      "price_eur": 28
+    },
+    {
+      "category": "Corpo",
+      "name_pt": "Ritual de corpo completo: esfoliação, envolvimento e massagem",
+      "duration_min": 120,
+      "buffer_min": 5,
+      "price_eur": 95
+    },
+    {
+      "category": "Maquilhagem",
+      "name_pt": "Maquilhagem social de dia",
+      "duration_min": 45,
+      "buffer_min": 5,
+      "price_eur": 35
+    },
+    {
+      "category": "Maquilhagem",
+      "name_pt": "Maquilhagem de noite e eventos",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 45
+    },
+    {
+      "category": "Maquilhagem",
+      "name_pt": "Maquilhagem de noiva com prova",
+      "duration_min": 120,
+      "buffer_min": 5,
+      "price_eur": 150
+    },
+    {
+      "category": "Maquilhagem",
+      "name_pt": "Aula de automaquilhagem individual",
+      "duration_min": 90,
+      "buffer_min": 5,
+      "price_eur": 60
+    },
+    {
+      "category": "Maquilhagem",
+      "name_pt": "Maquilhagem de convidada de casamento",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 50
+    },
+    {
+      "category": "Maquilhagem",
+      "name_pt": "Aplicação de pestanas postiças em fita",
+      "duration_min": 15,
+      "buffer_min": 5,
+      "price_eur": 10
+    },
+    {
+      "category": "Maquilhagem",
+      "name_pt": "Maquilhagem para fotografia",
+      "duration_min": 60,
+      "buffer_min": 5,
+      "price_eur": 55
+    },
+    {
+      "category": "Maquilhagem",
+      "name_pt": "Maquilhagem express para o dia a dia",
+      "duration_min": 30,
+      "buffer_min": 5,
+      "price_eur": 25
+    }
+  ],
+  "staff": [
+    {
+      "name": "Joana Martins",
+      "title_pt": "Diretora, rosto e corpo",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    },
+    {
+      "name": "Beatriz Costa",
+      "title_pt": "Pestanas e sobrancelhas",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    },
+    {
+      "name": "Sara Pires",
+      "title_pt": "Unhas",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    },
+    {
+      "name": "Inês Moura",
+      "title_pt": "Depilação e corpo",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    },
+    {
+      "name": "Catarina Leal",
+      "title_pt": "Maquilhagem",
+      "services": "all",
+      "hours": {
+        "tue": [
+          "10:00-19:00"
+        ],
+        "wed": [
+          "10:00-19:00"
+        ],
+        "thu": [
+          "10:00-19:00"
+        ],
+        "fri": [
+          "10:00-19:00"
+        ],
+        "sat": [
+          "09:00-14:00"
+        ]
+      }
+    }
+  ]
+}

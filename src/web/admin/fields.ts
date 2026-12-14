@@ -49,7 +49,7 @@ export function sectionTypeName(type: SectionType, l: Locale): string {
 }
 
 const VARIANTS: Record<string, [string, string]> = {
-  'hero.photo': ['Foto grande', 'Big photo'], 'hero.split': ['Foto ao lado', 'Photo alongside'], 'hero.text': ['Só texto', 'Text only'],
+  'hero.photo': ['Foto grande', 'Big photo'], 'hero.split': ['Foto ao lado', 'Photo alongside'], 'hero.text': ['Só texto', 'Text only'], 'hero.editorial': ['Revista', 'Magazine'],
   'services.list': ['Lista', 'List'], 'services.cards': ['Cartões', 'Cards'], 'services.board': ['Tabela de preços', 'Price board'],
   'team.grid': ['Fotos em grelha', 'Photo grid'], 'team.list': ['Lista', 'List'],
   'about.text': ['Só texto', 'Text only'], 'about.photo_left': ['Foto à esquerda', 'Photo on the left'], 'about.photo_right': ['Foto à direita', 'Photo on the right'],
@@ -81,6 +81,7 @@ const SKETCHES: Record<string, Shape[]> = {
   'hero.photo': [H(6, 6, 30), T(6, 12, 22), P(6, 18, 52, 18)],
   'hero.split': [H(6, 10, 24), H(6, 15, 18), T(6, 21, 22), T(6, 25, 16), P(36, 4, 22, 32)],
   'hero.text': [H(6, 12, 40), H(6, 18, 30), T(6, 25, 28)],
+  'hero.editorial': [P(24, 4, 34, 28), H(6, 14, 34), H(6, 19, 26), T(6, 26, 16)],
   'services.list': [H(6, 5, 20), ...[13, 21, 29].flatMap((y) => [T(6, y, 34), T(48, y, 10)])],
   'services.cards': [H(6, 5, 20), B(6, 12, 24, 10), B(34, 12, 24, 10), B(6, 25, 24, 10), B(34, 25, 24, 10)],
   'services.board': [H(6, 5, 20), B(6, 11, 52, 25), ...[17, 24, 31].flatMap((y) => [T(10, y, 14), ['t', 26, y, 20] as Shape, T(48, y, 6)])],

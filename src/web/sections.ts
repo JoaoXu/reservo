@@ -111,12 +111,13 @@ function serviceRow(s: Service, l: Locale): SafeHtml {
   </li>`;
 }
 
-function staffCard(s: Staff, l: Locale, pics: Photos, big: boolean): SafeHtml {
+function staffCard(s: Staff, l: Locale, pics: Photos, big: boolean, solo = false): SafeHtml {
   const photo = pics.img(s.photo_file, { alt: '', sizes: big ? '(min-width: 760px) 300px, 50vw' : '120px', cls: 'person-photo' });
   const title = loc(s as unknown as Obj, 'title', l);
   const bio = loc(s as unknown as Obj, 'bio', l);
-  return html`<li class="person">
-    ${photo || html`<span class="person-photo person-mono" aria-hidden="true">${monogram(s.name)}</span>`}
+  // A single person without a photo is introduced in words only: a big monogram box would look empty.
+  return html`<li class="person${photo ? '' : ' no-photo'}">
+    ${photo || (solo ? '' : html`<span class="person-photo person-mono" aria-hidden="true">${monogram(s.name)}</span>`)}
     <div>
       <h3>${s.name}</h3>
       ${title ? html`<p class="person-title">${title}</p>` : ''}
@@ -177,10 +178,15 @@ ${photo ? html`<figure class="cover">${photo}</figure>` : ''}
     }
     if (!groups.length) return '';
     const note = text(s.data, 'note', l);
-    return html`<section class="section sec-services v-${s.variant}" id="${ids.anchor}" aria-labelledby="${ids.title}">
+    // A long menu in several categories gets links to jump to each one.
+    const total = groups.reduce((n, g) => n + g.items.length, 0);
+    const jump = groups.length > 2 && total >= 12 && groups.every((g) => g.label);
+    const gid = (i: number) => `${ids.anchor || `s-${s.id}`}-${i + 1}`;
+    return html`<section class="section sec-services v-${s.variant}${total === 1 ? ' is-single' : ''}" id="${ids.anchor}" aria-labelledby="${ids.title}">
   ${heading(text(s.data, 'title', l), ids.title, tb(l, rc.tenant.business_type, 'services.title'))}
   ${note ? html`<p class="section-note">${note}</p>` : ''}
-  ${groups.map((g) => html`<div class="menu-group">
+  ${jump ? html`<nav class="menu-jump" aria-label="${t(l, 'services.jump')}"><ul>${groups.map((g, i) => html`<li><a href="#${gid(i)}">${g.label}</a></li>`)}</ul></nav>` : ''}
+  ${groups.map((g, i) => html`<div class="menu-group"${jump ? html` id="${gid(i)}"` : ''}>
     ${g.label ? html`<h3 class="menu-category">${g.label}</h3>` : ''}
     <ul class="menu">${g.items.map((sv) => serviceRow(sv, l))}</ul>
   </div>`)}
@@ -193,10 +199,12 @@ ${photo ? html`<figure class="cover">${photo}</figure>` : ''}
     const people = wanted.length ? rc.staff.filter((p) => wanted.includes(p.id)) : rc.staff;
     if (!people.length) return '';
     const intro = text(s.data, 'intro', l);
-    return html`<section class="section sec-team v-${s.variant}" id="${ids.anchor}" aria-labelledby="${ids.title}">
-  ${heading(text(s.data, 'title', l), ids.title, tb(l, rc.tenant.business_type, 'team.title'))}
+    // One person: a first-person «about me» instead of a one-item team grid.
+    const solo = people.length === 1;
+    return html`<section class="section sec-team v-${solo ? 'solo' : s.variant}" id="${ids.anchor}" aria-labelledby="${ids.title}">
+  ${heading(text(s.data, 'title', l), ids.title, solo ? t(l, 'team.solo_title') : tb(l, rc.tenant.business_type, 'team.title'))}
   ${intro ? html`<p class="section-note">${intro}</p>` : ''}
-  <ul class="people">${people.map((p) => staffCard(p, l, rc.pics, s.variant === 'grid'))}</ul>
+  <ul class="people">${people.map((p) => staffCard(p, l, rc.pics, solo || s.variant === 'grid', solo))}</ul>
 </section>`;
   },
 
@@ -273,7 +281,7 @@ ${photo ? html`<figure class="cover">${photo}</figure>` : ''}
     const wa = whatsappLink(c.whatsapp, tb(l, tenant.business_type, 'biz.whatsapp_text'));
     const note = text(s.data, 'note', l);
     return html`<section class="section visit sec-hours_location v-${s.variant}" id="${ids.anchor}" aria-labelledby="${ids.title}">
-  ${heading(text(s.data, 'title', l), ids.title, t(l, 'visit.title'))}
+  ${heading(text(s.data, 'title', l), ids.title, t(l, c.address ? 'visit.title' : 'visit.contact_title'))}
   <div class="visit-grid">
     <div>
       ${c.address ? html`<p class="visit-address">${c.address}${c.postal_code ? html`<br>${c.postal_code} ${c.city ?? ''}` : ''}</p>` : ''}
@@ -375,7 +383,7 @@ export function renderPage(page: Page, rc: RenderCtx): { body: SafeHtml; topBann
     const anchor = first && page.slug === '' ? ANCHORS[s.type] ?? '' : `s-${s.id}`;
     try {
       const out = RENDER[s.type](s, rc, { anchor, title: `${s.type}-${s.id}-title` });
-      (s.type === 'banner' && s.variant === 'bar' ? bars : parts).push(rc.editing ? markSection(out, s) : out);
+      (s.type === 'banner' && s.variant === 'bar' ? bars : parts).push(decorate(out, s, !!rc.editing));
     } catch (err) {
       log.warn('section skipped', { tenant: rc.tenant.slug, section: s.id, type: s.type, err });
     }
@@ -384,12 +392,14 @@ export function renderPage(page: Page, rc: RenderCtx): { body: SafeHtml; topBann
 }
 
 /**
- * Adds the editor's markers to a rendered section's outer element. Section
- * ids and types are validated identifiers, so they are safe in an attribute.
+ * Adds attributes to a rendered section's outer element: its background band
+ * (data-bg) and, in the editor, its markers. Ids, types and backgrounds are
+ * validated identifiers, so they are safe in an attribute.
  */
-function markSection(out: SafeHtml | '', s: Section): SafeHtml | '' {
+function decorate(out: SafeHtml | '', s: Section, editing: boolean): SafeHtml | '' {
   if (!out) return out;
-  return raw(out.value.replace(/^(\s*<[a-z]+)/, `$1 data-mc-section="${s.id}" data-mc-type="${s.type}"`));
+  const attrs = `${s.background ? ` data-bg="${s.background}"` : ''}${editing ? ` data-mc-section="${s.id}" data-mc-type="${s.type}"` : ''}`;
+  return attrs ? raw(out.value.replace(/^(\s*<[a-z]+)/, `$1${attrs}`)) : out;
 }
 
 /** Whether a page needs the next-openings lookup. */
