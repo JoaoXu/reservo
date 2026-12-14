@@ -3,12 +3,12 @@
 // lays it out (public/css/site/<direction>.css). Section content is plain text,
 // always escaped; photos come only from this business's own library.
 import { html, paragraphs, raw, safeUrl, type SafeHtml } from '../lib/html.ts';
-import { t, tb, loc, type Locale, type MsgKey } from '../lib/i18n.ts';
+import { inTown, t, tb, loc, type Locale, type MsgKey } from '../lib/i18n.ts';
 import { formatMoney, formatTime, localDateStr, addDays, minutesToHHMM } from '../lib/time.ts';
 import { log } from '../lib/log.ts';
 import { mediaSrcset, mediaUrl, type Media } from '../domain/media.ts';
 import type { Service, Staff } from '../domain/bookings.ts';
-import type { Page, SiteConfig, Tenant } from '../domain/tenants.ts';
+import { publicAddress, type Page, type SiteConfig, type Tenant } from '../domain/tenants.ts';
 import { youtubeId, type Obj, type Section } from '../domain/sections.ts';
 import { whatsappLink } from './layout.ts';
 
@@ -277,14 +277,16 @@ ${photo ? html`<figure class="cover">${photo}</figure>` : ''}
 
   hours_location(s, rc, ids) {
     const { tenant, l } = rc;
-    const c = tenant.content;
+    const c = { ...tenant.content, ...publicAddress(tenant.content) };
     const wa = whatsappLink(c.whatsapp, tb(l, tenant.business_type, 'biz.whatsapp_text'));
     const note = text(s.data, 'note', l);
     return html`<section class="section visit sec-hours_location v-${s.variant}" id="${ids.anchor}" aria-labelledby="${ids.title}">
   ${heading(text(s.data, 'title', l), ids.title, t(l, c.address ? 'visit.title' : 'visit.contact_title'))}
   <div class="visit-grid">
     <div>
-      ${c.address ? html`<p class="visit-address">${c.address}${c.postal_code ? html`<br>${c.postal_code} ${c.city ?? ''}` : ''}</p>` : ''}
+      ${c.address ? html`<p class="visit-address">${c.address}${c.postal_code ? html`<br>${c.postal_code} ${c.city ?? ''}` : ''}</p>`
+        : c.mobile ? html`<p class="visit-address">${t(l, 'visit.mobile', { town: c.city ? inTown(c.city, l) : '' }).replace(' .', '.')}</p>`
+        : c.address_private ? html`<p class="visit-address">${c.city ? html`${c.city}<br>` : ''}${t(l, 'visit.private')}</p>` : ''}
       <p class="visit-links">
         ${safeUrl(c.map_url) ? html`<a href="${safeUrl(c.map_url)}" rel="noopener" target="_blank">${t(l, 'visit.map')}</a>` : ''}
         ${c.phone ? html`<a href="tel:${c.phone.replace(/\s/g, '')}">${t(l, 'visit.call')} ${c.phone}</a>` : ''}

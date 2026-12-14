@@ -56,6 +56,21 @@ export async function emailAccount(t: { id: string }, to: string, template: stri
 }
 
 /**
+ * Emails to someone who has no business yet (the sign-up's «continue where you
+ * left off» link). Nothing to log it against, so it isn't in `notifications`.
+ * Returns false if sending failed.
+ */
+export async function emailPlatform(to: string, template: string, subject: string, text: string): Promise<boolean> {
+  try {
+    await sendEmail({ tenant: platformSender(''), bookingId: null, template, channel: 'email', to, subject, text });
+    return true;
+  } catch (err) {
+    log.warn('platform email failed', { template, err });
+    return false;
+  }
+}
+
+/**
  * Emails to the founders (contact requests from the home page). Not about a
  * business, so they aren't in `notifications`; the request itself is stored.
  * Returns false if sending failed.

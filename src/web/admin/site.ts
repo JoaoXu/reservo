@@ -183,6 +183,8 @@ export function businessTab(ctx: Ctx, t: Tenant, errors: Record<string, string>,
       <label>${tr(l, 'Código postal', 'Postcode')}<input name="postal_code" value="${c.postal_code ?? ''}" maxlength="12"></label>
       <label>${tr(l, 'Localidade', 'Town')}<input name="city" value="${c.city ?? ''}" maxlength="60"></label>
     </div>
+    <label class="check"><input type="checkbox" name="address_private" ${c.address_private ? 'checked' : ''}> ${tr(l, 'Morada só para quem marca: não aparece no site, segue com a confirmação da marcação', 'Address only for customers who book: not on the site, sent with the booking confirmation')}</label>
+    <label class="check"><input type="checkbox" name="mobile" ${c.mobile ? 'checked' : ''}> ${tr(l, 'Atendo ao domicílio: sem morada, o site diz que vai a casa dos clientes', 'I work at customers’ homes: with no address, the site says you come to them')}</label>
     <label>${tr(l, 'Link do Google Maps', 'Google Maps link')}<input name="map_url" type="url" value="${c.map_url ?? ''}">${fieldError(errors, 'map_url', l)}</label>
     <div class="row">
       <label>${tr(l, 'Telefone', 'Phone')}<input name="phone" value="${c.phone ?? ''}" maxlength="30"></label>
@@ -228,12 +230,14 @@ export async function siteSave(ctx: Ctx): Promise<Reply> {
 
   if (tab === 'business') {
     const name = str(body, 'name', errs, { max: 80 });
-    const content: Record<string, string> = {};
+    const content: Record<string, string | boolean> = {};
     for (const [k, max] of [['address', 120], ['postal_code', 12], ['city', 60], ['phone', 30], ['instagram', 40],
       ['legal_name', 120], ['nif', 12], ['policy_pt', 2000], ['policy_en', 2000]] as const) {
       content[k] = str(body, k, errs, { max, required: false });
     }
     content.map_url = httpUrl(body, 'map_url', errs) ?? '';
+    content.mobile = body.mobile === 'on';
+    content.address_private = body.address_private === 'on';
     content.email = emailField(body, 'email', errs, false) ?? '';
     content.whatsapp = str(body, 'whatsapp', errs, { max: 30, required: false }) ? phoneField(body, 'whatsapp', errs, false) : '';
     if (!errs.ok) return siteAdminPage(ctx, errs.errors, body);

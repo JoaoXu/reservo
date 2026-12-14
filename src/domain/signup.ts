@@ -23,16 +23,27 @@ const PER_EMAIL_PER_DAY = 3;
 /** Subdomains that are never a business. */
 const RESERVED = new Set(['www', 'app', 'admin', 'api', 'mail', 'ops', 'static', 'media', 'help', 'suporte', 'criar', 'entrar', 'demo', 'status']);
 
+/** Where the work happens: a space of their own, their home (address kept off the site), or customers' homes. */
+export const PLACES = ['studio', 'home', 'mobile'] as const;
+export type Place = (typeof PLACES)[number];
+
 export interface DraftBusiness {
   name: string; trade: Trade; address: string; postal_code: string; city: string;
-  phone: string; whatsapp: string; instagram: string; owner_name: string; owner_email: string; owner_phone: string;
+  phone: string; whatsapp: string; instagram: string; owner_name: string; owner_email: string;
+  /** Older drafts asked for a separate mobile number; the business phone is the contact now. */
+  owner_phone?: string;
+  /** Missing on older drafts, which always had an address: read as 'studio'. */
+  place?: Place;
 }
 export interface DraftService { name_pt: string; name_en: string; category: string; category_en: string; duration_min: number; price_eur: number; buffer_min: number }
 export interface DraftPerson { name: string; photo: string; services: 'all' | string[] }
 export interface DraftTeam { people: DraftPerson[]; hours: Record<string, [number, number] | null>; lunch: boolean }
 /** `theme` holds the direction (older drafts hold an old theme name; read it with directionOf). */
 export interface DraftLook { theme: Direction; palette: string; logo: string; cover: string; photos: string[] }
-export interface DraftData { business?: DraftBusiness; services?: DraftService[]; team?: DraftTeam; look?: DraftLook; slug?: string }
+/** The sign-up checklist's pages; `checked` lists the ones the person has saved. */
+export const CHECKLIST = ['servicos', 'equipa', 'fotos', 'local'] as const;
+export type ChecklistItem = (typeof CHECKLIST)[number];
+export interface DraftData { business?: DraftBusiness; services?: DraftService[]; team?: DraftTeam; look?: DraftLook; slug?: string; checked?: ChecklistItem[] }
 
 export interface Draft {
   id: string;
@@ -53,12 +64,34 @@ export async function findDraft(token: string | undefined): Promise<Draft | null
   return d ?? null;
 }
 
-export async function createDraft(ip: string, assistedBy: string | null = null): Promise<{ token: string; draft: Draft }> {
+export async function createDraft(ip: string, assistedBy: string | null = null, email: string | null = null): Promise<{ token: string; draft: Draft }> {
   const token = randomToken(32);
   const [draft] = await sql<Draft[]>`
-    insert into signup_drafts (id, tenant_id, ip, assisted_by) values (${sha256(token)}, ${randomUUID()}, ${ip.slice(0, 60)}, ${assistedBy})
+    insert into signup_drafts (id, tenant_id, ip, assisted_by, email) values (${sha256(token)}, ${randomUUID()}, ${ip.slice(0, 60)}, ${assistedBy}, ${email})
     returning *`;
   return { token, draft };
+}
+
+/** Changes the email a draft belongs to (the first step, done again). */
+export async function setDraftEmail(d: Draft, email: string): Promise<void> {
+  const data = d.data.business ? { ...d.data, business: { ...d.data.business, owner_email: email } } : d.data;
+  await sql`update signup_drafts set email = ${email}, data = ${sql.json(data as never)}, updated_at = now() where id = ${d.id}`;
+  d.email = email;
+  d.data = data;
+}
+
+/**
+ * Emails the link that brings this draft back on any device or browser: the
+ * draft's own token, the same secret as the cookie. Someone who started inside
+ * Instagram's or Facebook's in-app browser carries on in Safari or Chrome.
+ */
+export async function emailResumeLink(email: string, token: string): Promise<boolean> {
+  const { emailPlatform } = await import('./notify.ts');
+  const link = `${platformBaseUrl()}/criar/continuar/${token}`;
+  return emailPlatform(email, 'signup_resume', `Continue a criar o seu site (${config.platformName})`, [
+    'Olá,', '', 'Para continuar a criar o seu site onde parou, neste ou noutro telemóvel ou computador, use este link (válido 7 dias):', link,
+    '', 'Se não foi você, ignore este email: nada é publicado sem a sua confirmação.', '', config.platformName,
+  ].join('\n'));
 }
 
 /** Saves one step's answers; the furthest step reached is remembered. */
@@ -159,8 +192,12 @@ export function draftSpec(d: Draft): ClientSpec {
     booking: { slot_interval_min: 15, min_lead_min: 120, max_advance_days: 60, cancel_window_hours: 24 },
     payments: { payment_mode: 'none', deposit_percent: 30, pay_at_studio_allowed: true, payment_provider: 'none' },
     site: {
+      // At home the address is given only to customers who book; at customers' homes there is none, and the site says so.
       content: {
-        address: b.address, postal_code: b.postal_code, city: b.city, phone: b.phone, whatsapp: b.whatsapp, email: b.owner_email,
+        ...(b.place !== 'mobile' ? { address: b.address, postal_code: b.postal_code } : {}),
+        ...(b.place === 'home' ? { address_private: true } : {}),
+        ...(b.place === 'mobile' ? { mobile: true } : {}),
+        city: b.city, phone: b.phone, whatsapp: b.whatsapp, email: b.owner_email,
         instagram: b.instagram, legal_name: b.name,
       },
       theme: { ink: palette.ink, paper: palette.paper, accent: palette.accent, soft: palette.soft, palette: look.palette, font: DIRECTION_INFO[directionOf(look.theme)].fonts[0], ...(look.logo ? { logo_file: look.logo } : {}) },
@@ -202,7 +239,12 @@ export async function publishDraft(d: Draft): Promise<Published> {
   const base = tenantBaseUrl({ slug: spec.slug, primary_domain: null });
   const verify = await createToken(d.tenant_id, owner.id, 'verify', 30 * 86400);
   let loginUrl: string | null = null;
-  if (via === 'self') loginUrl = `${base}/admin/entrar/${await createToken(d.tenant_id, owner.id, 'login', 5 * 60)}`;
+  let emailLogin: string | null = null;
+  if (via === 'self') {
+    loginUrl = `${base}/admin/entrar/${await createToken(d.tenant_id, owner.id, 'login', 5 * 60)}`;
+    // The welcome email signs in too (once, within 7 days), from whichever browser opens it.
+    emailLogin = `${base}/admin/entrar/${await createToken(d.tenant_id, owner.id, 'magic', 7 * 86400)}`;
+  }
   const setPassword = via === 'assisted' ? await createToken(d.tenant_id, owner.id, 'set_password', 7 * 86400) : null;
   if (d.assisted_by) await sql`insert into audit_log (tenant_id, action, details) values (${d.tenant_id}, 'signup.assisted', ${sql.json({ founder: d.assisted_by })})`;
   await sql`delete from signup_drafts where id = ${d.id}`;
@@ -214,6 +256,7 @@ export async function publishDraft(d: Draft): Promise<Published> {
     `Olá ${spec.owner.name},`, '',
     `O site de ${spec.name} já está online: ${base}`,
     ...(setPassword ? ['', 'Para entrar no painel, escolha a sua palavra-passe (link válido 7 dias):', `${base}/admin/palavra-passe/${setPassword}`] : []),
+    ...(emailLogin ? ['', 'Para entrar no painel (link válido 7 dias, uma vez):', emailLogin] : []),
     '', 'Confirme o seu email para o site aparecer no Google:', `${platformBaseUrl()}/verificar/${verify}`,
     '', `Pode entrar no painel em ${base}/admin, ou pedir um link em ${platformBaseUrl()}/entrar.`, '', config.platformName,
   ];

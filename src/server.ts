@@ -22,7 +22,7 @@ import {
   tokenSignIn, tokenSignInPage,
 } from './web/admin/auth.ts';
 import {
-  dpaPage, signInPage, signInSubmit, signupPreview, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
+  dpaPage, signInPage, signInSubmit, signupPreview, signupResume, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
 } from './web/signup.ts';
 import { devDirection } from './web/site.ts';
 import { designGallery } from './web/design-gallery.ts';
@@ -62,6 +62,7 @@ const signup = new Router()
   .get('/criar', signupStart)
   .get('/criar/endereco', signupSlugCheck)
   .get('/criar/previa', signupPreview)
+  .get('/criar/continuar/:token', signupResume)
   .get('/criar/:step', (ctx) => signupStep(ctx))
   .post('/criar/:step', signupSave)
   .get('/entrar', (ctx) => signInPage(ctx))

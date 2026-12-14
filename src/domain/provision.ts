@@ -139,7 +139,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const SHIFT = /^([01]\d|2[0-4]):([0-5]\d)-([01]\d|2[0-4]):([0-5]\d)$/;
 
 // Business details. Texts shown on the site (headline, about...) live in the pages' sections.
-const CONTENT_FIELDS: [keyof TenantContent, number, RegExp?, string?][] = [
+const CONTENT_FIELDS: [Exclude<keyof TenantContent, 'mobile' | 'address_private'>, number, RegExp?, string?][] = [
   ['policy_pt', 2000], ['policy_en', 2000], ['address', 120], ['postal_code', 12], ['city', 60],
   ['map_url', 500, HTTPS, 'must be an https link'], ['phone', 30], ['whatsapp', 30, /^\+\d{8,15}$/, 'must be +<country code><number>, digits only'],
   ['email', 120, EMAIL, 'must be an email address'], ['instagram', 40],
@@ -196,7 +196,11 @@ export function parseClientSpec(raw: unknown): ClientSpec {
     const v = r.str(c, key, 'site.content.', { max, pattern, hint });
     if (v) content[key] = v;
   }
-  for (const k of Object.keys(c)) if (!CONTENT_FIELDS.some(([f]) => f === k)) r.problems.push(`site.content.${k}: unknown field`);
+  for (const flag of ['mobile', 'address_private'] as const) {
+    if (c[flag] === true) content[flag] = true;
+    else if (c[flag] !== undefined && c[flag] !== false) r.problems.push(`site.content.${flag}: must be true or false`);
+  }
+  for (const k of Object.keys(c)) if (k !== 'mobile' && k !== 'address_private' && !CONTENT_FIELDS.some(([f]) => f === k)) r.problems.push(`site.content.${k}: unknown field`);
   // "direction" (or, in older files, "theme" with its old names).
   const rawDirection = s.direction !== undefined ? s.direction : s.theme;
   const known = (DIRECTIONS as readonly string[]).includes(rawDirection as string) || (typeof rawDirection === 'string' && rawDirection in LEGACY_THEME);

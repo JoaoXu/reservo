@@ -48,6 +48,7 @@ function sectionPanel(ctx: Ctx, page: Page, s: Section, i: number, src: FormSour
     .filter((m) => m !== undefined);
   // Thumbnails of the section's photos (single photos first, then a gallery's), for the layout sketches.
   const own = [...photos, ...(Array.isArray(s.data.photos) ? (s.data.photos as unknown[]) : [])
+    .map((f) => (f && typeof f === 'object' ? (f as { file?: unknown }).file : f))
     .map((f) => src.media.find((m) => m.file === f)).filter((m) => m !== undefined)].map((m) => mediaThumbUrl(m));
   return html`<section class="ed-section" data-for="${s.id}" hidden aria-labelledby="ed-h-${s.id}">
   <header class="ed-section-head">

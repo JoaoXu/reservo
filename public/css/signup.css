@@ -1,0 +1,82 @@
+/* The sign-up (platform pages with body.wizard): the platform design system
+   (platform.css) over the dashboard's form styles (admin.css). Phone first:
+   one column, big targets, the main button always in reach. */
+body.wizard { background: var(--mc-paper); color: var(--mc-ink); font-family: var(--mc-font); }
+.wizard .platform-bar { max-width: 1000px; }
+.wizard .platform-name { display: inline-flex; align-items: center; gap: 8px; font: 600 var(--mc-t-18)/1 var(--mc-font); color: var(--mc-ink); }
+.wizard .platform-main { max-width: 640px; }
+.wizard .platform-main:has(.proposals) { max-width: 1000px; }
+.wizard h1.mc-h1 { margin: var(--mc-s-2) 0 var(--mc-s-3); font-family: var(--mc-font); font-weight: 600; }
+/* Groups are plain here; only a person's block keeps the dashboard's card */
+.wizard .form fieldset:not(.row-item) { padding: 0; border: 0; background: none; border-radius: 0; }
+.wizard .form fieldset:not(.row-item) > legend { padding: 0; margin-bottom: var(--mc-s-2); font-weight: 600; }
+/* Selects as tall as the text fields beside them */
+.wizard .form select { min-height: 48px; }
+.wizard-intro { margin: 0 0 var(--mc-s-6); max-width: 60ch; color: var(--mc-ink-2); font-size: var(--mc-t-16); line-height: 1.5; }
+.wizard-aside { margin-top: var(--mc-s-4); }
+.wizard .wizard-steps { grid-template-columns: repeat(4, 1fr); }
+.wizard .wizard-steps li.done::before { background: var(--mc-ink-3); }
+.wizard .wizard-steps li[aria-current="step"]::before { background: var(--mc-ink); }
+.wizard .wizard-form { gap: var(--mc-s-4); }
+.wizard .sticky-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mc-s-2); padding: var(--mc-s-3) 0; background: var(--mc-paper); }
+.wizard .sticky-actions .mc-btn-lg { flex: 1 1 14rem; }
+.wizard small, .wizard .mc-hint { color: var(--mc-ink-2); }
+
+/* Step 2: WhatsApp asks for another number only when it isn't the same one */
+.wizard-form:has(input[name="whatsapp_same"]:checked) .wa-other { display: none; }
+
+/* Step 3: three proposals. Phones swipe through them (the next one peeks in);
+   computers see the three side by side. Each is the real page at phone size, scaled. */
+.nudges { margin: var(--mc-s-2) 0 var(--mc-s-4); align-items: center; }
+.nudges p { margin: 0; color: var(--mc-ink-2); font-size: var(--mc-t-14); }
+.proposals {
+  list-style: none; margin: 0 -20px; padding: 0 20px var(--mc-s-4);
+  display: grid; grid-auto-flow: column; grid-auto-columns: 281px; gap: var(--mc-s-4);
+  overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding: 0 20px;
+}
+.proposal { scroll-snap-align: start; display: grid; gap: var(--mc-s-3); align-content: start; }
+.proposal-screen { position: relative; width: 281px; height: 547px; overflow: hidden; border-radius: 22px; border: 1px solid var(--mc-line-strong); background: #fff; }
+.proposal-screen iframe { width: 390px; height: 760px; border: 0; transform: scale(0.72); transform-origin: 0 0; pointer-events: none; }
+.proposal-text { display: grid; gap: var(--mc-s-1); }
+.proposal-text h2 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mc-s-2); margin: 0; }
+.proposal-actions { display: flex; flex-wrap: wrap; gap: var(--mc-s-2); margin: 0; }
+@media (min-width: 960px) {
+  .proposals { margin: 0; padding: 0; grid-auto-flow: row; grid-template-columns: repeat(3, 281px); justify-content: space-between; overflow: visible; }
+}
+
+/* Step 4: the checklist */
+.signup-checklist { list-style: none; margin: 0 0 var(--mc-s-6); padding: 0; display: grid; gap: var(--mc-s-2); }
+.signup-checklist a {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--mc-s-3); align-items: center;
+  min-height: 64px; padding: var(--mc-s-3) var(--mc-s-4); background: #fff; border: 1px solid var(--mc-line); border-radius: var(--mc-r-panel);
+  color: inherit; text-decoration: none;
+}
+.signup-checklist a:hover { border-color: var(--mc-ink-3); }
+.signup-checklist a:focus-visible { outline: 2px solid var(--mc-ink); outline-offset: 2px; }
+.check-mark { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--mc-line-strong); }
+.is-done .check-mark { background: var(--mc-success); border-color: var(--mc-success); }
+.is-done .check-mark::after { content: ""; display: block; width: 5px; height: 10px; margin: 3px 0 0 6px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.check-text { display: grid; gap: 2px; }
+.check-text strong { font-size: var(--mc-t-16); }
+.check-text span { color: var(--mc-ink-2); font-size: var(--mc-t-14); overflow-wrap: anywhere; }
+.check-state { color: var(--mc-ink-2); font-size: var(--mc-t-13); white-space: nowrap; }
+.signup-checklist li:not(.is-done) .check-state { color: var(--mc-ink); font-weight: 600; }
+
+/* Services: paste a price list */
+.paste { padding: var(--mc-s-3) var(--mc-s-4); background: #fff; border: 1px dashed var(--mc-line-strong); border-radius: var(--mc-r-panel); }
+.paste summary { cursor: pointer; font-weight: 600; }
+.paste[open] { display: grid; gap: var(--mc-s-3); }
+.paste textarea { width: 100%; font: inherit; }
+
+/* Where you work */
+.place-choices { display: grid; gap: var(--mc-s-2); }
+.wizard .place-choice { display: flex; flex-direction: row; align-items: flex-start; gap: var(--mc-s-3); padding: var(--mc-s-3) var(--mc-s-4); background: #fff; border: 1px solid var(--mc-line); border-radius: var(--mc-r-panel); cursor: pointer; }
+.place-choice input { margin-top: 3px; }
+.place-choice > span { display: grid; gap: 2px; }
+.place-choice:has(input:checked) { border-color: var(--mc-ink); box-shadow: 0 0 0 1px var(--mc-ink); }
+
+/* Publish and done */
+.summary-panel h2 { margin: 0 0 var(--mc-s-3); }
+.summary-panel ul { margin: 0; padding-left: 1.2em; display: grid; gap: var(--mc-s-2); }
+.summary-panel li { margin: 0; }
+.done-link a { font-size: var(--mc-t-20); font-weight: 600; overflow-wrap: anywhere; }

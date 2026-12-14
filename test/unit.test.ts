@@ -422,3 +422,46 @@ test('legal Markdown: headings, lists, tables, bold and links; everything else e
   assert.match(out, /<a href="\/dpa" rel="noopener">acordo<\/a>/, 'a path on the same host');
   assert.doesNotMatch(out, /href="\/\//, 'never a protocol-relative link');
 });
+
+test('price list: pasted lines become services; headings set the category; the person checks before saving', async () => {
+  const { parsePriceList, MAX_PARSED } = await import('../src/domain/price-list.ts');
+  const { PRESETS } = await import('../src/domain/presets.ts');
+  const rows = parsePriceList([
+    'MÃOS', 'Gel 25€ 60min', 'Manicure simples - 12,50 €', 'Verniz gel ........ 18€ (45 min)', '',
+    'Pés', 'Pedicure 1h30 30 euros', 'Corte + barba 1h 20 euros', '€ 15 Retirar gel', 'Spa dos pés: 35',
+    'Promoções de Natal!', '1,5h massagem 40€',
+  ].join('\n'), PRESETS.unhas.services);
+  const brief = rows.map((r) => [r.name_pt, r.price_eur, r.duration_min, r.category, r.duration_given]);
+  assert.deepEqual(brief, [
+    ['Gel', 25, 60, 'Mãos', true],
+    ['Manicure simples', 12.5, rows[1].duration_min, 'Mãos', false],
+    ['Verniz gel', 18, 45, 'Mãos', true],
+    ['Pedicure', 30, 90, 'Pés', true],
+    ['Corte + barba', 20, 60, 'Pés', true],
+    ['Retirar gel', 15, rows[5].duration_min, 'Pés', false],
+    ['Spa dos pés', 35, rows[6].duration_min, 'Pés', false],
+    ['massagem', 40, 90, 'Pés', true],
+  ]);
+  assert.ok(rows[1].duration_min >= 5, 'a duration not given takes the trade’s default');
+  assert.deepEqual(parsePriceList('Olá!\nMarcações por mensagem\n\n', PRESETS.unhas.services), [], 'text without prices gives nothing');
+  assert.equal(parsePriceList(Array.from({ length: 40 }, (_, i) => `Serviço ${i} 10€`).join('\n'), PRESETS.unhas.services).length, MAX_PARSED);
+  assert.equal(parsePriceList('Coloração 99999€', PRESETS.cabeleireiro.services).length, 0, 'an impossible price is skipped');
+});
+
+test('sign-up proposals: three different directions, the trade’s first; nudges re-rank them', async () => {
+  const { proposals, NUDGES } = await import('../src/domain/design.ts');
+  for (const d of DIRECTIONS) {
+    const three = proposals(d);
+    assert.equal(three.length, 3);
+    assert.equal(new Set(three.map((p) => p.direction)).size, 3, 'three different directions');
+    assert.equal(three[0].direction, d, 'the trade’s own direction comes first');
+    for (const n of NUDGES) for (const p of proposals(d, [n, n])) {
+      assert.ok(DIRECTION_INFO[p.direction].palettes.includes(p.palette), 'only palettes made for that direction');
+      assert.deepEqual(contrastProblems(PALETTES[p.palette]), []);
+    }
+  }
+  assert.ok(proposals('organic', ['forte']).some((p) => p.direction === 'dark'), '«mais forte» brings the dark direction in');
+  assert.ok(!proposals('dark', ['calmo']).some((p) => p.direction === 'dark'), '«mais calmo» takes it out');
+  assert.notDeepEqual(proposals('soft', ['escuro']), proposals('soft'), '«mais escuro» changes the looks');
+  assert.notDeepEqual(proposals('soft', ['claro']), proposals('soft', ['escuro']));
+});

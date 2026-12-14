@@ -1,7 +1,7 @@
 import { html, raw, type SafeHtml } from '../lib/html.ts';
 import { t, tb, type Locale } from '../lib/i18n.ts';
 import type { Ctx } from '../http/core.ts';
-import type { Tenant } from '../domain/tenants.ts';
+import { publicAddress, type Tenant } from '../domain/tenants.ts';
 import { homeHas, siteOf } from '../domain/sites.ts';
 import { contrast, type FontPair } from '../domain/design.ts';
 import { mediaUrl } from '../domain/media.ts';
@@ -162,7 +162,7 @@ function siteFooter(ctx: Ctx): SafeHtml {
   <div class="footer-inner">
     <div>
       <p class="footer-name">${tenant.name}</p>
-      ${c.address ? html`<p>${c.address}${c.postal_code ? html`<br>${c.postal_code} ${c.city ?? ''}` : ''}</p>` : ''}
+      ${publicAddress(c).address ? html`<p>${c.address}${c.postal_code ? html`<br>${c.postal_code} ${c.city ?? ''}` : ''}</p>` : ''}
     </div>
     <ul class="footer-links">
       <li><a href="/privacidade">${t(l, 'footer.privacy')}</a></li>

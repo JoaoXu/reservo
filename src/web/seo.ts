@@ -9,7 +9,7 @@ import type { Ctx, Reply } from '../http/core.ts';
 import { sql } from '../db.ts';
 import { mediaUrl } from '../domain/media.ts';
 import { siteOf } from '../domain/sites.ts';
-import { tenantBaseUrl, type Tenant } from '../domain/tenants.ts';
+import { publicAddress, tenantBaseUrl, type Tenant } from '../domain/tenants.ts';
 import { studioHours } from './site.ts';
 
 export interface SeoInfo {
@@ -61,6 +61,7 @@ const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:
 /** The business as schema.org data: name, address, contacts, hours, photo. Only facts the owner entered. */
 export async function businessJsonLd(t: Tenant, imageFile?: string | null): Promise<SafeHtml> {
   const c = t.content;
+  const pub = publicAddress(c);
   const hours = await studioHours(t.id);
   const image = absoluteMedia(t, imageFile) || absoluteMedia(t, t.theme.logo_file);
   const data: Record<string, unknown> = {
@@ -71,7 +72,7 @@ export async function businessJsonLd(t: Tenant, imageFile?: string | null): Prom
     ...(image ? { image } : {}),
     ...(c.phone ? { telephone: c.phone } : {}),
     ...(c.email ? { email: c.email } : {}),
-    ...(c.address || c.city ? { address: { '@type': 'PostalAddress', ...(c.address ? { streetAddress: c.address } : {}), ...(c.postal_code ? { postalCode: c.postal_code } : {}), ...(c.city ? { addressLocality: c.city } : {}), addressCountry: 'PT' } } : {}),
+    ...(pub.address || c.city ? { address: { '@type': 'PostalAddress', ...(pub.address ? { streetAddress: pub.address } : {}), ...(pub.postal_code ? { postalCode: pub.postal_code } : {}), ...(c.city ? { addressLocality: c.city } : {}), addressCountry: 'PT' } } : {}),
     ...(hours.size ? { openingHoursSpecification: [...hours].map(([d, h]) => ({ '@type': 'OpeningHoursSpecification', dayOfWeek: DAYS[d], opens: hhmm(h.start), closes: hhmm(h.end) })) } : {}),
     ...(c.instagram ? { sameAs: [c.instagram.startsWith('http') ? c.instagram : `https://www.instagram.com/${c.instagram.replace(/^@/, '')}`] } : {}),
   };

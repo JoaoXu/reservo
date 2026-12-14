@@ -14,6 +14,15 @@ export interface TenantContent {
   phone?: string; whatsapp?: string; email?: string; instagram?: string;
   hours_note_pt?: string; hours_note_en?: string;
   nif?: string; legal_name?: string;
+  /** Works at customers' homes: no address on the site; it says so instead. */
+  mobile?: boolean;
+  /** Works from home: the address is only given to customers who book (confirmation page, messages, calendar file). */
+  address_private?: boolean;
+}
+
+/** The address the public site may show: none when it is given only to customers who book. */
+export function publicAddress(c: TenantContent): { address: string; postal_code: string; map_url: string } {
+  return c.address_private ? { address: '', postal_code: '', map_url: '' } : { address: c.address ?? '', postal_code: c.postal_code ?? '', map_url: c.map_url ?? '' };
 }
 
 export interface TenantTheme {

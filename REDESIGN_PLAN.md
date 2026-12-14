@@ -94,7 +94,7 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 | 2 | Foundations: platform tokens and components, wordmark, schema v2, conversion of all sites, focal-point migration, SEO and sharing head, OG image | ✅ | All sites on the new pipeline, old renderer deleted; WhatsApp link preview; no inline styles; tests pass |
 | 3 | Site design: 5 directions (Organic, Soft, Dark, Editorial, Minimal), ~26 layouts, 8 font pairings, ~15 palettes plus accent, content rules, booking restyle, 5 fixtures, demos rebuilt | ✅ (Lighthouse measurement moved to phase 9) | No overflow at 9 widths and no empty blocks in any fixture and direction; directions read as different brands; Lighthouse on phone at least 90 for performance and 95 for accessibility |
 | 4 | Editor: panel or sheet over the live draft, layout thumbnails, image (focal point), button and business panels, undo, history, publish dialog | ✅ (the founder's own iPhone run is still to do) | Hero photo, headline, palette and a layout changed on a phone and published without help; live site unchanged before Publish |
-| 5 | Creation flow: email first, three proposals plus nudges, checklist (paste a price list), optional address, publish, resumable links | ⬜ | Three proposals within 60 seconds on a phone; an email link resumes the draft (including from the Instagram in-app browser) |
+| 5 | Creation flow: email first, three proposals plus nudges, checklist (paste a price list), optional address, publish, resumable links | ✅ (a real Instagram in-app browser run is still to do) | Three proposals within 60 seconds on a phone; an email link resumes the draft (including from the Instagram in-app browser) |
 | 6 | Owner app: dashboard on `platform.css`, phone-first agenda, installable app with push, calendar feed, sharing kit | ⬜ | Push arrives within 10 seconds; the calendar feed works; the QR code scans; dashboard tests unchanged |
 | 7 | Customer rescheduling | ⬜ | Tests: inside and outside the window, race, payment kept, cross-tenant |
 | 8 | Marketing site from real fixture sites | ⬜ | Every claim real; Lighthouse on phone at least 95 |
@@ -323,15 +323,83 @@ Demos: reviews removed (no invented testimonials); Esmalte palette is rose (was 
 
 **Still to do for phase 4:** the founder's own run on an iPhone (change the hero photo, the headline, the palette and one layout, then publish). It can't be done from the dev machine; do it when phase 4 is released, or over the LAN.
 
+### Phase 5: the creation flow (done 14 Dec 2026)
+
+Built as designed in section 8, with one addition: **«Trabalho em casa» is real**, not wording.
+
+**The flow:**
+- **Email first** (`/criar/1`). It creates the draft and emails `/criar/continuar/<token>`, which resumes the draft in any browser (at most 3 a day per address; none for assisted sign-ups).
+- **The business** (`/criar/2`): name, trade, town, your name, one phone. The WhatsApp field shows only when unticked.
+- **Three proposals** (`/criar/3`): live, framed previews of their own site. They are swipeable on phones and three columns on computers. Nudges («Não é bem isto?», Mais calmo, Mais forte, Mais claro, Mais escuro) add up in `?ajuste=`.
+- **The checklist** (`/criar/4`) with «Revisto / Por rever / Opcional», and its pages:
+  - services, with «Colar uma lista de preços»;
+  - team and hours;
+  - photos, with «Mudar o estilo»;
+  - where you work;
+  - address and publish.
+
+**Where you work:**
+- `content.mobile` (home visits) makes the site say «Atendemos ao domicílio em <town>.».
+- `content.address_private` (works from home) keeps the address for bookings: confirmation page, messages and calendar file. The public site never shows it: section, footer, JSON-LD, map link (`publicAddress()` in `tenants.ts`). The site says «A morada segue com a confirmação da marcação.».
+- Both flags are also on the dashboard's Business tab, and accepted in client files.
+
+**After publishing:** the welcome email carries a sign-in link valid 7 days (single use, `magic`), besides the 5-minute button.
+
+**New code:**
+- `src/domain/price-list.ts` (`parsePriceList`), `proposals()` and `NUDGES` in `design.ts`, `emailPlatform()` in `notify.ts`.
+- In `signup.ts` (domain): `setDraftEmail`, `emailResumeLink`, `PLACES`, `CHECKLIST`.
+- The rewritten wizard in `src/web/signup.ts`, `public/css/signup.css`, and `scripts/signup-shots.ts`. That script runs WebKit through the app as an HTTP proxy, because WebKit doesn't resolve `*.localhost`.
+
+**Verification:**
+- 72/72 tests, typecheck clean.
+- Unit tests: price list (headings, € before or after, «1h30», «12,50 €», no-price lines, impossible prices, 25-row cap) and proposals (three directions, the trade's first, nudges move them, every palette passes contrast).
+- Integration: the full flow for the four trades (studio, home and home-visit cases, pasted list read but not saved, postcode check, framed preview headers, publish, welcome sign-in link), and the resume link in a second cookie jar.
+- `signup-shots` (iPhone WebKit and desktop Chromium) reports no problems. Reviewed by eye: email, business, proposals (and swiped), darker nudge, checklist, pasted services, place, team, photos, publish.
+- Fixed after review:
+  - proposals below the fold on phones (nudges moved under them, shorter intro);
+  - serif dashboard title replaced by the platform face;
+  - fieldset cards and stacked radios on «Onde atende»;
+  - short selects in service rows;
+  - loose summary list;
+  - a claim («os clientes recebem a morada com a marcação») that wasn't true until `address_private` was built.
+
+**Still to do for phase 5:** a run on a real phone inside Instagram's in-app browser (start there, open the emailed link in Safari). The second-cookie-jar test covers the mechanism.
+
 ## 8. Remaining tasks
 
-Phases 5 to 9 (section 6). Next: **phase 5, the creation flow** (`src/web/signup.ts`, `src/domain/signup.ts`, `presets.ts`):
-- email first; every emailed link resumes the draft or signs in (the in-app browser problem);
-- step 1 asks only name, trade, town, email and one phone (WhatsApp the same by default), and the address is optional («Trabalho em casa / Vou a casa das clientes»);
-- three proposals of the owner's own site right after step 1 (far apart; look good with no photos), swipeable on phones, with the nudges «mais calmo / mais forte / mais claro / mais escuro»;
-- then the editor with a checklist: services (paste a price list such as «Gel 25€ 60min», parsed by simple rules and checked before saving), team and hours, photos, contact;
-- publish: terms and data agreement, verification;
-- test inside an Instagram-like in-app browser (separate cookie jar) with Playwright.
+Phases 6 to 9 (section 6). Next: **phase 6, the owner app**:
+- dashboard on `platform.css` with a phone-first agenda and a «Hoje» list;
+- installable app (manifest and service worker) with Web Push for new, cancelled and rescheduled bookings (RFC 8291/8292 with `node:crypto`, tested against the RFC examples; migration `016_push_subscriptions.sql`, tenant-scoped with composite foreign keys);
+- a private calendar feed per business and per staff member (revocable token);
+- the sharing kit after publishing and in the dashboard: bio link, WhatsApp message, story image (sharp), QR poster (hand-written QR encoder tested against known codes).
+
+The phase 5 design below is kept for reference.
+
+### Phase 5 design (decided 14 Dec 2026)
+
+The wizard in `src/web/signup.ts` keeps its server-side draft (`signup_drafts`, HttpOnly cookie `signup`) and `publishDraft`/`applyClient`. The steps and pages change; every page stays a plain form that works without JavaScript.
+
+| URL | Page | Asks |
+|---|---|---|
+| `/criar/1` | «Comece pelo seu email» | Email only (+ honeypot). Creates the draft and emails a resume link. |
+| `/criar/2` | «O seu negócio» | Business name, trade, town, your name, one phone (WhatsApp the same by default; another number only if unticked). |
+| `/criar/3` | «Escolha um começo» | Three proposals of their own site (direction + palette), as live phone-size previews; swipe on phones, three columns on computers. Nudges «Mais calmo / Mais forte / Mais claro / Mais escuro» re-rank them. «Escolher este» saves the look. |
+| `/criar/4` | «Falta pouco» (checklist) | Links to the pages below, each marked done or «por rever»; a preview link; «Publicar». |
+| `/criar/servicos` | Services and prices | The preset rows, plus «Colar uma lista de preços»: a textarea parsed by `parsePriceList` (src/domain/price-list.ts) into rows that are shown to check before saving. |
+| `/criar/equipa` | Team and hours | The existing team and hours form. |
+| `/criar/fotos` | Photos and logo | The existing photo inputs (logo, cover, more photos); «Mudar o estilo» goes back to `/criar/3`. |
+| `/criar/local` | Where you work | «Tenho um espaço» (address, postcode), «Trabalho em casa» (address not shown on the site), «Vou a casa das clientes» (no address; the site says it visits customers in <town>); Instagram. |
+| `/criar/publicar` | Address and publish | The existing slug, summary, terms and DPA. |
+
+- Steps are numeric in `signup_drafts.step`: 1 email, 2 business, 3 proposals, 4 checklist (the checklist pages need step 4). `data.checked` lists the checklist pages the person has saved (for «feito» marks). Older in-flight drafts (all expire in 7 days) still open: a draft with `business` but no look goes to step 3.
+- `draft.email` is the owner's email (column exists); `business.owner_email` is kept in sync for `draftSpec`. `owner_phone` goes: the business phone is the contact.
+- **Resume link** `/criar/continuar/:token` (the draft's own token, the same secret as the cookie): sets the cookie and continues. Emailed once when the draft is created, so a person who started inside Instagram's in-app browser can carry on in Safari. Rate limits: draft creation per IP, and at most 3 resume emails per address per day.
+- **Proposals** (`proposals(trade, nudge)`, rule-based in `src/domain/design.ts` or `signup.ts`): the trade's direction with its first palette, then two others chosen to be far apart (different directions, one light and one dark or strong). Nudges move along two axes: calm↔strong (organic, minimal, soft ↔ editorial, dark) and light↔dark (palette lightness). Each must look good with no photos (they do: phase 3 content rules).
+- Previews: `/criar/previa?tema=&cores=` renders the draft as a site; with `moldura=1` it may be framed by its own origin (`frameSameOrigin`), like the editor.
+- **Where you work:** `DraftBusiness.place` = `studio | home | mobile`. Address and postcode are optional for all three. `home` keeps the address off the site. `mobile` sets `content.mobile = true`, and the hours and location section then says «Vamos a sua casa em <town>» instead of an address (new i18n key, content rule test).
+- The welcome email after publishing carries a sign-in link valid 7 days (single use, purpose `magic`), so «every email link resumes or signs in».
+- **Tests to rewrite:** the two sign-up integration tests (`sign-up: the platform host serves the wizard…` and `sign-up: addresses, limits…`), plus the ops assisted sign-up. Add unit tests for `parsePriceList` and `proposals`, an integration test for the resume link in a second cookie jar (the in-app browser case), and the `mobile` content rule.
+- **Screens to capture:** every page at 390 and 1440 px (`npm run shots` targets on `app.localhost`), the proposals on an iPhone (WebKit) including a swipe.
 
 ## 9. How to run and verify locally
 

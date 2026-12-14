@@ -131,3 +131,49 @@ export function contrastProblems(p: Palette): { rule: (typeof CONTRAST_RULES)[nu
     .map((rule) => ({ rule, ratio: contrast(p[rule.a], p[rule.b]) }))
     .filter((x) => x.ratio < MIN_CONTRAST);
 }
+
+// --- Sign-up proposals ------------------------------------------------------------------
+export const NUDGES = ['calmo', 'forte', 'claro', 'escuro'] as const;
+export type Nudge = (typeof NUDGES)[number];
+export interface Proposal { direction: Direction; palette: string }
+
+/** How bold a direction reads, from calm (0) to strong (3). */
+const STRENGTH: Record<Direction, number> = { organic: 0, soft: 1, minimal: 1, editorial: 2, dark: 3 };
+/** For each trade direction, the two directions that make the most useful alternatives to it. */
+const ALTERNATIVES: Record<Direction, [Direction, Direction]> = {
+  organic: ['editorial', 'minimal'], soft: ['minimal', 'editorial'], dark: ['editorial', 'minimal'],
+  editorial: ['organic', 'dark'], minimal: ['soft', 'dark'],
+};
+
+/** How dark a look feels, 0 (light) to 1: the dark direction is dark; otherwise its accent and page colour decide. */
+function darkness(direction: Direction, p: Palette): number {
+  if (direction === 'dark') return 1;
+  return 0.6 * (1 - luminance(p.accent)) + 0.4 * (1 - luminance(p.paper));
+}
+
+/**
+ * Three starting looks for a new business, always in three different
+ * directions: the trade's own, then two alternatives far from it. Each nudge
+ * («mais calmo», «mais forte», «mais claro», «mais escuro») re-ranks every
+ * direction and palette; nudges add up, so two «mais escuro» go further.
+ */
+export function proposals(tradeDirection: Direction, nudges: readonly Nudge[] = []): Proposal[] {
+  const pull = (n: Nudge) => nudges.filter((x) => x === n).length;
+  const scored = DIRECTIONS.flatMap((d) => DIRECTION_INFO[d].palettes.map((palette, i) => {
+    const p = PALETTES[palette];
+    const base = d === tradeDirection ? 3 : ALTERNATIVES[tradeDirection].includes(d) ? 2 - ALTERNATIVES[tradeDirection].indexOf(d) * 0.1 : 0;
+    const s = STRENGTH[d], k = darkness(d, p);
+    const score = base - i * 0.05
+      + (pull('forte') - pull('calmo')) * (s - 1.5) * 1.2
+      + (pull('escuro') - pull('claro')) * (k - 0.4) * 4;
+    return { direction: d, palette, score };
+  }));
+  scored.sort((a, b) => b.score - a.score);
+  const out: Proposal[] = [];
+  for (const c of scored) {
+    if (out.some((o) => o.direction === c.direction)) continue;
+    out.push({ direction: c.direction, palette: c.palette });
+    if (out.length === 3) break;
+  }
+  return out;
+}
