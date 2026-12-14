@@ -97,7 +97,7 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 | 5 | Creation flow: email first, three proposals plus nudges, checklist (paste a price list), optional address, publish, resumable links | ✅ (a real Instagram in-app browser run is still to do) | Three proposals within 60 seconds on a phone; an email link resumes the draft (including from the Instagram in-app browser) |
 | 6 | Owner app: dashboard on `platform.css`, phone-first agenda, installable app with push, calendar feed, sharing kit | ✅ (push on the founder's iPhone and the calendar in iPhone Calendar to check after release) | Push arrives within 10 seconds; the calendar feed works; the QR code scans; dashboard tests unchanged |
 | 7 | Customer rescheduling | ✅ | Tests: inside and outside the window, race, payment kept, cross-tenant |
-| 8 | Marketing site from real fixture sites | ⬜ | Every claim real; Lighthouse on phone at least 95 |
+| 8 | Marketing site from real fixture sites | ✅ (Lighthouse measured in phase 9) | Every claim real; Lighthouse on phone at least 95 |
 | 9 | Quality pass: WCAG 2.2 AA, performance budget, full screenshot set | ⬜ | Axe shows no serious issues; layout shift under 0.05 |
 
 ## 7. Progress log
@@ -450,17 +450,45 @@ Built as designed in section 8, with one addition: **«Trabalho em casa» is rea
 
 **Not built (not in the plan):** the owner moving a booking from the dashboard. The domain function already takes `by: 'owner'`; a «Mudar hora» on the booking page is a small follow-up.
 
+### Phase 8: the marketing site (done 14 Dec 2026)
+
+**The page:** `src/web/home.ts` and `public/css/home.css`, rebuilt on `platform.css` (Fraunces for the big lines, Instrument Sans, paper, ink and petróleo, the wordmark), from top to bottom:
+- **Hero:** «O seu site, com marcações, feito no telemóvel.» next to the same business as three phones (organic, editorial, minimal), the proposals the sign-up makes;
+- **«Do email ao site publicado»:** the four real steps;
+- **Three product rows with real captures:**
+  - the editor;
+  - the owner's phone agenda, with the alert, calendar and call/WhatsApp claims;
+  - the customer's booking page and moving a booking, with refunds and payment kept;
+- **the three live demos;**
+- **«O que está incluído»** (the reminder claim still comes from config);
+- **prices** from `plans.ts`;
+- **five questions** (no website skills needed, no photos, home or home visits, payments, own domain);
+- **the contact form**, unchanged.
+
+**Every picture is a capture of the product:** `scripts/home-images.ts` (Playwright on the running app, the dev database for a booking link) writes `public/img/home/{proposal-organic,proposal-editorial,proposal-minimal,booking,reschedule,agenda,editor}.webp`. There are no illustrations and no figures.
+
+**Claims checked against the code:**
+- alerts for new, changed and cancelled bookings (`owner_new`, `owner_moved`, `owner_cancel`);
+- the calendar link;
+- moving a booking and automatic refunds inside the window;
+- the story image and QR poster;
+- own domains (attached by the founder);
+- the reminder carrying the link. Its text now says «Para mudar a hora ou cancelar: {link}» (pt and en), because the same link now moves the booking too.
+
+**Verification:**
+- 77/77 tests, typecheck clean; `phase8-before` and `phase8-after` screenshots, no overflow at 9 widths; reviewed at 390 and 1440 px.
+- Also fixed: a clock-dependent flake in the schema-2 conversion test (the «Próximas vagas» panel is now left out of its before/after page comparison).
+- `ASSET_VERSION` is 20.
+
 ## 8. Remaining tasks
 
-Phases 8 and 9 (section 6). Next: **phase 8, the marketing site** (`src/web/home.ts`, `public/css/home.css`):
-- a new home built from the real fixture and demo sites (live links, phone and computer views captured with Playwright);
-- how it works (email, proposals, checklist, publish);
-- product views: agenda, editor, booking, alerts;
-- prices from `src/domain/plans.ts` (still proposed: confirm before launch);
-- FAQ and the existing contact form; pt and en; on `platform.css` with Fraunces for display.
-- Rules: every claim maps to a shipped feature (alerts, calendar, rescheduling, sharing kit, refunds, MB WAY); no stock illustrations or invented numbers; Lighthouse on phone ≥ 95.
-
-Then **phase 9**: WCAG 2.2 AA (axe on every screen type, keyboard, focus, reduced motion, 200% zoom), performance budget (fonts, layout shift < 0.05), the full screenshot set, the demo reseed, the founder's iPhone checks (phases 4–7) and the final report.
+Phase 9 (section 6) is next, the quality pass:
+- **Accessibility:** axe-core with Playwright on every screen type (site home in each direction, booking, booking page and move, sign-up pages, editor, dashboard pages, marketing home); keyboard paths; visible focus; reduced motion; 200% zoom.
+- **Performance:** Lighthouse on phone for the fixtures and the marketing home (targets: performance ≥ 90 and accessibility ≥ 95 on sites; ≥ 95 for both on the home); font loading; layout shift < 0.05.
+- **The full screenshot set:** `npm run shots`, `editor-shots`, `signup-shots`.
+- **The demo reseed:** `seed:demo` with `--fixtures`.
+- **Docs:** CLAUDE.md, PROJECT_STATUS and NEXT_STEPS brought up to date.
+- **The final report** to the founder: changes, before and after, verification, limitations, migration and deployment steps.
 
 The phase 5 design below is kept for reference.
 

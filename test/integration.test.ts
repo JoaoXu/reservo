@@ -1977,7 +1977,8 @@ test('schema 2 conversion: same page before and after, the old version kept in h
   await sql`update site_versions set site = ${sql.json(v1 as never)} where id = ${before.id}`;
   await sql`update tenants set site = ${sql.json(v1 as never)} where id = ${tenantId}`;
   invalidateTenantCache();
-  const strip = (s: string) => s.replace(/nonce="[^"]+"/g, '').replace(/\?v=\d+/g, '');
+  // The next free times depend on the clock (a slot can pass between two requests): left out of the comparison.
+  const strip = (s: string) => s.replace(/nonce="[^"]+"/g, '').replace(/\?v=\d+/g, '').replace(/<aside class="openings"[\s\S]*?<\/aside>/, '');
   const pageBefore = strip((await call('GET', '/')).text);
 
   assert.deepEqual(await convertToSchema2(tenantId, 'test'), { published: true, draft: false });
