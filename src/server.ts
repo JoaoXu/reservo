@@ -42,6 +42,8 @@ import {
 import {
   pageEditor, pageSave, sectionAdd, sectionChooser, sectionDelete, sectionDeleteConfirm, sectionEditor, sectionMove, sectionSave, sectionToggle, sectionDuplicate, sectionUndo,
 } from './web/admin/pages.ts';
+import { feedCreate, feedIcs, feedRevoke, phonePage } from './web/admin/phone.ts';
+import { appIcon, manifest, pushRemove, pushSubscribe, pushTest, serviceWorker } from './web/admin/push.ts';
 import { localMedia, mediaDelete, mediaFocal, mediaPage, mediaSave, mediaUpload, ownerUpload } from './web/admin/media.ts';
 import { customerErase, customersCsv, customersPage } from './web/admin/customers.ts';
 import { sitePage } from './web/layout.ts';
@@ -194,12 +196,22 @@ const site = new Router()
   .get('/admin/customers.csv', o(customersCsv))
   .post('/admin/customers/:id/erase', o(customerErase))
   .get('/admin/account', a((ctx) => accountPage(ctx)))
+  .get('/admin/telemovel', a((ctx) => phonePage(ctx)))
+  .post('/admin/telemovel/calendario', o(feedCreate))
+  .post('/admin/telemovel/calendario/:id/apagar', o(feedRevoke))
+  .post('/admin/push', a(pushSubscribe))
+  .post('/admin/push/teste', a(pushTest))
+  .post('/admin/push/:id/apagar', a(pushRemove))
+  .get('/admin/sw.js', serviceWorker)
+  .get('/admin/manifest.webmanifest', manifest)
+  .get('/admin/icon/:size', appIcon)
   .post('/admin/account/password', a(changePassword))
   .post('/admin/account/language', a(changeLanguage))
   .post('/admin/legal', o(acceptLegal))
   .post('/admin/dpa', o(acceptLegal)) // the notice's address until 13 Dec 2026
   .get('/robots.txt', robotsTxt)
   .get('/og.png', ogImage)
+  .get('/calendario/:token', feedIcs)
   .get('/sitemap.xml', sitemapXml)
   // Pages the business added (/<address>); last, so the app's own paths win.
   .get('/:page', customPage);

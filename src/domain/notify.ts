@@ -182,10 +182,19 @@ async function toCustomer(tenant: Tenant, b: BookingView, template: string, subj
 }
 
 async function toOwner(tenant: Tenant, b: BookingView, template: string, subjectKey: MsgKey, bodyKey: MsgKey, vars: Record<string, string>): Promise<void> {
-  if (!tenant.notify_owner_email) return;
   const l = tenant.default_locale;
+  // On the owner's phones first (best effort), then the email.
+  if (PUSHED.has(template)) {
+    const { pushToBusiness } = await import('./push.ts');
+    await pushToBusiness(tenant.id, { title: t(l, subjectKey, vars), body: `${b.customer_name}, ${vars.service}, ${vars.when}`, url: `/admin/bookings/${b.id}`, tag: `booking-${b.id}` })
+      .catch((err) => log.warn('push failed', { tenant: tenant.slug, err }));
+  }
+  if (!tenant.notify_owner_email) return;
   await deliver({ tenant, bookingId: b.id, template, channel: 'email', to: tenant.notify_owner_email, subject: t(l, subjectKey, vars), text: t(l, bodyKey, vars) });
 }
+
+/** Owner messages that also go to their phones as push notifications. */
+const PUSHED = new Set(['owner_new', 'owner_cancel', 'owner_moved']);
 
 async function load(tenantId: string, bookingId: string): Promise<{ tenant: Tenant; b: BookingView } | null> {
   const tenant = await tenantById(tenantId);

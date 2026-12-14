@@ -54,6 +54,11 @@ export function adminPage(ctx: Ctx, opts: AdminPageOpts): SafeHtml {
 <title>${opts.title} | ${tenant.name}</title>
 <link rel="stylesheet" href="/static/css/admin.css?v=${ASSET_VERSION}">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/admin/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/admin/icon/180">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="${tenant.name.slice(0, 24)}">
 ${themeStyle(tenant, ctx.nonce)}
 </head>
 <body class="admin">
@@ -65,6 +70,7 @@ ${s ? html`<nav class="adm-nav" aria-label="${tr(l, 'Painel', 'Dashboard')}">
   </ul>
   <div class="adm-user">
     <a href="/" target="_blank" rel="noopener">${tr(l, 'Ver site', 'View site')}</a>
+    <a href="/admin/telemovel">${tr(l, 'No telemóvel', 'On your phone')}</a>
     <a href="/admin/account">${s.name}</a>
     <form method="post" action="/admin/logout">${csrfField(ctx)}<button type="submit" class="linklike">${tr(l, 'Sair', 'Sign out')}</button></form>
   </div>
@@ -86,6 +92,12 @@ ${(opts.scripts ?? []).map((src) => html`<script src="${src}?v=${ASSET_VERSION}"
 /** Flash messages travel in the redirect URL as a short code. */
 const FLASH: Record<string, [string, string, 'ok' | 'error']> = {
   saved: ['Guardado.', 'Saved.', 'ok'],
+  push_on: ['Avisos ligados neste aparelho.', 'Alerts are on for this device.', 'ok'],
+  push_off: ['Avisos desligados nesse aparelho.', 'Alerts are off for that device.', 'ok'],
+  push_test: ['Aviso de teste enviado. Deve aparecer dentro de segundos.', 'Test alert sent. It should show within seconds.', 'ok'],
+  push_test_failed: ['O aviso de teste não seguiu. Desligue e volte a ligar os avisos neste aparelho.', 'The test alert didn’t go out. Turn alerts off and on again on this device.', 'error'],
+  feed_revoked: ['Link de calendário desligado.', 'Calendar link turned off.', 'ok'],
+  feed_limit: ['Já tem 20 links de calendário. Desligue um antes de criar outro.', 'You already have 20 calendar links. Turn one off before making another.', 'error'],
   created: ['Marcação criada.', 'Booking created.', 'ok'],
   cancelled: ['Marcação cancelada. O cliente foi avisado.', 'Booking cancelled. The customer has been told.', 'ok'],
   cancelled_refund: ['Marcação cancelada e pagamento devolvido. O cliente foi avisado.', 'Booking cancelled and payment refunded. The customer has been told.', 'ok'],

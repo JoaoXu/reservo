@@ -465,3 +465,29 @@ test('sign-up proposals: three different directions, the trade’s first; nudges
   assert.notDeepEqual(proposals('soft', ['escuro']), proposals('soft'), '«mais escuro» changes the looks');
   assert.notDeepEqual(proposals('soft', ['claro']), proposals('soft', ['escuro']));
 });
+
+test('web push: RFC 8291 example encrypts byte for byte; VAPID tokens verify with the public key', async () => {
+  const { b64u, encryptPayload, generateVapidKeys, vapidAuthorization, allowedEndpoint } = await import('../src/lib/webpush.ts');
+  const { createPublicKey, verify } = await import('node:crypto');
+  // RFC 8291, appendix A.
+  const body = encryptPayload(Buffer.from('When I grow up, I want to be a watermelon'),
+    'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'BTBZMqHH6r4Tts7J_aSIgg',
+    { asPrivate: b64u.decode('yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw'), salt: b64u.decode('DGv6ra1nlYgDCS1FRnbzlw') });
+  assert.equal(b64u.encode(body),
+    'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN');
+
+  // RFC 8292: a JWT for the endpoint's origin, ES256, checked with the public key the header carries.
+  const keys = generateVapidKeys();
+  const auth = vapidAuthorization('https://fcm.googleapis.com/fcm/send/abc', keys, 'mailto:ola@example.com', Date.UTC(2026, 11, 14));
+  const m = /^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=(.+)$/.exec(auth)!;
+  assert.equal(m[4], keys.publicKey);
+  const claims = JSON.parse(b64u.decode(m[2]).toString());
+  assert.deepEqual(claims, { aud: 'https://fcm.googleapis.com', exp: Date.UTC(2026, 11, 14) / 1000 + 12 * 3600, sub: 'mailto:ola@example.com' });
+  const pub = b64u.decode(keys.publicKey);
+  const key = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: b64u.encode(pub.subarray(1, 33)), y: b64u.encode(pub.subarray(33)) }, format: 'jwk' });
+  assert.ok(verify('sha256', Buffer.from(`${m[1]}.${m[2]}`), { key, dsaEncoding: 'ieee-p1363' }, b64u.decode(m[3])));
+
+  // Only real push services: never an internal address.
+  for (const ok of ['https://fcm.googleapis.com/fcm/send/x', 'https://web.push.apple.com/QK', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://wns2-par02p.notify.windows.com/w/?token=x']) assert.ok(allowedEndpoint(ok), ok);
+  for (const bad of ['http://fcm.googleapis.com/x', 'https://169.254.169.254/latest', 'https://fcm.googleapis.com.evil.example/x', 'https://localhost/x', 'https://fcm.googleapis.com:8443/x']) assert.ok(!allowedEndpoint(bad), bad);
+});

@@ -2028,3 +2028,109 @@ test('link preview image: generated for a business without photos, its photo oth
   const mare = await call('GET', '/');
   assert.match(mare.text, /<meta property="og:image" content="[^"]+\/media\/t\/[^"]+">/, 'a business with a cover photo shares the photo');
 });
+
+test('on the phone: private calendar links (shown once, revocable, per person, no contact details) and booking alerts by Web Push', async () => {
+  const { createECDH, createHmac, createDecipheriv, randomBytes } = await import('node:crypto');
+  const { notifyConfirmed } = await import('../src/domain/notify.ts');
+  const { resetPushKeys } = await import('../src/domain/push.ts');
+  resetPushKeys();
+  await sql`delete from rate_limits`;
+  const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
+  const token = await csrf('localhost', cookie);
+  const page = await call('GET', '/admin/telemovel', { cookie });
+  assert.equal(page.status, 200);
+  assert.match(page.text, /Avisos de marcações/);
+  assert.match(page.text, /<link rel="manifest" href="\/admin\/manifest\.webmanifest">/);
+
+  // A booking to see in the calendar and to be alerted about.
+  const { serviceId, ines } = await ids();
+  const tenant = (await tenantById(tenantId))!;
+  const day = nextThursday();
+  const { booking: made } = await createBooking(tenant, { serviceId, staffId: ines, start: zonedToUtc(day, 17 * 60, 'Europe/Lisbon'), customer: { ...customer('+351914441122'), name: 'Clara Feed', email: 'clara@feed.example' }, source: 'online', payment: 'studio' });
+
+  // Calendar: made once, shown once.
+  const created = await call('POST', '/admin/telemovel/calendario', { cookie, form: { _csrf: token, staff_id: '' } });
+  assert.equal(created.status, 200);
+  const url = /<code>(http[^<]+\/calendario\/([A-Za-z0-9_-]+)\.ics)<\/code>/.exec(created.text)!;
+  assert.match(created.text, /href="webcal:\/\//);
+  assert.doesNotMatch((await call('GET', '/admin/telemovel', { cookie })).text, new RegExp(url[2]), 'the link isn’t shown again');
+  const ics = await call('GET', `/calendario/${url[2]}.ics`);
+  assert.equal(ics.status, 200);
+  assert.match(String(ics.headers['content-type']), /text\/calendar/);
+  assert.match(ics.text, /^BEGIN:VCALENDAR\r\n/);
+  assert.match(ics.text, /SUMMARY:Massagem de relaxamento: Clara Feed/);
+  assert.match(ics.text, new RegExp(`UID:${made.id}@`));
+  assert.doesNotMatch(ics.text, /914441122|clara@feed\.example/, 'no phone numbers or emails leave in the feed');
+  assert.ok(ics.text.split('\r\n').every((line) => Buffer.byteLength(line) <= 75), 'lines folded at 75 octets');
+  assert.equal((await call('GET', `/calendario/${url[2]}.ics`, { host: 'esmalte.localhost' })).status, 404, 'a link only works on its own business');
+  // One person's link has only that person's bookings.
+  const [other] = await sql<{ id: string }[]>`select id from staff where tenant_id = ${tenantId} and id <> ${ines} limit 1`;
+  const mine = /\/calendario\/([A-Za-z0-9_-]+)\.ics/.exec((await call('POST', '/admin/telemovel/calendario', { cookie, form: { _csrf: token, staff_id: other.id } })).text)![1];
+  assert.doesNotMatch((await call('GET', `/calendario/${mine}.ics`)).text, /Clara Feed/);
+  const [{ id: feedId }] = await sql<{ id: string }[]>`select id from calendar_feeds where tenant_id = ${tenantId} and staff_id is null and revoked_at is null`;
+  assert.equal((await call('POST', `/admin/telemovel/calendario/${feedId}/apagar`, { cookie, form: { _csrf: token } })).headers.location, '/admin/telemovel?ok=feed_revoked');
+  assert.equal((await call('GET', `/calendario/${url[2]}.ics`)).status, 404, 'revoked');
+
+  // Push: a browser's subscription, only for real push services.
+  const ua = createECDH('prime256v1');
+  ua.generateKeys();
+  const authSecret = randomBytes(16);
+  const sub = { _csrf: token, endpoint: 'https://fcm.googleapis.com/fcm/send/test-device', p256dh: ua.getPublicKey().toString('base64url'), auth: authSecret.toString('base64url'), label: 'iPhone' };
+  assert.equal((await call('POST', '/admin/push', { cookie, form: { ...sub, endpoint: 'https://169.254.169.254/latest/meta-data' } })).status, 422);
+  assert.equal((await call('POST', '/admin/push', { cookie, form: { ...sub, auth: 'short' } })).status, 422);
+  assert.equal((await call('POST', '/admin/push', { form: sub })).status !== 201, true, 'not without a session');
+  assert.equal((await call('POST', '/admin/push', { cookie, form: sub })).status, 201);
+  assert.match((await call('GET', '/admin/telemovel', { cookie })).text, /Aparelhos com avisos[\s\S]*iPhone/);
+
+  // A new booking reaches the phone: captured at the push service and decrypted as the browser would.
+  const sent: { url: string; headers: Record<string, string>; body: Buffer }[] = [];
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const u = String(input);
+    if (u.startsWith('https://fcm.googleapis.com/')) {
+      sent.push({ url: u, headers: init!.headers as Record<string, string>, body: Buffer.from(init!.body as Uint8Array) });
+      return new Response(null, { status: 201 });
+    }
+    return realFetch(input, init);
+  }) as typeof fetch;
+  try {
+    await notifyConfirmed(tenantId, made.id);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].headers['content-encoding'], 'aes128gcm');
+  assert.match(sent[0].headers.authorization, /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]{87}$/);
+  const hmac = (k: Buffer, d: Buffer) => createHmac('sha256', k).update(d).digest();
+  const body = sent[0].body;
+  const salt = body.subarray(0, 16), idlen = body[20], asPublic = body.subarray(21, 21 + idlen), ct = body.subarray(21 + idlen);
+  const ikm = hmac(hmac(authSecret, ua.computeSecret(asPublic)), Buffer.concat([Buffer.from('WebPush: info\0'), ua.getPublicKey(), asPublic, Buffer.from([1])]));
+  const prk = hmac(salt, ikm);
+  const decipher = createDecipheriv('aes-128-gcm', hmac(prk, Buffer.from('Content-Encoding: aes128gcm\0\x01')).subarray(0, 16), hmac(prk, Buffer.from('Content-Encoding: nonce\0\x01')).subarray(0, 12));
+  decipher.setAuthTag(ct.subarray(ct.length - 16));
+  const plain = Buffer.concat([decipher.update(ct.subarray(0, ct.length - 16)), decipher.final()]);
+  assert.equal(plain[plain.length - 1], 2, 'the last-record delimiter');
+  const msg = JSON.parse(plain.subarray(0, plain.length - 1).toString());
+  assert.match(msg.title, /Clara Feed|marcação/i);
+  assert.match(msg.body, /Clara Feed, Massagem de relaxamento/);
+  assert.equal(msg.url, `/admin/bookings/${made.id}`);
+
+  // A browser that unsubscribed (410) is forgotten.
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => (String(input).startsWith('https://fcm.googleapis.com/') ? new Response(null, { status: 410 }) : realFetch(input, init))) as typeof fetch;
+  try {
+    assert.equal((await call('POST', '/admin/push/teste', { cookie, form: { _csrf: token } })).headers.location, '/admin/telemovel?ok=push_test_failed');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal((await sql`select 1 from push_subscriptions where tenant_id = ${tenantId}`).length, 0);
+
+  // The installable dashboard: manifest, service worker, icon.
+  const man = JSON.parse((await call('GET', '/admin/manifest.webmanifest')).text);
+  assert.deepEqual([man.start_url, man.scope, man.display], ['/admin', '/admin', 'standalone']);
+  const sw = await call('GET', '/admin/sw.js');
+  assert.equal(sw.headers['service-worker-allowed'], '/admin');
+  assert.match(sw.text, /showNotification/);
+  const icon = await realFetch(`${base}/admin/icon/192`);
+  assert.equal(icon.headers.get('content-type'), 'image/png');
+  const { default: sharp } = await import('sharp');
+  assert.equal((await sharp(Buffer.from(await icon.arrayBuffer())).metadata()).width, 192);
+});

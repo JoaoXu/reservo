@@ -11,8 +11,9 @@ export async function onboardingChecklist(ctx: Ctx): Promise<SafeHtml | ''> {
   const t = ctx.tenant!;
   if (ctx.session?.role !== 'owner' || t.created_via === 'file' || t.onboarding_hidden_at) return '';
   const l = ctx.locale;
-  const [state] = await sql<{ photos: number; edited: boolean; password_set: boolean }[]>`
+  const [state] = await sql<{ photos: number; edited: boolean; password_set: boolean; alerts: boolean }[]>`
     select (select count(*)::int from media where tenant_id = ${t.id}) as photos,
+      exists (select 1 from push_subscriptions where tenant_id = ${t.id}) or exists (select 1 from calendar_feeds where tenant_id = ${t.id} and revoked_at is null) as alerts,
       exists (select 1 from site_versions where tenant_id = ${t.id} and status in ('published', 'archived') and created_by <> 'tenant:apply') as edited,
       (select password_set from users where id = ${ctx.session.userId}) as password_set`;
   const url = tenantBaseUrl(t);
@@ -21,6 +22,7 @@ export async function onboardingChecklist(ctx: Ctx): Promise<SafeHtml | ''> {
       action: html`<form method="post" action="/admin/onboarding/verify" class="inline">${csrfField(ctx)}<button class="linklike" type="submit">${tr(l, 'Reenviar o email', 'Send the email again')}</button></form>` },
     { done: state.password_set, title: tr(l, 'Escolher uma palavra-passe', 'Choose a password'), action: html`<a href="/admin/account">${tr(l, 'Escolher', 'Choose')}</a>` },
     { done: state.edited, title: tr(l, 'Rever os textos iniciais do site', 'Review the site’s starter texts'), action: html`<a href="/admin/site/editor">${tr(l, 'Abrir o editor', 'Open the editor')}</a>` },
+    { done: state.alerts, title: tr(l, 'Receber as marcações no telemóvel (avisos ou calendário)', 'Get bookings on your phone (alerts or calendar)'), action: html`<a href="/admin/telemovel">${tr(l, 'Ligar', 'Turn on')}</a>` },
     { done: state.photos >= 4, title: tr(l, 'Juntar fotos do espaço e do trabalho', 'Add photos of the space and your work'), action: html`<a href="/admin/media">${tr(l, 'Carregar fotos', 'Upload photos')}</a>` },
     { done: t.stripe_charges_enabled, title: tr(l, 'Ligar os pagamentos online (opcional)', 'Switch on online payments (optional)'), action: html`<a href="/admin/settings?s=payments">${tr(l, 'Ver como', 'See how')}</a>` },
   ];

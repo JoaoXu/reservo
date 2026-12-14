@@ -71,6 +71,12 @@ export async function settingsPage(ctx: Ctx, errors: Record<string, string> = {}
   }
 
   const body = html`<h1>${tr(l, 'Definições', 'Settings')}</h1>
+  <nav class="settings-more" aria-label="${tr(l, 'Mais', 'More')}">
+    <a href="/admin/telemovel">${tr(l, 'No telemóvel: avisos e calendário', 'On your phone: alerts and calendar')}</a>
+    <a href="/admin/account">${tr(l, 'A sua conta', 'Your account')}</a>
+    <a href="/admin/customers">${tr(l, 'Clientes', 'Customers')}</a>
+    <a href="/" target="_blank" rel="noopener">${tr(l, 'Ver o site', 'View the site')}</a>
+  </nav>
   ${sectionNav(ctx, section)}
   <form method="post" action="/admin/settings?s=${section}" class="form">${csrfField(ctx)}
     ${form}

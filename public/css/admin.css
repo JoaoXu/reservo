@@ -398,3 +398,18 @@ form.panel { margin-top: 24px; }
 .focal-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
 .focal-sliders label { display: grid; gap: 2px; font-size: 0.85rem; }
 .focal-sliders input { width: 100%; }
+
+/* «No telemóvel»: alerts and calendar links */
+.phone-section { display: grid; gap: 12px; margin-bottom: 18px; }
+.phone-section h2 { margin: 0; }
+.phone-section h3 { margin: 6px 0 0; font-size: 1rem; }
+.feed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.feed-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.feed-list li > span { display: grid; gap: 2px; }
+.feed-url code { display: block; overflow-wrap: anywhere; font-size: 0.85rem; }
+.new-feed .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.inline-form label { flex: 1 1 14rem; }
+.push-ios ol { margin: 6px 0 0; padding-left: 1.3em; display: grid; gap: 4px; }
+.settings-more { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 16px; }
+.settings-more a { padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); text-decoration: none; font-size: 0.9rem; }
