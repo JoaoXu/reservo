@@ -358,7 +358,7 @@ const NUDGE_LABELS: Record<Nudge, [string, string]> = {
 function signupFamilyProposals(d: Draft, nudges: Nudge[]) {
   const b = d.data.business!, look = d.data.look ?? presetLook(b.trade);
   const picks = recommendFamilies({ type: PRESETS[b.trade].business_type, photos: new Set([look.cover, ...look.photos].filter(Boolean)).size, services: d.data.services?.length ?? 0, staff: d.data.team?.people.length ?? 1 });
-  const strength: Record<Family, number> = { aura: 0, sereno: 0, studio: 1, linha: 1, editorial: 2, noir: 3, tipo: 3, future: 3 };
+  const strength: Record<Family, number> = { aura: 0, sereno: 0, studio: 1, linha: 1, editorial: 2, noir: 3, tipo: 1, future: 3 };
   const count = (n: Nudge) => nudges.filter((v) => v === n).length;
   const bold = count('forte') - count('calmo'), dark = count('escuro') - count('claro');
   const choices = FAMILIES.map((family) => {
@@ -394,7 +394,12 @@ async function familyCreator(ctx: Ctx, d: Draft): Promise<Reply> {
       <details class="creator-more" ${choices.some(c => c.family === family) ? '' : 'open'}><summary>${tr(l, 'Mais cinco estilos', 'Five more styles')}</summary>
         <div class="creator-options">${FAMILIES.filter(f => !choices.some(c => c.family === f)).map(option)}</div></details>
       <h2 class="creator-palette-label">${tr(l,'Paleta','Palette')}</h2>
-      <nav class="creator-palettes" aria-label="${tr(l,'Paleta','Palette')}">${info.palettes.map(key => html`<a href="/criar/3?familia=${family}&amp;cores=${key}" ${key === palette ? html`aria-current="true"` : ''}>${tr(l, FAMILY_PALETTES[key].pt, FAMILY_PALETTES[key].en)}</a>`)}</nav>
+      <nav class="creator-palettes" aria-label="${tr(l,'Paleta','Palette')}">${info.palettes.map(key => {
+        const colours = FAMILY_PALETTES[key];
+        return html`<a href="/criar/3?familia=${family}&amp;cores=${key}" ${key === palette ? html`aria-current="true"` : ''}>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="${colours.bg}"/><path d="M8 0a8 8 0 0 1 0 16Z" fill="${colours.accent}"/></svg>
+          ${tr(l, colours.pt, colours.en)}</a>`;
+      })}</nav>
       <a class="creator-photos" href="/criar/fotos?familia=${family}&amp;cores=${palette}">${tr(l,'Fotografias do negócio','Business photos')} ↗</a>
     </aside>
     <div class="creator-stage"><header><strong>${tr(l,info.pt,info.en)}</strong><a href="${preview}">${tr(l,'Ver em grande','Full preview')} ↗</a></header>
@@ -961,7 +966,7 @@ export async function signupPreview(ctx: Ctx): Promise<Reply> {
   // A proposal made from details the draft no longer has says so, framed or not: it can't be chosen any more.
   const obsolete = found?.stale ? html`<p class="preview-bar preview-obsolete" role="alert"><strong>${tr(ctx.locale, 'Proposta desatualizada.', 'Out-of-date proposal.')}</strong> ${tr(ctx.locale, 'Foi criada antes de alterar os seus dados e já não pode ser escolhida. Mostramos o site com os dados atuais.', 'It was made before you changed your details and can no longer be chosen. The site is shown with your current details.')} ${framed ? '' : html`<a href="${back}">${tr(ctx.locale, 'Pedir de novo', 'Ask again')}</a>`}</p>` : '';
   const bar = framed ? obsolete : html`${obsolete}<p class="preview-bar" role="status">${tr(ctx.locale, 'Pré-visualização: o site ainda não está publicado.', 'Preview: the site isn’t published yet.')} <a href="${back}">${tr(ctx.locale, 'Voltar', 'Back')}</a></p>`;
-  const page = sitePage(ctx, { title: spec.name, body: html`${bar}${body}`, bodyClass: 'home', css: pics.css(), noindex: true });
+  const page = sitePage(ctx, { title: spec.name, body: html`${bar}${body}`, bodyClass: 'home', embeddedProposal: framed, css: pics.css(), noindex: true });
   ctx.tenant = null;
   return htmlReply(page, 200, { 'cache-control': 'private, no-store' });
 }

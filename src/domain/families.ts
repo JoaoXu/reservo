@@ -53,10 +53,10 @@ export const FAMILY_PALETTES: Record<string, FamilyPalette> = {
   linho: { pt: 'Linho', en: 'Linen', dark: false, bg: '#f7f6f3', bg2: '#edebe6', surface: '#ffffff', text: '#2a2a28', text2: '#4d4c49', muted: '#676662', accent: '#2a2a28', onAccent: '#f7f6f3', border: '#dddad3' },
   nevoa: { pt: 'Névoa', en: 'Mist', dark: false, bg: '#f1f4f5', bg2: '#e4e9eb', surface: '#ffffff', text: '#22303a', text2: '#44545f', muted: '#5a6974', accent: '#2f4f63', onAccent: '#f1f4f5', border: '#d0d8dc' },
   sombra: { pt: 'Sombra', en: 'Shade', dark: true, bg: '#1e1f21', bg2: '#25272a', surface: '#2c2f32', text: '#ecebe7', text2: '#bfbdb7', muted: '#99978f', accent: '#ecebe7', onAccent: '#1e1f21', border: '#3a3d41' },
-  // Tipo: poster colours in large blocks.
-  cartaz: { pt: 'Cartaz', en: 'Poster', dark: false, bg: '#f3f0e8', bg2: '#e6e2d6', surface: '#fbf9f3', text: '#141414', text2: '#3d3b36', muted: '#5b5851', accent: '#c8102e', onAccent: '#ffffff', border: '#cfcabb' },
-  menta: { pt: 'Menta', en: 'Mint', dark: false, bg: '#dff3e6', bg2: '#cde8d6', surface: '#edf9f1', text: '#0f2a1d', text2: '#2c4739', muted: '#43594d', accent: '#0f2a1d', onAccent: '#dff3e6', border: '#b3d4c0' },
-  amarelo: { pt: 'Amarelo', en: 'Yellow', dark: true, bg: '#121212', bg2: '#1a1a1a', surface: '#222222', text: '#f4f1e8', text2: '#c4c0b4', muted: '#9a968b', accent: '#f5c400', onAccent: '#121212', border: '#303030' },
+  // Keep the stored keys for published themes and saved proposals.
+  cartaz: { pt: 'Marfim', en: 'Ivory', dark: false, bg: '#faf8f4', bg2: '#efeae3', surface: '#ffffff', text: '#29241f', text2: '#574f47', muted: '#70665c', accent: '#48362b', onAccent: '#fffaf3', border: '#d9d2c8' },
+  menta: { pt: 'Sálvia', en: 'Sage', dark: false, bg: '#eff1eb', bg2: '#e2e7dc', surface: '#fafbf7', text: '#222c26', text2: '#47554a', muted: '#566453', accent: '#384d40', onAccent: '#f8faf4', border: '#cbd3c7' },
+  amarelo: { pt: 'Café', en: 'Espresso', dark: true, bg: '#211d1b', bg2: '#2c2724', surface: '#342e2a', text: '#faf4ed', text2: '#dbd0c6', muted: '#b7a99e', accent: '#e2c6ad', onAccent: '#271f1a', border: '#514943' },
 };
 
 const SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -117,9 +117,9 @@ export const FAMILY_INFO: Record<Family, FamilyInfo> = {
   },
   tipo: {
     pt: 'Tipo', en: 'Tipo',
-    hint_pt: 'Um cartaz: letras enormes e blocos de cor, fotografias pequenas ou nenhumas. Ideal para quem ainda não tem fotos.',
-    hint_en: 'A poster: enormous letters and blocks of colour, small photographs or none. Ideal if you have no photos yet.',
-    legacy: 'editorial', palettes: ['cartaz', 'menta', 'amarelo'], fontPairs: ['oswald-inter', 'fraunces-figtree'],
+    hint_pt: 'Tipografia elegante, tons naturais e espaço para uma fotografia de capa.',
+    hint_en: 'Fine serif lettering, natural tones and room for a full-width cover photo.',
+    legacy: 'editorial', palettes: ['cartaz', 'menta', 'amarelo'], fontPairs: ['bodoni-instrument', 'fraunces-figtree', 'oswald-inter'],
     variants: { hero: ['photo', 'type'], services: ['poster'], gallery: ['strip'], banner: ['bar', 'block'] },
   },
   editorial: {
@@ -261,7 +261,7 @@ export function recommendFamilies(f: BusinessFacts): { family: Family; pt: strin
     if (pt && en && n > 0 && !why.has(family)) why.set(family, [pt, en]);
   };
   if (f.photos === 0) {
-    add('tipo', 6, 'Ainda não tem fotografias: este tema vive das letras e da cor.', 'You have no photos yet: this theme lives on type and colour.');
+    add('tipo', 6, 'Sem fotografias, o nome e os serviços ficam em destaque.', 'Without photos, the design puts your name and services first.');
     add('sereno', 3, 'Funciona bem sem fotografias: texto calmo e direto.', 'Works well without photos: calm, direct text.');
     add('linha', 2, 'Funciona bem sem fotografias: informação clara, em linhas finas.', 'Works well without photos: clear information on fine lines.');
     // Match the photo-free compositions to the trade. A long menu still favours Linha.

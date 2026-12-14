@@ -1,5 +1,13 @@
 # Independent review
 
+## 2026-12-14 · Tipo salon redesign
+
+Compared [W Hair Experience](https://www.whairexperience.com/) and [Cut & Shout](https://cutandshout.pt/) on desktop and phone layouts. The new Tipo uses an original photographic cover or a centred type-only introduction. All three palette keys and existing font choices remain valid. New designs default to Bodoni Moda and Instrument Sans. The previous colours change on existing Tipo pages, too.
+
+Claude Opus 5.5 implemented service, team, gallery and footer styling. Codex reviewed and adjusted it to honour the selected fonts. The embedded mobile preview showed duplicate booking actions. The floating action is now limited to full previews and public sites, with integration coverage for both preview sizes.
+
+Verified all three palette choices in WebKit and Chromium and checked 80 layout combinations across five fictional sites, eight widths and two languages. Completed four local bookings through both the service picker and the suggested times and verified owner visibility. Physical devices and arbitrary owner photos remain outside the test sample.
+
 ## 2026-12-14 · Salon and wellness design audit
 
 Codex and Claude Opus 5.5 reviewed mobile and desktop screenshots independently. Reference sites included [Hershesons Fitzrovia](https://www.hershesons.com/pages/berners-street), [Fellow Barber](https://www.fellowbarber.com/), [Townhouse](https://townhouse.co.uk/) and [The NOW](https://www.thenowmassage.com/). We looked at booking prominence, imagery, service information and hierarchy. The shipped graphics and layouts are original.

@@ -23,9 +23,9 @@
 .th-studio .th-btn, .th-studio .th-specimen { border-radius: 6px; }
 .th-aura .th-btn { border-radius: 999px; margin-inline: auto; }
 .th-aura .th-specimen { text-align: center; }
-.th-tipo .th-specimen { background: var(--th-accent); color: var(--th-on); }
-.th-tipo .th-btn { background: var(--th-on); }
-.th-tipo .th-aa { font-size: 1.75rem; font-weight: 600; }
+.th-tipo .th-specimen { text-align: center; justify-items: center; }
+.th-tipo .th-line { width: 100%; }
+.th-tipo .th-aa { font-size: 1.625rem; font-weight: 400; }
 .th-future .th-aa { font-weight: 600; letter-spacing: -0.05em; }
 .th-body { padding: 12px 14px; display: grid; gap: 6px; align-content: start; min-width: 0; }
 .th-body h4 { margin: 0; font: 600 1rem/1.3 var(--mc-sans, inherit); }

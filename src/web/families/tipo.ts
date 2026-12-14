@@ -1,9 +1,4 @@
-// Tipo: a poster. The first screen is a block of colour with the headline set
-// as large as the page allows; a photograph, when there is one, is a small
-// print in the corner. Services are a list in poster type with thick rules;
-// names of the team stand in the same type; photographs run as one tight
-// strip; the closing call is a second block in ink. Made for businesses with
-// few photographs or none. Styles: public/css/families/tipo.css.
+// Tipo pairs a full-width salon photograph or a centred title with a quiet service menu.
 import { html, paragraphs, type SafeHtml } from '../../lib/html.ts';
 import { t, tb } from '../../lib/i18n.ts';
 import type { Renderer } from '../sections.ts';
@@ -30,18 +25,18 @@ function footer(sh: Shell): SafeHtml {
 
 const hero: Renderer = (s, rc) => {
   const { l, pics, tenant } = rc;
-  const photo = s.variant === 'type' ? '' : pics.img(s.data.photo, { alt: pics.alt(s.data.photo, l) || tenant.name, sizes: '(min-width: 900px) 320px, 40vw', eager: true });
+  const photo = s.variant === 'type' ? '' : pics.img(s.data.photo, { alt: pics.alt(s.data.photo, l) || tenant.name, sizes: '100vw', eager: true });
   const free = freeTimes(s, rc);
   const intro = tx(s.data, 'intro', l);
   return html`<section class="tp-hero${photo ? ' has-photo' : ''}">
-  <div class="tp-block"><div class="wrap">
-    <h1 class="tp-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>
-    <div class="tp-hero-foot">
-      <div class="tp-hero-text">${intro ? html`<p class="tp-hero-intro" data-mc-field="intro">${intro}</p>` : ''}
-        <div class="tp-actions">${heroActions(rc, 'f-btn f-btn--invert', 'f-quiet')}</div></div>
-      ${photo ? html`<div class="tp-print">${photo}</div>` : ''}
+  <div class="tp-block">
+    ${photo ? html`<div class="tp-cover">${photo}</div>` : ''}
+    <div class="wrap tp-copy">
+      <h1 class="tp-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>
+      ${intro ? html`<p class="tp-hero-intro" data-mc-field="intro">${intro}</p>` : ''}
+      <div class="tp-actions">${heroActions(rc)}</div>
     </div>
-  </div></div>
+  </div>
   ${free && free.items.length ? html`<aside class="tp-next" aria-labelledby="tp-next"><div class="wrap">
     <h2 id="tp-next">${t(l, 'hero.next')}<span>${free.service}</span></h2>
     <ul data-scroll>${free.items.map((o) => html`<li><a href="${o.href}"><span>${o.day}</span><strong>${o.time}</strong></a></li>`)}</ul>

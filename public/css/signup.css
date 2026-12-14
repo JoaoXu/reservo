@@ -96,7 +96,7 @@ body.wizard { background: var(--mc-paper); color: var(--mc-ink); font-family: va
 .creator .creator-option { display: block; padding: 14px 16px; border-radius: 4px; font-size: 24px; line-height: 1.15; text-decoration: none; }
 .creator-option[aria-current] { outline: 2px solid #eddaa9; outline-offset: 3px; }
 .creator-option:focus-visible { outline: 3px solid #7bbdff; outline-offset: 3px; }
-.creator .option-tipo { background:#ebe86a; color:#151511; font-family:monospace; font-weight:700; }
+.creator .option-tipo { background:#f5efe6; color:#48362b; font-family:"Bodoni Moda",Didot,Georgia,serif; font-weight:400; letter-spacing:.04em; }
 .creator .option-editorial { background:#f4efe5; color:#2d2420; font-family:Georgia,serif; font-style:italic; }
 .creator .option-noir { background:#302825; color:#ffb397; font-weight:800; text-transform:uppercase; }
 .creator .option-aura { background:#e2d9c7; color:#39432f; font-family:Georgia,serif; }
@@ -151,7 +151,8 @@ body.wizard { background: var(--mc-paper); color: var(--mc-ink); font-family: va
 }
 .creator-picker .creator-palette-label { margin-top:22px; }
 .creator-palettes { display:flex; flex-wrap:wrap; gap:6px; }
-.creator-palettes a { padding:5px 10px; border:1px solid #686968; border-radius:20px; color:#f0ede7; text-decoration:none; font-size:14px; }
+.creator-palettes a { display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:6px 10px; border:1px solid #686968; border-radius:20px; color:#f0ede7; text-decoration:none; font-size:14px; }
+.creator-palettes svg { border-radius:50%; outline:1px solid #87847d; }
 .creator-palettes a[aria-current] { background:#eee9dd; color:#202023; }
 .wizard:has(.creator) .platform-bar { max-width:1280px; padding-inline:clamp(16px,4vw,56px); }
 .wizard:has(.creator) .platform-bar a, .wizard:has(.creator) .wizard-steps li { color:#e4e6e5; }

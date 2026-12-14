@@ -1251,6 +1251,12 @@ test('sign-up: a manual family proposal previews and publishes its own business 
   const preview = await w.get(`/criar/previa?familia=${family}&cores=${palette}&moldura=1`);
   assert.match(preview.text, new RegExp(`fam-${family}`));
   assert.match(preview.text, /Estúdio Família/);
+  assert.doesNotMatch(preview.text, /class="f-sticky"/);
+  const tipo = (await w.get('/criar/3?familia=tipo')).text;
+  for (const colour of ['Marfim', 'Sálvia', 'Café']) assert.ok(tipo.includes(colour));
+  const large = (await w.get('/criar/previa?familia=tipo&cores=cartaz')).text;
+  assert.match(large, /class="f-sticky"/);
+  assert.match(large, /bodoni-moda/);
   assert.ok(preview.text.includes(brief));
   assert.equal((await w.post('/criar/3', { family, palette: 'unknown' })).status, 400);
   assert.equal((await w.post('/criar/3', { family, palette })).headers.location, '/criar/4');

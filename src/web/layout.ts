@@ -17,7 +17,7 @@ function platformHome(): string {
   return `${local ? 'http' : 'https'}://app.${config.platformDomain}${local ? `:${config.port}` : ''}/criar`;
 }
 
-export const ASSET_VERSION = '36';
+export const ASSET_VERSION = '37';
 
 const DEFAULT_THEME = { ink: '#1d3a35', paper: '#eef2ee', accent: '#7a4e63', soft: '#dfe7e1' };
 
@@ -106,6 +106,8 @@ interface PageOpts {
   preview?: boolean;
   /** Inside the site editor's frame: selection script and outlines, no preview bar. */
   editing?: boolean;
+  /** A small signup frame already includes the hero booking action. */
+  embeddedProposal?: boolean;
   /** Canonical address, link-preview card and schema.org data (public pages only). */
   seo?: SeoInfo;
   /** Extra CSS for this page, built only from validated values (photo colours). */
@@ -174,7 +176,8 @@ ${mod.nav(shell)}
 ${opts.body}
 </main>
 ${mod.footer(shell)}
-${sections && !opts.editing ? html`<a class="f-sticky" href="/marcar">${tb(l, tenant.business_type, 'hero.book_cta')}</a><script src="/static/js/site.js?v=${ASSET_VERSION}" defer></script>` : ''}
+${sections && !opts.editing && !opts.embeddedProposal ? html`<a class="f-sticky" href="/marcar">${tb(l, tenant.business_type, 'hero.book_cta')}</a>` : ''}
+${sections && !opts.editing ? html`<script src="/static/js/site.js?v=${ASSET_VERSION}" defer></script>` : ''}
 ${(opts.scripts ?? []).map((s) => html`<script src="${s}?v=${ASSET_VERSION}" defer></script>`)}
 ${opts.editing ? html`<script src="/static/js/editor-frame.js?v=${ASSET_VERSION}" defer></script>` : ''}
 </body>
