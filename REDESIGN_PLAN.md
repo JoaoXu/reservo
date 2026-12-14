@@ -95,7 +95,7 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 | 3 | Site design: 5 directions (Organic, Soft, Dark, Editorial, Minimal), ~26 layouts, 8 font pairings, ~15 palettes plus accent, content rules, booking restyle, 5 fixtures, demos rebuilt | ✅ (Lighthouse measurement moved to phase 9) | No overflow at 9 widths and no empty blocks in any fixture and direction; directions read as different brands; Lighthouse on phone at least 90 for performance and 95 for accessibility |
 | 4 | Editor: panel or sheet over the live draft, layout thumbnails, image (focal point), button and business panels, undo, history, publish dialog | ✅ (the founder's own iPhone run is still to do) | Hero photo, headline, palette and a layout changed on a phone and published without help; live site unchanged before Publish |
 | 5 | Creation flow: email first, three proposals plus nudges, checklist (paste a price list), optional address, publish, resumable links | ✅ (a real Instagram in-app browser run is still to do) | Three proposals within 60 seconds on a phone; an email link resumes the draft (including from the Instagram in-app browser) |
-| 6 | Owner app: dashboard on `platform.css`, phone-first agenda, installable app with push, calendar feed, sharing kit | 🔄 (push, calendar and sharing kit done; dashboard restyle next) | Push arrives within 10 seconds; the calendar feed works; the QR code scans; dashboard tests unchanged |
+| 6 | Owner app: dashboard on `platform.css`, phone-first agenda, installable app with push, calendar feed, sharing kit | ✅ (push on the founder's iPhone and the calendar in iPhone Calendar to check after release) | Push arrives within 10 seconds; the calendar feed works; the QR code scans; dashboard tests unchanged |
 | 7 | Customer rescheduling | ⬜ | Tests: inside and outside the window, race, payment kept, cross-tenant |
 | 8 | Marketing site from real fixture sites | ⬜ | Every claim real; Lighthouse on phone at least 95 |
 | 9 | Quality pass: WCAG 2.2 AA, performance budget, full screenshot set | ⬜ | Axe shows no serious issues; layout shift under 0.05 |
@@ -365,7 +365,7 @@ Built as designed in section 8, with one addition: **«Trabalho em casa» is rea
 
 **Still to do for phase 5:** a run on a real phone inside Instagram's in-app browser (start there, open the emailed link in Safari). The second-cookie-jar test covers the mechanism.
 
-### Phase 6: the owner app (in progress)
+### Phase 6: the owner app (done 14 Dec 2026)
 
 **Part 1, done 14 Dec 2026 (`2423950`): booking alerts and calendar links**
 - «No telemóvel» (`/admin/telemovel`, `src/web/admin/phone.ts`, `push.ts`, `public/js/phone.js`, `sw.js`). Reached from the user menu, Settings («Mais» links, also on phones) and the first-steps checklist.
@@ -394,19 +394,44 @@ Built as designed in section 8, with one addition: **«Trabalho em casa» is rea
   - Unit tests: the ISO 18004 Reed–Solomon example, the format and version bits, finders and capacity.
   - `scripts/qr-check.ts` decodes every version with OpenCV: all pass. The story and poster QR codes decode too, in all five directions (rendered inside the production image with `scripts/kit-render.ts`, since macOS ignores sharp's `fontfile`).
 
-**Part 3, next: the dashboard restyle**
-- The admin pages on `platform.css`: tokens, components, Instrument Sans; no studio colours in the chrome.
-- A phone-first agenda with a «Hoje» list (next appointment first, tap to call or WhatsApp, mark done or no-show).
-- Phone navigation that reaches everything: today the user menu is hidden under 720 px, so Settings carries the «Mais» links for now.
-- Acceptance: dashboard tests unchanged; screenshots at 390 and 1440 px of agenda, bookings, booking detail, services, team, settings, phone and share pages.
+**Part 3, done 14 Dec 2026: the dashboard on the platform system**
+- `public/css/dashboard.css` (after admin.css and platform.css) maps the dashboard's variables onto the `--mc-*` tokens: Instrument Sans, neutral chrome, platform buttons, fields, flashes, badges and tables. `adminPage` no longer injects the studio's colours (`themeStyle`); the brand mark sits beside the business name.
+- **Phones:** the bottom bar has five labelled items (Agenda, Marcações, Nova, Site, Mais). «Mais» (`/admin/mais`, `src/web/admin/more.ts`) holds Tratamentos, Equipa, Fotos, Definições, Clientes, Partilhar, No telemóvel, Ver o site, the account and Sair. Before, the account and sign-out were unreachable on phones.
+- **Agenda:**
+  - «Hoje» (with the date under it) when showing today;
+  - on phones, the day as a time-ordered list: time and duration, customer, service and who, status, Ligar, WhatsApp and Abrir buttons; past bookings faded, the next one outlined;
+  - an empty day says «Sem marcações» or «Fechado» and links the next booking;
+  - computers keep the column grid.
+- Form groups are plain, titled by their legend.
+- `ASSET_VERSION` is 19.
+- `npm run shots` has new targets: `admin-booking-new`, `admin-more`, `admin-phone`, `admin-share`.
+
+**Verification:**
+- 76/76 tests (dashboard tests unchanged), typecheck clean.
+- `phase6-before` and `phase6-after` screenshot sets: no overflow on any dashboard page at 9 widths.
+- Reviewed by eye: agenda today and a busy day on a phone, the computer agenda, «Mais», new booking, bookings list, settings.
+- Fixed after review:
+  - dark text on dark link-buttons (the platform's link colour won);
+  - the brand inside the phone bar;
+  - the squeezed empty-day message;
+  - leftover half-cards around form groups;
+  - duplicate Settings links.
+
+**Still to check after release (founder's iPhone):**
+- a test booking shows as a push within 10 seconds;
+- the calendar link shows bookings in iPhone Calendar;
+- the poster's QR code scans.
 
 ## 8. Remaining tasks
 
-Phases 6 to 9 (section 6). Next: **phase 6, the owner app**:
-- dashboard on `platform.css` with a phone-first agenda and a «Hoje» list;
-- installable app (manifest and service worker) with Web Push for new, cancelled and rescheduled bookings (RFC 8291/8292 with `node:crypto`, tested against the RFC examples; migration `016_push_subscriptions.sql`, tenant-scoped with composite foreign keys);
-- a private calendar feed per business and per staff member (revocable token);
-- the sharing kit after publishing and in the dashboard: bio link, WhatsApp message, story image (sharp), QR poster (hand-written QR encoder tested against known codes).
+Phases 7 to 9 (section 6). Next: **phase 7, customer rescheduling**:
+- «Alterar» on the manage page (`/reserva/:ref?t=`) inside the cancellation window, with the same day and time picker as booking;
+- availability from `getSlots` for the same service and person (or any person, if «qualquer»);
+- the move in one transaction under the existing exclusion constraint (a slot taken at the same moment fails cleanly);
+- the payment stays on the booking;
+- messages to the customer (new time, same link) and the owner (`owner_moved`, also by push).
+
+Availability rules, payments and refunds don't change. Tests: a move inside the window, a refused move outside it, a race, payment and refund state kept, cross-tenant.
 
 The phase 5 design below is kept for reference.
 

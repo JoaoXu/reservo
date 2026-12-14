@@ -51,6 +51,10 @@ const TARGETS: Target[] = [
   { name: 'admin-page-home', host: 'localhost', path: '/admin/site/pages/home', login: DEMO_OWNER },
   { name: 'admin-media', host: 'localhost', path: '/admin/media', login: DEMO_OWNER },
   { name: 'admin-settings', host: 'localhost', path: '/admin/settings', login: DEMO_OWNER },
+  { name: 'admin-booking-new', host: 'localhost', path: '/admin/bookings/new', login: DEMO_OWNER },
+  { name: 'admin-more', host: 'localhost', path: '/admin/mais', login: DEMO_OWNER },
+  { name: 'admin-phone', host: 'localhost', path: '/admin/telemovel', login: DEMO_OWNER },
+  { name: 'admin-share', host: 'localhost', path: '/admin/partilhar', login: DEMO_OWNER },
 ];
 
 const SHOT_WIDTHS = [390, 768, 1440];

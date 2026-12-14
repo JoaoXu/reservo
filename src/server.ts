@@ -43,6 +43,7 @@ import {
   pageEditor, pageSave, sectionAdd, sectionChooser, sectionDelete, sectionDeleteConfirm, sectionEditor, sectionMove, sectionSave, sectionToggle, sectionDuplicate, sectionUndo,
 } from './web/admin/pages.ts';
 import { shareFile, sharePage } from './web/admin/share.ts';
+import { morePage } from './web/admin/more.ts';
 import { feedCreate, feedIcs, feedRevoke, phonePage } from './web/admin/phone.ts';
 import { appIcon, manifest, pushRemove, pushSubscribe, pushTest, serviceWorker } from './web/admin/push.ts';
 import { localMedia, mediaDelete, mediaFocal, mediaPage, mediaSave, mediaUpload, ownerUpload } from './web/admin/media.ts';
@@ -198,6 +199,7 @@ const site = new Router()
   .post('/admin/customers/:id/erase', o(customerErase))
   .get('/admin/account', a((ctx) => accountPage(ctx)))
   .get('/admin/telemovel', a((ctx) => phonePage(ctx)))
+  .get('/admin/mais', a(morePage))
   .get('/admin/partilhar', a(sharePage))
   .get('/admin/partilhar/:file', a(shareFile))
   .post('/admin/telemovel/calendario', o(feedCreate))

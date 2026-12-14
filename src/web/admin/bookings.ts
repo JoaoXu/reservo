@@ -88,10 +88,31 @@ export async function agenda(ctx: Ctx): Promise<Reply> {
   }
 
   const dayTotal = rows.filter((b) => b.status !== 'no_show').reduce((s, b) => s + b.price_cents, 0);
-  const [reminder, checklist] = await Promise.all([draftReminder(ctx), onboardingChecklist(ctx)]);
+  const [reminder, checklist, next] = await Promise.all([draftReminder(ctx), onboardingChecklist(ctx),
+    // An empty day points to the next one with bookings.
+    rows.length ? Promise.resolve([]) : sql<{ starts_at: Date; customer_name: string; service_name_pt: string; service_name_en: string }[]>`
+      select b.starts_at, c.name as customer_name, sv.name_pt as service_name_pt, sv.name_en as service_name_en
+      from bookings b join customers c on c.id = b.customer_id join services sv on sv.id = b.service_id
+      where b.tenant_id = ${tenant.id} and b.starts_at >= ${to} and b.status in ('pending_payment','confirmed') order by b.starts_at limit 1`]);
+  const now = new Date();
+  const upcoming = date === today ? rows.find((b) => b.ends_at > now && b.status !== 'no_show') : undefined;
+  const digits = (p: string) => p.replace(/\D/g, '');
+  // Phones: the day as a list in time order, with a call or a WhatsApp message one tap away.
+  const dayList = html`<ol class="day-list" aria-label="${tr(l, 'Marcações do dia', 'The day’s bookings')}">${rows.length ? rows.map((b) => html`<li class="${b === upcoming ? 'is-next' : b.ends_at <= now ? 'is-past' : ''}">
+      <span class="day-time"><strong>${formatTime(b.starts_at, tz, l)}</strong><span>${b.duration_min} min</span></span>
+      <span class="day-main">
+        <a class="day-who" href="/admin/bookings/${b.id}">${b.customer_name}</a>
+        <span class="day-what">${serviceName(b, l)}${staff.length > 1 ? `, ${b.staff_name}` : ''}</span>
+        ${b.status !== 'confirmed' ? html`<span>${statusBadge(b.status, l)}</span>` : ''}
+        <span class="day-actions"><a href="tel:${b.customer_phone}">${tr(l, 'Ligar', 'Call')}</a><a href="https://wa.me/${digits(b.customer_phone)}" rel="noopener" target="_blank">WhatsApp</a><a href="/admin/bookings/${b.id}">${tr(l, 'Abrir', 'Open')}</a></span>
+      </span></li>`)
+    : html`<li class="day-empty"><span class="day-main">
+        <p><strong>${hours.has(wd) ? tr(l, 'Sem marcações neste dia.', 'No bookings this day.') : tr(l, 'Fechado neste dia.', 'Closed this day.')}</strong></p>
+        ${next[0] ? html`<p class="muted">${tr(l, 'A seguir:', 'Next:')} <a href="/admin?date=${localDateStr(next[0].starts_at, tz)}">${formatDateLong(next[0].starts_at, tz, l)}, ${formatTime(next[0].starts_at, tz, l)}</a>, ${next[0].customer_name} (${serviceName(next[0], l)})</p>` : ''}
+      </span></li>`}</ol>`;
   const body = html`${reminder}${checklist}
 <header class="adm-head">
-  <h1>${formatDateLong(from, tz, l)}</h1>
+  <h1>${date === today ? html`${tr(l, 'Hoje', 'Today')}<span class="day-sub">${formatDateLong(from, tz, l)}</span>` : formatDateLong(from, tz, l)}</h1>
   <form class="day-nav" method="get" action="/admin">
     <a class="btn btn-quiet btn-small" href="/admin?date=${addDays(date, -1)}" aria-label="${tr(l, 'Dia anterior', 'Previous day')}">‹</a>
     <input type="date" name="date" value="${date}" aria-label="${tr(l, 'Escolher dia', 'Pick a day')}" class="js-autosubmit">
@@ -102,7 +123,8 @@ export async function agenda(ctx: Ctx): Promise<Reply> {
 </header>
 <p class="muted">${rows.length} ${tr(l, rows.length === 1 ? 'marcação' : 'marcações', rows.length === 1 ? 'booking' : 'bookings')}, ${formatMoney(dayTotal, l)}</p>
 ${raw(`<style nonce="${ctx.nonce}">${rules.join('')}</style>`)}
-${staff.length ? html`<div class="agenda">
+${staff.length ? dayList : ''}
+${staff.length ? html`<div class="agenda has-list">
   <div class="agenda-hours" aria-hidden="true"><div class="agenda-track">${hourMarks}</div></div>
   ${staff.map((s) => html`<section class="agenda-col" aria-label="${s.name}">
     <h2>${s.name}</h2>
