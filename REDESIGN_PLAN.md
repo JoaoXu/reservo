@@ -95,7 +95,7 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 | 3 | Site design: 5 directions (Organic, Soft, Dark, Editorial, Minimal), ~26 layouts, 8 font pairings, ~15 palettes plus accent, content rules, booking restyle, 5 fixtures, demos rebuilt | ✅ (Lighthouse measurement moved to phase 9) | No overflow at 9 widths and no empty blocks in any fixture and direction; directions read as different brands; Lighthouse on phone at least 90 for performance and 95 for accessibility |
 | 4 | Editor: panel or sheet over the live draft, layout thumbnails, image (focal point), button and business panels, undo, history, publish dialog | ✅ (the founder's own iPhone run is still to do) | Hero photo, headline, palette and a layout changed on a phone and published without help; live site unchanged before Publish |
 | 5 | Creation flow: email first, three proposals plus nudges, checklist (paste a price list), optional address, publish, resumable links | ✅ (a real Instagram in-app browser run is still to do) | Three proposals within 60 seconds on a phone; an email link resumes the draft (including from the Instagram in-app browser) |
-| 6 | Owner app: dashboard on `platform.css`, phone-first agenda, installable app with push, calendar feed, sharing kit | ⬜ | Push arrives within 10 seconds; the calendar feed works; the QR code scans; dashboard tests unchanged |
+| 6 | Owner app: dashboard on `platform.css`, phone-first agenda, installable app with push, calendar feed, sharing kit | 🔄 (push, calendar and sharing kit done; dashboard restyle next) | Push arrives within 10 seconds; the calendar feed works; the QR code scans; dashboard tests unchanged |
 | 7 | Customer rescheduling | ⬜ | Tests: inside and outside the window, race, payment kept, cross-tenant |
 | 8 | Marketing site from real fixture sites | ⬜ | Every claim real; Lighthouse on phone at least 95 |
 | 9 | Quality pass: WCAG 2.2 AA, performance budget, full screenshot set | ⬜ | Axe shows no serious issues; layout shift under 0.05 |
@@ -364,6 +364,41 @@ Built as designed in section 8, with one addition: **«Trabalho em casa» is rea
   - a claim («os clientes recebem a morada com a marcação») that wasn't true until `address_private` was built.
 
 **Still to do for phase 5:** a run on a real phone inside Instagram's in-app browser (start there, open the emailed link in Safari). The second-cookie-jar test covers the mechanism.
+
+### Phase 6: the owner app (in progress)
+
+**Part 1, done 14 Dec 2026 (`2423950`): booking alerts and calendar links**
+- «No telemóvel» (`/admin/telemovel`, `src/web/admin/phone.ts`, `push.ts`, `public/js/phone.js`, `sw.js`). Reached from the user menu, Settings («Mais» links, also on phones) and the first-steps checklist.
+- **Web Push:**
+  - encryption (RFC 8291) and VAPID (RFC 8292) in `src/lib/webpush.ts`, with `node:crypto` only; the unit test matches the RFC 8291 example byte for byte;
+  - endpoints only at known push services (Apple, Google, Mozilla, Microsoft): no server-side request forgery;
+  - the VAPID pair is made on first use and kept encrypted in `platform_keys`, so there is no new secret and no infrastructure change;
+  - new and cancelled bookings (`toOwner` in `notify.ts`, templates `owner_new`, `owner_cancel`, and `owner_moved` for phase 7) go to every device of the business, best effort, beside the email;
+  - gone devices (404/410) are forgotten; 8 failures in a row also remove a device;
+  - iPhone needs the dashboard on the home screen (iOS 16.4+); the page shows the steps.
+- **Installable dashboard:** `/admin/manifest.webmanifest` (scope and start `/admin`), `/admin/sw.js` (notifications only, no caching), `/admin/icon/:size` (the mark on the business's ink colour).
+- **Calendar links:**
+  - `/calendario/<token>.ics` on the business host, for the whole agenda or one person;
+  - the token hash is stored, so the link is shown once, with webcal and Google buttons; links can be revoked; at most 20;
+  - events carry the service, the customer's name, who does it and the code, never phone numbers or emails (the calendar provider syncs them);
+  - lines are folded at 75 octets.
+- Migration `016_owner_app.sql` (additive): `users (tenant_id, id)` unique, `calendar_feeds`, `push_subscriptions` (tenant-scoped, composite foreign keys), `platform_keys`.
+- Integration test: feed shown once, contents, other business 404, per person, revoke; push with an SSRF endpoint refused, no session refused, a real booking alert captured and decrypted like a browser, a 410 removes the device; manifest, worker and icon.
+
+**Part 2, done 14 Dec 2026 (`c532447`): the sharing kit**
+- «Partilhar» (`/admin/partilhar`, `src/web/admin/share.ts`) offers:
+  - the link and a line for the Instagram bio;
+  - a WhatsApp message (`wa.me`);
+  - a 1080×1920 story image, an A4 poster (150 dpi) and the QR code alone, all PNG, in the business's colours and its direction's display face.
+- **QR encoder** `src/lib/qr.ts`: byte mode, level M, versions 1–10, no dependency.
+  - Unit tests: the ISO 18004 Reed–Solomon example, the format and version bits, finders and capacity.
+  - `scripts/qr-check.ts` decodes every version with OpenCV: all pass. The story and poster QR codes decode too, in all five directions (rendered inside the production image with `scripts/kit-render.ts`, since macOS ignores sharp's `fontfile`).
+
+**Part 3, next: the dashboard restyle**
+- The admin pages on `platform.css`: tokens, components, Instrument Sans; no studio colours in the chrome.
+- A phone-first agenda with a «Hoje» list (next appointment first, tap to call or WhatsApp, mark done or no-show).
+- Phone navigation that reaches everything: today the user menu is hidden under 720 px, so Settings carries the «Mais» links for now.
+- Acceptance: dashboard tests unchanged; screenshots at 390 and 1440 px of agenda, bookings, booking detail, services, team, settings, phone and share pages.
 
 ## 8. Remaining tasks
 
