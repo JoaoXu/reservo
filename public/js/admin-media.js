@@ -104,4 +104,29 @@
       });
     });
   });
+
+  // Focal point: tapping the photo places the point and moves the sliders (which
+  // also work alone, with the keyboard or without JavaScript). The dot is placed
+  // through the style object, which the CSP allows (no style attribute in markup).
+  document.querySelectorAll('.js-focal').forEach(function (form) {
+    var frame = form.querySelector('.focal-frame');
+    var dot = form.querySelector('.focal-dot');
+    var x = form.querySelector('input[name="x"]');
+    var y = form.querySelector('input[name="y"]');
+    if (!frame || !dot || !x || !y) return;
+    function place() { dot.style.left = x.value + '%'; dot.style.top = y.value + '%'; dot.hidden = false; }
+    function changed() { form.dispatchEvent(new CustomEvent('focalchange', { bubbles: true })); }
+    frame.addEventListener('click', function (e) {
+      var r = frame.getBoundingClientRect();
+      x.value = String(Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 100));
+      y.value = String(Math.round(Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * 100));
+      place();
+      changed();
+    });
+    x.addEventListener('input', place);
+    y.addEventListener('input', place);
+    x.addEventListener('change', changed);
+    y.addEventListener('change', changed);
+    place();
+  });
 })();

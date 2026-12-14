@@ -1,79 +1,195 @@
-// The visual site editor (phase 1 spike; grows into the phase 4 editor).
-// The draft page is shown in a same-origin frame (/?preview=1&edit=1), which
-// reports the section the owner taps. Its form, the same one the section page
-// uses (fields.ts), opens in a side panel on computers or a bottom sheet on
-// phones. Saving goes through the existing section save (saveSection: checked,
-// stored in the draft, undoable); the frame then reloads at that section.
-// Nothing here writes HTML in the browser: every form is rendered here.
-import { html, type SafeHtml } from '../../lib/html.ts';
-import { config } from '../../config.ts';
+// The visual site editor. The draft page is shown in a same-origin frame
+// (/<page>?preview=1&edit=1), which reports the section the owner taps. Its
+// form opens in the side panel on computers or in a bottom sheet on phones.
+// Everything saves through the existing handlers and domain functions:
+// section forms (saveSection: checked, kept in the draft, undoable), the
+// style and business forms (siteSave), and move, hide, duplicate, delete,
+// undo, add and publish (plain form posts with return=editor). Nothing here
+// writes HTML in the browser: every form is rendered on the server.
+import { html, raw, type SafeHtml } from '../../lib/html.ts';
 import { HttpError, htmlReply, type Ctx, type Reply } from '../../http/core.ts';
-import { SECTION_SPECS } from '../../domain/sections.ts';
+import { SECTION_SPECS, SECTION_TYPES, type Section } from '../../domain/sections.ts';
+import { undoable } from '../../domain/site-edit.ts';
 import type { Page } from '../../domain/tenants.ts';
-import { editorState } from './site.ts';
+import { businessTab, editorState, lookTab } from './site.ts';
 import { sources } from './pages.ts';
-import { sectionFields, sectionTypeName, variantName, variantSketch } from './fields.ts';
-import { csrfField, tr } from './layout.ts';
+import { sectionFields, sectionSummary, sectionTypeName, variantName, variantSketch, type FormSources } from './fields.ts';
+import { csrfField, flashFrom, tr } from './layout.ts';
 import { ASSET_VERSION } from '../layout.ts';
+import { mark } from '../brand.ts';
+import { focalControl } from './media.ts';
+import { mediaThumbUrl } from '../../domain/media.ts';
+
+type Tab = 'sections' | 'style' | 'business';
+
+const BACKGROUNDS: [NonNullable<Section['background']>, string, string][] = [
+  ['default', 'Página', 'Page'], ['surface', 'Suave', 'Soft'], ['accent', 'Destaque', 'Accent'], ['ink', 'Escuro', 'Dark'],
+];
+
+function pagePath(p: Page): string {
+  return p.slug ? `/${p.slug}` : '/';
+}
+
+/** One action on a section: its own small form (forms can't nest), returning to the editor. */
+function tool(ctx: Ctx, action: string, label: string, opts: { name?: string; value?: string; confirm?: string; danger?: boolean; icon?: string } = {}): SafeHtml {
+  return html`<form method="post" action="${action}"${opts.confirm ? html` data-confirm="${opts.confirm}"` : ''}>${csrfField(ctx)}
+    <input type="hidden" name="return" value="editor">${opts.name ? html`<input type="hidden" name="${opts.name}" value="${opts.value ?? ''}">` : ''}
+    <button type="submit" class="mc-btn mc-btn-sm ${opts.danger ? 'mc-btn-danger' : 'mc-btn-secondary'}">${opts.icon ? html`<span aria-hidden="true">${opts.icon}</span> ` : ''}${label}</button></form>`;
+}
+
+function sectionPanel(ctx: Ctx, page: Page, s: Section, i: number, src: FormSources, canUndo: boolean): SafeHtml {
+  const l = ctx.locale;
+  const spec = SECTION_SPECS[s.type];
+  const base = `/admin/site/pages/${page.id}/sections/${s.id}`;
+  const bg = s.background ?? 'default';
+  // The section's photos, each with its framing (a separate form: forms can't nest).
+  const photos = spec.fields.filter((f) => f.kind === 'photo')
+    .map((f) => src.media.find((m) => m.file === s.data[f.key]))
+    .filter((m) => m !== undefined);
+  // Thumbnails of the section's photos (single photos first, then a gallery's), for the layout sketches.
+  const own = [...photos, ...(Array.isArray(s.data.photos) ? (s.data.photos as unknown[]) : [])
+    .map((f) => src.media.find((m) => m.file === f)).filter((m) => m !== undefined)].map((m) => mediaThumbUrl(m));
+  return html`<section class="ed-section" data-for="${s.id}" hidden aria-labelledby="ed-h-${s.id}">
+  <header class="ed-section-head">
+    <button type="button" class="ed-back-outline mc-btn mc-btn-quiet mc-btn-sm" data-select="">← ${tr(l, 'Secções', 'Sections')}</button>
+    <h2 class="mc-h3" id="ed-h-${s.id}">${sectionTypeName(s.type, l)}</h2>
+  </header>
+  <div class="ed-tools" role="group" aria-label="${tr(l, 'Ações da secção', 'Section actions')}">
+    ${i > 0 ? tool(ctx, `${base}/move`, tr(l, 'Subir', 'Up'), { name: 'dir', value: 'up', icon: '↑' }) : ''}
+    ${i < page.sections.length - 1 ? tool(ctx, `${base}/move`, tr(l, 'Descer', 'Down'), { name: 'dir', value: 'down', icon: '↓' }) : ''}
+    ${tool(ctx, `${base}/duplicate`, tr(l, 'Duplicar', 'Duplicate'))}
+    ${tool(ctx, `${base}/toggle`, s.visible ? tr(l, 'Esconder', 'Hide') : tr(l, 'Mostrar', 'Show'))}
+    ${canUndo ? tool(ctx, `${base}/undo`, tr(l, 'Desfazer', 'Undo')) : ''}
+    ${tool(ctx, `${base}/delete`, tr(l, 'Apagar', 'Delete'), { name: 'confirm', value: '1', danger: true, confirm: tr(l, `Apagar a secção “${sectionTypeName(s.type, l)}”? Só sai do site quando publicar.`, `Delete the “${sectionTypeName(s.type, l)}” section? It leaves the site when you publish.`) })}
+  </div>
+  ${s.visible ? '' : html`<p class="mc-notice">${tr(l, 'Esta secção está escondida: não aparece no site.', 'This section is hidden: it isn’t shown on the site.')}</p>`}
+  <form method="post" action="${base}" class="form ed-form mc-stack" data-for="${s.id}">${csrfField(ctx)}
+    <input type="hidden" name="return" value="editor">
+    <input type="hidden" name="visible" value="${s.visible ? 'on' : ''}">
+    ${spec.variants.length > 1 ? html`<fieldset class="ed-group"><legend class="mc-label">${tr(l, 'Disposição', 'Layout')}</legend>
+      <div class="variant-choices">${spec.variants.map((v) => html`<label class="variant-choice">
+        <input type="radio" name="variant" value="${v}" ${s.variant === v ? 'checked' : ''}>${variantSketch(s.type, v, own)}<span>${variantName(s.type, v, l)}</span></label>`)}</div>
+    </fieldset>` : html`<input type="hidden" name="variant" value="${s.variant}">`}
+    <fieldset class="ed-group"><legend class="mc-label">${tr(l, 'Fundo', 'Background')}</legend>
+      <div class="ed-bgs">${BACKGROUNDS.map(([k, pt, en]) => html`<label class="ed-bg"><input type="radio" name="background" value="${k}" ${bg === k ? 'checked' : ''}><span class="ed-bg-swatch ed-bg-${k}" aria-hidden="true"></span><span>${tr(l, pt, en)}</span></label>`)}</div>
+    </fieldset>
+    ${sectionFields(ctx, s, src)}
+    <div class="ed-error mc-notice mc-notice-danger" role="alert" hidden><p>${tr(l, 'Não foi possível guardar:', 'Couldn’t save:')}</p><ul class="ed-problems"></ul></div>
+    <div class="ed-actions"><button class="mc-btn" type="submit">${tr(l, 'Guardar', 'Save')}</button></div>
+  </form>
+  ${photos.map((m, n) => html`<div class="ed-group ed-focal"><p class="mc-label">${photos.length > 1 ? tr(l, `Enquadramento da foto ${n + 1}`, `Framing of photo ${n + 1}`) : tr(l, 'Enquadramento da foto', 'Photo framing')}</p>
+    ${focalControl(ctx, m, { page: page.id, section: s.id })}</div>`)}
+</section>`;
+}
+
+function addPanel(ctx: Ctx, page: Page): SafeHtml {
+  const l = ctx.locale;
+  const types = SECTION_TYPES.filter((t) => !(page.slug === '' && t === 'hero' && page.sections.some((s) => s.type === 'hero')));
+  return html`<section class="ed-section" data-for="__add" hidden aria-labelledby="ed-h-add">
+  <header class="ed-section-head">
+    <button type="button" class="ed-back-outline mc-btn mc-btn-quiet mc-btn-sm" data-select="">← ${tr(l, 'Secções', 'Sections')}</button>
+    <h2 class="mc-h3" id="ed-h-add">${tr(l, 'Adicionar uma secção', 'Add a section')}</h2>
+  </header>
+  <p class="mc-hint">${tr(l, 'Entra no fim da página; depois pode mudá-la de lugar.', 'It goes at the end of the page; you can move it afterwards.')}</p>
+  <div class="ed-add-grid">${types.map((t) => html`<form method="post" action="/admin/site/pages/${page.id}/sections">${csrfField(ctx)}
+    <input type="hidden" name="return" value="editor"><input type="hidden" name="kind" value="${t}:${SECTION_SPECS[t].variants[0]}">
+    <button type="submit" class="ed-add">${variantSketch(t, SECTION_SPECS[t].variants[0])}<span>${sectionTypeName(t, l)}</span></button></form>`)}</div>
+</section>`;
+}
 
 export async function editorPage(ctx: Ctx): Promise<Reply> {
-  // A spike until phase 4: kept off production.
-  if (config.isProd) throw new HttpError(404, 'Not found');
+  if (!ctx.tenant) throw new HttpError(404, 'Not found');
   ctx.framesOwnOrigin = true;
   const l = ctx.locale;
   const state = await editorState(ctx);
-  const page: Page = state.site.pages.find((p) => p.id === (ctx.query.get('page') ?? 'home')) ?? state.site.pages[0];
-  const src = await sources(ctx, state.site);
-  const frameSrc = `${page.slug ? `/${page.slug}` : '/'}?preview=1&edit=1`;
+  const t = state.t;
+  const page: Page = state.site.pages.find((p) => p.id === ctx.query.get('page')) ?? state.site.pages[0];
+  const tab: Tab = (['sections', 'style', 'business'] as const).find((x) => x === ctx.query.get('tab')) ?? 'sections';
+  const selected = ctx.query.get('s') ?? '';
+  const [src, canUndo, look] = await Promise.all([sources(ctx, state.site), undoable(t.id, page.sections.map((s) => s.id)), lookTab(ctx, t, state.site, {})]);
+  const flash = flashFrom(ctx);
+  const changes = state.draft?.changes ?? 0;
+  // The preview shows the site in its main language: the fields typed first, and mirrored live.
+  const lang = t.default_locale === 'en' ? 'en' : 'pt';
+  const th = t.theme;
+  const hex = (v: string | undefined, d: string) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
+  // Background swatches in the business's own colours (values validated hex), in the nonce'd block.
+  const swatches = `.ed-bg-default{background:${hex(th.paper, '#ffffff')}}.ed-bg-surface{background:${hex(th.soft, '#eeeeee')}}.ed-bg-accent{background:${hex(th.accent, '#555555')}}.ed-bg-ink{background:${hex(th.ink, '#111111')}}`;
 
-  const forms: SafeHtml[] = page.sections.map((s) => {
-    const spec = SECTION_SPECS[s.type];
-    return html`<form method="post" action="/admin/site/pages/${page.id}/sections/${s.id}" class="form ed-form" data-for="${s.id}" hidden>${csrfField(ctx)}
-      <header class="ed-form-head"><h2>${sectionTypeName(s.type, l)}</h2>
-        <button type="button" class="ed-close" aria-label="${tr(l, 'Fechar', 'Close')}">×</button></header>
-      ${spec.variants.length > 1 ? html`<fieldset><legend>${tr(l, 'Disposição', 'Layout')}</legend>
-        <div class="variant-choices">${spec.variants.map((v) => html`<label class="variant-choice">
-          <input type="radio" name="variant" value="${v}" ${s.variant === v ? 'checked' : ''}>${variantSketch(s.type, v)}<span>${variantName(s.type, v, l)}</span></label>`)}</div>
-      </fieldset>` : html`<input type="hidden" name="variant" value="${s.variant}">`}
-      <label class="check"><input type="checkbox" name="visible" ${s.visible ? 'checked' : ''}> ${tr(l, 'Mostrar no site', 'Show on the site')}</label>
-      ${sectionFields(ctx, s, src)}
-      <p class="ed-error" role="alert" hidden>${tr(l, 'Não foi possível guardar. Verifique os campos ou abra a', 'Couldn’t save. Check the fields or open the')} <a href="/admin/site/pages/${page.id}/sections/${s.id}">${tr(l, 'página da secção', 'section page')}</a>.</p>
-      <div class="ed-actions"><button class="btn" type="submit">${tr(l, 'Guardar', 'Save')}</button></div>
-    </form>`;
-  });
+  const outline = html`<div class="ed-outline">
+    ${state.site.pages.length > 1 ? html`<nav class="ed-pages" aria-label="${tr(l, 'Páginas', 'Pages')}">${state.site.pages.map((p) => html`<a href="/admin/site/editor?page=${p.id}" ${p.id === page.id ? raw('aria-current="page"') : ''}>${p.slug ? (l === 'en' && p.title_en ? p.title_en : p.title_pt) : tr(l, 'Início', 'Home')}</a>`)}</nav>` : ''}
+    <p class="mc-hint">${tr(l, 'Toque numa parte do site para a editar, ou escolha-a aqui.', 'Tap a part of the site to edit it, or pick it here.')}</p>
+    <ol class="ed-list">${page.sections.map((s) => html`<li><button type="button" data-select="${s.id}" class="${s.visible ? '' : 'is-hidden'}">
+      <span class="ed-list-name">${sectionTypeName(s.type, l)}</span><span class="ed-list-sub">${s.visible ? sectionSummary(s, l) : tr(l, 'Escondida', 'Hidden')}</span></button></li>`)}</ol>
+    <button type="button" class="mc-btn mc-btn-secondary mc-btn-block" data-select="__add">+ ${tr(l, 'Adicionar secção', 'Add section')}</button>
+    <p class="mc-hint"><a href="/admin/site?s=pages">${tr(l, 'Páginas e histórico de versões', 'Pages and version history')}</a></p>
+  </div>`;
 
+  const paneError = html`<p class="ed-error mc-notice mc-notice-danger" role="alert" hidden>${tr(l, 'Não foi possível guardar. Verifique os campos e tente de novo.', 'Couldn’t save. Check the fields and try again.')}</p>`;
   const body = html`<!doctype html>
-<html lang="${l === 'en' ? 'en' : 'pt-PT'}">
+<html lang="${l === 'en' ? 'en' : 'pt-PT'}" class="mc">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex">
-<title>${tr(l, 'Editar o site', 'Edit the site')} | ${state.t.name}</title>
+<title>${tr(l, 'Editar o site', 'Edit the site')} | ${t.name}</title>
+<link rel="preload" href="/static/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/css/admin.css?v=${ASSET_VERSION}">
+<link rel="stylesheet" href="/static/css/platform.css?v=${ASSET_VERSION}">
 <link rel="stylesheet" href="/static/css/editor.css?v=${ASSET_VERSION}">
+<style nonce="${ctx.nonce}">${swatches}</style>
 </head>
-<body class="ed">
+<body class="ed" data-lang="${lang}" data-tab="${tab}" data-selected="${selected}" data-saving="${tr(l, 'A guardar…', 'Saving…')}" data-saved="${tr(l, 'Guardado no rascunho', 'Saved to draft')}" data-failed="${tr(l, 'Não guardado', 'Not saved')}" data-edit-label="${tr(l, 'Editar', 'Edit')}">
 <header class="ed-top">
-  <a class="ed-back" href="/admin/site">← ${tr(l, 'Painel', 'Dashboard')}</a>
-  <p class="ed-name">${state.t.name}</p>
-  <p class="ed-status" role="status" aria-live="polite">${state.draft ? tr(l, 'Rascunho por publicar', 'Unpublished draft') : tr(l, 'Tudo publicado', 'All published')}</p>
-  <div class="ed-device" role="group" aria-label="${tr(l, 'Pré-visualizar em', 'Preview on')}">
+  <a class="ed-back mc-btn mc-btn-quiet mc-btn-sm" href="/admin">← <span class="ed-back-text">${tr(l, 'Painel', 'Dashboard')}</span></a>
+  <span class="ed-brand">${mark()}<span class="ed-name">${t.name}</span></span>
+  <p class="ed-status" role="status" aria-live="polite">${changes ? tr(l, `${changes} ${changes === 1 ? 'alteração' : 'alterações'} por publicar`, `${changes} unpublished ${changes === 1 ? 'change' : 'changes'}`) : tr(l, 'Tudo publicado', 'All published')}</p>
+  <div class="mc-segmented ed-device" role="group" aria-label="${tr(l, 'Pré-visualizar em', 'Preview on')}">
     <button type="button" data-device="desktop" aria-pressed="true">${tr(l, 'Computador', 'Desktop')}</button>
     <button type="button" data-device="phone" aria-pressed="false">${tr(l, 'Telemóvel', 'Phone')}</button>
   </div>
-  <a class="btn btn-small" href="/admin/site">${tr(l, 'Publicar', 'Publish')}</a>
+  <a class="mc-btn mc-btn-secondary mc-btn-sm ed-view" href="${pagePath(page)}?preview=1&amp;lang=${lang}" target="_blank" rel="noopener">${tr(l, 'Ver', 'View')}</a>
+  <button type="button" class="mc-btn mc-btn-sm" data-open="publish" ${changes ? '' : 'disabled'}>${tr(l, 'Publicar', 'Publish')}</button>
 </header>
 <div class="ed-body">
-  <aside class="ed-panel" aria-label="${tr(l, 'Secções', 'Sections')}">
-    <div class="ed-outline">
-      <h2>${tr(l, 'Secções', 'Sections')}</h2>
-      <p class="muted">${tr(l, 'Toque numa secção do site, ou escolha-a aqui.', 'Tap a section of the site, or pick it here.')}</p>
-      <ol>${page.sections.map((s) => html`<li><button type="button" data-select="${s.id}">${sectionTypeName(s.type, l)}${s.visible ? '' : html` <span class="muted">(${tr(l, 'escondida', 'hidden')})</span>`}</button></li>`)}</ol>
+  <aside class="ed-panel" aria-label="${tr(l, 'Editor', 'Editor')}">
+    <div class="ed-grip" aria-hidden="true"><span class="mc-sheet-handle"></span></div>
+    <nav class="mc-tabs ed-tabs" role="tablist">
+      <button type="button" role="tab" data-tab="sections" aria-selected="${tab === 'sections'}">${tr(l, 'Secções', 'Sections')}</button>
+      <button type="button" role="tab" data-tab="style" aria-selected="${tab === 'style'}">${tr(l, 'Estilo', 'Style')}</button>
+      <button type="button" role="tab" data-tab="business" aria-selected="${tab === 'business'}">${tr(l, 'Negócio', 'Business')}</button>
+    </nav>
+    <div class="ed-pane" data-pane="sections">
+      ${outline}
+      ${page.sections.map((s, i) => sectionPanel(ctx, page, s, i, src, canUndo.has(s.id)))}
+      ${addPanel(ctx, page)}
     </div>
-    <div class="ed-forms">${forms}</div>
+    <div class="ed-pane ed-pane-form" data-pane="style" hidden>${paneError}${look}</div>
+    <div class="ed-pane ed-pane-form" data-pane="business" hidden>
+      ${paneError}${businessTab(ctx, t, {})}
+      <div class="mc-stack ed-links">
+        <p class="mc-label">${tr(l, 'Também no site, editados no painel', 'Also on the site, edited in the dashboard')}</p>
+        <a href="/admin/services">${tr(l, 'Serviços e preços', 'Services and prices')}</a>
+        <a href="/admin/team">${tr(l, 'Equipa e horários', 'Team and hours')}</a>
+        <a href="/admin/media">${tr(l, 'Fotos', 'Photos')}</a>
+        <p class="mc-hint">${tr(l, 'Estes dados também mudam as marcações.', 'These also change booking.')}</p>
+      </div>
+    </div>
   </aside>
-  <div class="ed-stage"><iframe class="ed-frame" src="${frameSrc}" title="${tr(l, 'Pré-visualização do rascunho', 'Draft preview')}"></iframe></div>
+  <div class="ed-stage"><iframe class="ed-frame" src="${pagePath(page)}?preview=1&amp;edit=1&amp;lang=${lang}${selected ? `#mc-${selected}` : ''}" title="${tr(l, 'Pré-visualização do rascunho', 'Draft preview')}"></iframe></div>
 </div>
+<dialog class="mc-dialog" id="publish" aria-labelledby="publish-title">
+  <form method="post" action="/admin/site/publish">${csrfField(ctx)}<input type="hidden" name="return" value="editor">
+    <div class="mc-dialog-body">
+      <h2 class="mc-h2" id="publish-title">${tr(l, 'Publicar o site?', 'Publish the site?')}</h2>
+      <p>${tr(l, `${changes} ${changes === 1 ? 'alteração passa a estar visível' : 'alterações passam a estar visíveis'} para os seus clientes.`, `${changes} ${changes === 1 ? 'change becomes' : 'changes become'} visible to your customers.`)}</p>
+      <p class="mc-hint">${tr(l, 'Pode voltar a uma versão anterior no histórico, a qualquer momento.', 'You can go back to an earlier version in the history at any time.')}</p>
+    </div>
+    <div class="mc-dialog-actions"><button type="button" class="mc-btn mc-btn-quiet" data-close>${tr(l, 'Cancelar', 'Cancel')}</button><button type="submit" class="mc-btn">${tr(l, 'Publicar', 'Publish')}</button></div>
+  </form>
+</dialog>
+${flash ? html`<p class="mc-toast ed-toast" role="status">${flash.text}</p>` : ''}
+<script src="/static/js/admin.js?v=${ASSET_VERSION}" defer></script>
 <script src="/static/js/admin-media.js?v=${ASSET_VERSION}" defer></script>
 <script src="/static/js/editor.js?v=${ASSET_VERSION}" defer></script>
 </body>

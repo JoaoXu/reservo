@@ -183,7 +183,7 @@ pre.copy.copied { outline: 2px solid var(--ink); }
 /* Photos: library, upload, pickers */
 .upload { display: grid; gap: 10px; justify-items: start; margin: 8px 0 20px; }
 .upload-status { list-style: none; margin: 0; padding: 0; font-size: 0.92rem; display: grid; gap: 4px; }
-.media-grid, .gallery-pick { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.media-grid, .gallery-pick { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; align-items: start; }
 .media-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: grid; }
 .media-card img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: var(--soft); }
 .media-meta { display: grid; gap: 6px; padding: 10px 12px 12px; font-size: 0.9rem; }
@@ -386,3 +386,15 @@ form.panel { margin-top: 24px; }
 /* Refunds on the booking page */
 .refund-form { margin-top: 8px; }
 .refund-failed { color: var(--danger, #a3261b); font-weight: 600; }
+
+/* Focal point of a photo (library and site editor) */
+.media-focal summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; padding: 4px 0; }
+.focal { display: grid; gap: 8px; margin-top: 6px; }
+.focal-frame { position: relative; cursor: crosshair; line-height: 0; border-radius: 8px; overflow: hidden; background: var(--soft); }
+.focal-frame img { width: 100%; height: auto; display: block; }
+.media-card .focal-frame img { aspect-ratio: auto; object-fit: initial; }
+.focal-dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55), inset 0 0 0 2px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.focal-dot[hidden] { display: none; }
+.focal-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.focal-sliders label { display: grid; gap: 2px; font-size: 0.85rem; }
+.focal-sliders input { width: 100%; }

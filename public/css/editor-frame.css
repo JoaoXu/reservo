@@ -4,3 +4,6 @@
 @media (hover: hover) { [data-mc-section]:hover { outline-color: rgb(14 79 76 / 0.45); } }
 [data-mc-section].mc-selected { outline: 3px solid #0e4f4c; outline-offset: -3px; }
 @media (prefers-reduced-motion: reduce) { [data-mc-section] { transition: none; } }
+[data-mc-section] { position: relative; }
+.mc-chip { position: absolute; top: 10px; right: 10px; z-index: 6; padding: 8px 14px; min-height: 36px; border: 0; border-radius: 999px;
+  background: #15171a; color: #fbfbfa; font: 600 0.8125rem/1 system-ui, -apple-system, sans-serif; box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); }

@@ -93,7 +93,7 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 | 1 | Quick fixes and spikes | ✅ | Spikes work in desktop Chromium and in WebKit at iPhone size; the screenshot script runs; the home page makes no false claim |
 | 2 | Foundations: platform tokens and components, wordmark, schema v2, conversion of all sites, focal-point migration, SEO and sharing head, OG image | ✅ | All sites on the new pipeline, old renderer deleted; WhatsApp link preview; no inline styles; tests pass |
 | 3 | Site design: 5 directions (Organic, Soft, Dark, Editorial, Minimal), ~26 layouts, 8 font pairings, ~15 palettes plus accent, content rules, booking restyle, 5 fixtures, demos rebuilt | ✅ (Lighthouse measurement moved to phase 9) | No overflow at 9 widths and no empty blocks in any fixture and direction; directions read as different brands; Lighthouse on phone at least 90 for performance and 95 for accessibility |
-| 4 | Editor: panel or sheet over the live draft, layout thumbnails, image (focal point), button and business panels, undo, history, publish dialog | ⬜ | Hero photo, headline, palette and a layout changed on a phone and published without help; live site unchanged before Publish |
+| 4 | Editor: panel or sheet over the live draft, layout thumbnails, image (focal point), button and business panels, undo, history, publish dialog | ✅ (the founder's own iPhone run is still to do) | Hero photo, headline, palette and a layout changed on a phone and published without help; live site unchanged before Publish |
 | 5 | Creation flow: email first, three proposals plus nudges, checklist (paste a price list), optional address, publish, resumable links | ⬜ | Three proposals within 60 seconds on a phone; an email link resumes the draft (including from the Instagram in-app browser) |
 | 6 | Owner app: dashboard on `platform.css`, phone-first agenda, installable app with push, calendar feed, sharing kit | ⬜ | Push arrives within 10 seconds; the calendar feed works; the QR code scans; dashboard tests unchanged |
 | 7 | Customer rescheduling | ⬜ | Tests: inside and outside the window, race, payment kept, cross-tenant |
@@ -271,18 +271,67 @@ Demos: reviews removed (no invented testimonials); Esmalte palette is rose (was 
 
 **Not yet done:** a Lighthouse measurement (phase 9).
 
+### Phase 4: the editor (done 14 Dec 2026)
+
+**What the owner gets** (`/admin/site/editor`, the dashboard's «Site» link and the onboarding checklist):
+- **Computer:** top bar (back, name, «N alterações por publicar», computer/phone preview, «Ver», «Publicar»), a 360 px panel with three tabs (Secções, Estilo, Negócio), and the draft page in a frame.
+- **Phone:** the draft fills the screen; the panel is a bottom sheet that rests as a tab bar and opens to 62%. Each section has an «Editar» chip (touch screens only).
+- **Selecting:** tap a section in the preview or pick it from the outline. The preview outlines it and, on phones, scrolls it above the sheet.
+- **Section panel:**
+  - actions: up, down, duplicate, hide, undo (when there is something to undo), delete (with confirmation);
+  - layout choices as sketches that show the section's own photos;
+  - background (page, soft, accent, dark) in the business's colours;
+  - the section's fields, with the bilingual fields stacked;
+  - «Enquadramento da foto» for each photo in the section.
+- **Saving:**
+  - typing mirrors headline, intro, title and body into the preview at once;
+  - «Guardar» saves in place, and the preview reloads at the same section;
+  - a layout or background change saves at once;
+  - refused saves list the problems inside the panel.
+- **Style and Business tabs:** the existing direction, font, palette and business forms, saved in place, with a sticky save button.
+- **Add a section:** sketches of every type; it goes to the end of the page.
+- **Publish:** a dialog with the number of changes. Status, button and dialog update after every save.
+- **Photo framing (focal point):** in the editor and in the photo library (`/admin/media`, «Enquadramento»). Tap the photo or use the two sliders (which work without JavaScript). It belongs to the photo, so it applies at once wherever the photo is used, the live site included (the hint says so).
+- **Preview language:** the site's main language (`lang=` on the frame). It no longer follows the browser, and a preview never sets the visitor's language cookie.
+
+**Architecture:**
+- `src/web/admin/editor.ts` renders every form on the server; `public/js/editor.js` only switches panes, posts forms with `fetch` and copies text back (no `innerHTML`).
+- Structural actions are ordinary form posts with `return=editor`; `editorReturn()` in `pages.ts` sends them back to `/admin/site/editor?page=&s=&ok=`.
+- New: `duplicateSection` (`site-edit.ts`), `POST /admin/site/pages/:pid/sections/:sid/duplicate`, `background` saved by `sectionSave`, `POST /admin/media/focal` (`mediaFocal`, `focalControl` in `media.ts`), `variantSketch(type, variant, photos)`.
+- `editor-frame.js` scrolls only its own window: `scrollIntoView` also scrolled the editor around the frame on iPhone.
+- `ASSET_VERSION` is 18 (new editor CSS and JS).
+
+**Verification:**
+- 69/69 tests, typecheck clean. New or extended tests: editor markup, duplicate and background with `return=editor`, publish back to the editor, focal point through the route (library and editor returns, a foreign file 404, a bad value 400, no change without a session).
+- `scripts/editor-shots.ts` (new, dev only) walks the editor on an iPhone 13 (WebKit, touch) and on a computer (Chromium) and saves `.playwright-mcp/shots/phase4/editor-*.png`. It fails on horizontal overflow, a missing chip or sheet state, or the editor page scrolling. The last run reported no problems.
+- Reviewed by eye: phone tab bar, chip tap to the section panel, back to the outline, Style tab, lowered sheet; computer outline, hero with live typing, layout change saved and shown, About panel, add grid, Style, Business, phone-width preview, publish dialog, tablet; framing in the editor and the library; layout sketches with the hero photo.
+- Fixed after review:
+  - preview in English on an English browser;
+  - top-bar status pushed up by a paragraph margin;
+  - dashboard fieldset cards inside the panel;
+  - side-by-side bilingual fields;
+  - radio dots over sketches and photos;
+  - «Desfazer» overflowing and its glyph missing from the UI font;
+  - frame not reloading after a save (only the hash changed);
+  - Publish staying disabled after the first save;
+  - the phone sheet dropping to the tab bar on «← Secções»;
+  - the selected section staying hidden behind the sheet;
+  - the editor page scrolling on iPhone;
+  - stuck phone preview at tablet width;
+  - stretched photo-library cards;
+  - «visível» to «visíveis» in the plural.
+
+**Still to do for phase 4:** the founder's own run on an iPhone (change the hero photo, the headline, the palette and one layout, then publish). It can't be done from the dev machine; do it when phase 4 is released, or over the LAN.
+
 ## 8. Remaining tasks
 
-Phases 4 to 9 (section 6). Next: **phase 4, the editor.** It builds on the phase 1 spike (`src/web/admin/editor.ts`, `public/js/editor*.js`), to be turned into the real editor:
-- design panel (direction, palette, font) with thumbnails;
-- section background choice;
-- layout thumbnails with the owner's content;
-- image panel with focal point (`setFocalPoint`);
-- outline, add, move, duplicate, hide and delete;
-- undo (existing `undoSection`) and the publish dialog;
-- shorter sheet height on phones and stacked bilingual fields;
-- pt and en strings;
-- remove the production 404 guard.
+Phases 5 to 9 (section 6). Next: **phase 5, the creation flow** (`src/web/signup.ts`, `src/domain/signup.ts`, `presets.ts`):
+- email first; every emailed link resumes the draft or signs in (the in-app browser problem);
+- step 1 asks only name, trade, town, email and one phone (WhatsApp the same by default), and the address is optional («Trabalho em casa / Vou a casa das clientes»);
+- three proposals of the owner's own site right after step 1 (far apart; look good with no photos), swipeable on phones, with the nudges «mais calmo / mais forte / mais claro / mais escuro»;
+- then the editor with a checklist: services (paste a price list such as «Gel 25€ 60min», parsed by simple rules and checked before saving), team and hours, photos, contact;
+- publish: terms and data agreement, verification;
+- test inside an Instagram-like in-app browser (separate cookie jar) with Playwright.
 
 ## 9. How to run and verify locally
 
@@ -294,6 +343,7 @@ DATABASE_URL=postgres://postgres:reservo@127.0.0.1:5432/reservo PORT=3000 node -
 # Maré at http://localhost:3000 (dashboard /admin, demo@reservo.pt / mare-demo-2026),
 # Esmalte at esmalte.localhost:3000, Navalha at navalha.localhost:3000, platform at app.localhost:3000.
 npm run shots -- --label <phase>        # screenshots + overflow report
+node --disable-warning=ExperimentalWarning scripts/editor-shots.ts --label <phase>   # editor walk-through, iPhone WebKit + desktop
 DATABASE_URL=postgres://postgres:reservo@127.0.0.1:5432/reservo_test npm test
 npm run typecheck
 ```

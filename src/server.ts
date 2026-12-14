@@ -40,9 +40,9 @@ import {
   requireFounder,
 } from './web/ops.ts';
 import {
-  pageEditor, pageSave, sectionAdd, sectionChooser, sectionDelete, sectionDeleteConfirm, sectionEditor, sectionMove, sectionSave, sectionToggle, sectionUndo,
+  pageEditor, pageSave, sectionAdd, sectionChooser, sectionDelete, sectionDeleteConfirm, sectionEditor, sectionMove, sectionSave, sectionToggle, sectionDuplicate, sectionUndo,
 } from './web/admin/pages.ts';
-import { localMedia, mediaDelete, mediaPage, mediaSave, mediaUpload, ownerUpload } from './web/admin/media.ts';
+import { localMedia, mediaDelete, mediaFocal, mediaPage, mediaSave, mediaUpload, ownerUpload } from './web/admin/media.ts';
 import { customerErase, customersCsv, customersPage } from './web/admin/customers.ts';
 import { sitePage } from './web/layout.ts';
 
@@ -160,6 +160,7 @@ const site = new Router()
   .post('/admin/time-off/:id/delete', a(timeOffDelete))
   .get('/admin/media', o((ctx) => mediaPage(ctx)))
   .post('/admin/media/upload', ownerUpload(mediaUpload))
+  .post('/admin/media/focal', o(mediaFocal))
   .post('/admin/media/:id/delete', o(mediaDelete))
   .post('/admin/media/:id', o(mediaSave))
   .get('/admin/site', o((ctx) => siteAdminPage(ctx)))
@@ -181,6 +182,7 @@ const site = new Router()
   .post('/admin/site/pages/:pid/sections/:sid/move', o(sectionMove))
   .post('/admin/site/pages/:pid/sections/:sid/toggle', o(sectionToggle))
   .post('/admin/site/pages/:pid/sections/:sid/undo', o(sectionUndo))
+  .post('/admin/site/pages/:pid/sections/:sid/duplicate', o(sectionDuplicate))
   .get('/admin/site/pages/:pid/sections/:sid/delete', o(sectionDeleteConfirm))
   .post('/admin/site/pages/:pid/sections/:sid/delete', o(sectionDelete))
   .get('/admin/settings', o((ctx) => settingsPage(ctx)))
@@ -252,7 +254,8 @@ function errorPage(ctx: Ctx, status: number, message: string): Reply {
 function chooseLocale(ctx: Ctx): { locale: 'pt' | 'en'; setCookie?: string } {
   const fallback = ctx.tenant?.default_locale ?? 'pt';
   const q = ctx.query.get('lang');
-  if (q === 'pt' || q === 'en') return { locale: q, setCookie: cookie('lang', q, { maxAge: 31536000, secure: isSecureRequest(ctx.req), httpOnly: false }) };
+  // A draft preview (the editor's frame) shows a language without making it the visitor's choice.
+  if (q === 'pt' || q === 'en') return { locale: q, setCookie: ctx.query.has('preview') ? undefined : cookie('lang', q, { maxAge: 31536000, secure: isSecureRequest(ctx.req), httpOnly: false }) };
   if (ctx.cookies.lang) return { locale: pickLocale(ctx.cookies.lang, fallback) };
   // First visit: tourists whose browser isn't Portuguese get English.
   const al = String(ctx.req.headers['accept-language'] ?? '').toLowerCase();

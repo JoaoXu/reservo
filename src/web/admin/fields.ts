@@ -109,12 +109,28 @@ const SKETCHES: Record<string, Shape[]> = {
   'video.embed': [H(6, 5, 18), P(6, 11, 52, 26), ['b', 28, 19, 8, 10] as Shape],
 };
 
-export function variantSketch(type: SectionType, variant: string): SafeHtml {
+// Sections whose photo blocks are the section's own photos (elsewhere a 'p' block is a bar or a button).
+const PHOTO_SKETCHES = new Set<SectionType>(['hero', 'about', 'text_image', 'gallery']);
+let sketchSeq = 0;
+const attr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+/**
+ * A tiny drawing of a section layout. Given the section's photos (thumbnail URLs),
+ * its photo blocks show them, so each layout choice previews the owner's own pictures.
+ */
+export function variantSketch(type: SectionType, variant: string, photos: string[] = []): SafeHtml {
   const shapes = SKETCHES[`${type}.${variant}`] ?? [];
-  const svg = shapes.map(([k, x, y, w, h]) =>
-    k === 't' ? `<rect class="sk-t" x="${x}" y="${y}" width="${w}" height="1.6" rx="0.8"/>`
-      : k === 'h' ? `<rect class="sk-h" x="${x}" y="${y}" width="${w}" height="2.8" rx="1"/>`
-        : `<rect class="sk-${k}" x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5"/>`).join('');
+  const own = PHOTO_SKETCHES.has(type) ? photos : [];
+  let next = 0;
+  const svg = shapes.map(([k, x, y, w, h]) => {
+    if (k === 't') return `<rect class="sk-t" x="${x}" y="${y}" width="${w}" height="1.6" rx="0.8"/>`;
+    if (k === 'h') return `<rect class="sk-h" x="${x}" y="${y}" width="${w}" height="2.8" rx="1"/>`;
+    const url = k === 'p' && own.length ? own[next++ % own.length] : '';
+    if (!url) return `<rect class="sk-${k}" x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5"/>`;
+    const id = `skc${++sketchSeq}`;
+    return `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5"/></clipPath>`
+      + `<image class="sk-img" href="${attr(url)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/>`;
+  }).join('');
   return raw(`<svg class="sketch" viewBox="0 0 64 40" aria-hidden="true" focusable="false"><rect class="sk-bg" width="64" height="40" rx="3"/>${svg}</svg>`);
 }
 

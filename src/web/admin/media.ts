@@ -8,7 +8,8 @@ import { isUuid } from '../../lib/validate.ts';
 import { config } from '../../config.ts';
 import { HttpError, checkSameOrigin, htmlReply, jsonReply, readBody, redirect, type Ctx, type Handler, type Reply } from '../../http/core.ts';
 import { readMultipart } from '../../http/multipart.ts';
-import { MediaError, STORED_RE, addMedia, deleteMedia, listMedia, mediaThumbUrl, readLocal, setMediaAlt, type Media } from '../../domain/media.ts';
+import { ID_RE } from './site.ts';
+import { MediaError, STORED_RE, addMedia, deleteMedia, listMedia, mediaThumbUrl, readLocal, setFocalPoint, setMediaAlt, type Media } from '../../domain/media.ts';
 import { adminPage, csrfField, flashFrom, tr } from './layout.ts';
 
 const FILES_PER_REQUEST = 10;
@@ -103,6 +104,7 @@ export async function mediaPage(ctx: Ctx, error = ''): Promise<Reply> {
         <label>${tr(l, 'Descrição (EN)', 'Description (EN)')}<input name="alt_en" maxlength="200" value="${m.alt_en}"></label>
         <button class="btn btn-small btn-quiet" type="submit">${tr(l, 'Guardar', 'Save')}</button>
       </form>
+      <details class="media-focal"><summary>${tr(l, 'Enquadramento', 'Framing')}</summary>${focalControl(ctx, m)}</details>
       <form method="post" action="/admin/media/${m.id}/delete">${csrfField(ctx)}<button class="linklike danger" type="submit">${tr(l, 'Apagar', 'Delete')}</button></form>
     </div>
   </li>`)}</ul>` : html`<p class="empty">${tr(l, 'Ainda não há fotos.', 'No photos yet.')}</p>`}`;
@@ -114,6 +116,39 @@ export async function mediaSave(ctx: Ctx): Promise<Reply> {
   const body = await readBody(ctx);
   const clean = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
   if (!(await setMediaAlt(ctx.tenant!.id, ctx.params.id, { pt: clean(body.alt_pt), en: clean(body.alt_en) }))) throw new HttpError(404, 'Not found');
+  return redirect('/admin/media?ok=saved');
+}
+
+/**
+ * The focal point of a photo: the spot that stays in view wherever the photo is
+ * cropped (cover, gallery tiles, team). Two sliders work without JavaScript;
+ * with it, tapping the photo places the point (public/js/admin-media.js).
+ * It belongs to the photo, so it applies at once wherever the photo is used.
+ */
+export function focalControl(ctx: Ctx, m: Media, back?: { page: string; section: string }): SafeHtml {
+  const l = ctx.locale;
+  return html`<form method="post" action="/admin/media/focal" class="focal js-focal">${csrfField(ctx)}
+    <input type="hidden" name="file" value="${m.file}">
+    ${back ? html`<input type="hidden" name="return" value="editor"><input type="hidden" name="page" value="${back.page}"><input type="hidden" name="s" value="${back.section}">` : ''}
+    <div class="focal-frame"><img src="${mediaThumbUrl(m)}" alt="${tr(l, 'Toque no ponto principal da foto', 'Tap the main point of the photo')}" width="${m.width}" height="${m.height}"><span class="focal-dot" aria-hidden="true" hidden></span></div>
+    <small class="muted">${tr(l, 'Escolha o ponto que deve ficar sempre à vista quando a foto é cortada. Aplica-se logo em todo o site, também no publicado.', 'Choose the spot that must stay in view when the photo is cropped. It applies at once across the site, the live one included.')}</small>
+    <div class="focal-sliders">
+      <label>${tr(l, 'Horizontal', 'Horizontal')}<input type="range" name="x" min="0" max="100" step="1" value="${m.focal_x ?? 50}"></label>
+      <label>${tr(l, 'Vertical', 'Vertical')}<input type="range" name="y" min="0" max="100" step="1" value="${m.focal_y ?? 50}"></label>
+    </div>
+    <button class="btn btn-small btn-quiet focal-save" type="submit">${tr(l, 'Guardar enquadramento', 'Save framing')}</button>
+  </form>`;
+}
+
+/** POST /admin/media/focal: sets a photo's focal point (only this business's photos). */
+export async function mediaFocal(ctx: Ctx): Promise<Reply> {
+  const body = await readBody(ctx);
+  const x = Number(body.x), y = Number(body.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new HttpError(400, 'Bad request');
+  if (!(await setFocalPoint(ctx.tenant!.id, String(body.file ?? ''), x, y))) throw new HttpError(404, 'Not found');
+  if (body.return === 'editor' && ID_RE.test(String(body.page)) && ID_RE.test(String(body.s))) {
+    return redirect(`/admin/site/editor?page=${encodeURIComponent(String(body.page))}&s=${encodeURIComponent(String(body.s))}&ok=saved`);
+  }
   return redirect('/admin/media?ok=saved');
 }
 

@@ -1,41 +1,119 @@
-/* Site editor (phase 1 spike). Desktop: panel left, draft page right.
-   Phone: the draft page fills the screen; a section's form opens as a bottom sheet. */
+/* The visual site editor, on the platform design system (platform.css).
+   Computers: a 360 px panel on the left, the draft page on the right.
+   Phones: the draft page fills the screen; the panel is a bottom sheet that
+   rests as a tab bar (peek) and opens to edit. */
 html, body.ed { height: 100%; }
-body.ed { margin: 0; display: flex; flex-direction: column; background: #f2f2ef; color: #15171a; overflow: hidden; }
-.ed-top { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: #fbfbfa; border-bottom: 1px solid #e2e1dc; flex: none; }
-.ed-back { color: inherit; text-decoration: none; font-weight: 600; }
-.ed-name { margin: 0; font-weight: 600; }
-.ed-status { margin: 0 auto 0 0; color: #5c6066; font-size: 0.9rem; }
-.ed-device { display: flex; border: 1px solid #e2e1dc; border-radius: 6px; overflow: hidden; }
-.ed-device button { border: 0; background: none; padding: 6px 12px; font: inherit; cursor: pointer; color: #5c6066; }
-.ed-device button[aria-pressed="true"] { background: #15171a; color: #fbfbfa; }
-.ed-body { flex: 1; display: flex; min-height: 0; }
-.ed-panel { width: 360px; flex: none; background: #fbfbfa; border-right: 1px solid #e2e1dc; overflow-y: auto; padding: 16px; }
-.ed-panel h2 { font-size: 1.05rem; margin: 0 0 4px; }
-.ed-outline ol { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 4px; }
-.ed-outline button { width: 100%; text-align: left; border: 1px solid transparent; background: none; padding: 10px 12px; border-radius: 6px; font: inherit; cursor: pointer; color: inherit; }
-.ed-outline button:hover { background: #f2f2ef; }
-.ed-outline button[aria-current="true"] { border-color: #0e4f4c; background: #eef4f3; }
-.ed-panel.has-form .ed-outline { display: none; }
-.ed-form { display: grid; gap: 14px; }
-.ed-form-head { display: flex; align-items: center; justify-content: space-between; }
-.ed-close { border: 0; background: none; font-size: 1.6rem; line-height: 1; cursor: pointer; padding: 4px 8px; color: #5c6066; }
-.ed-actions { position: sticky; bottom: -16px; background: #fbfbfa; padding: 12px 0 16px; border-top: 1px solid #e2e1dc; }
-.ed-error { color: #a3241b; margin: 0; }
-.ed-stage { flex: 1; display: flex; justify-content: center; min-width: 0; background: #e9e9e5; }
-.ed-frame { border: 0; width: 100%; height: 100%; background: #fff; }
-.device-phone .ed-frame { width: 390px; margin: 16px 0; height: calc(100% - 32px); border-radius: 18px; box-shadow: 0 0 0 1px #d6d5cf; }
+body.ed { margin: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--mc-surface); color: var(--mc-ink); font-family: var(--mc-font); }
+.ed-top { display: flex; align-items: center; gap: var(--mc-s-3); padding: 8px 12px; background: var(--mc-paper); border-bottom: 1px solid var(--mc-line); flex: none; min-height: 56px; }
+.ed-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; min-width: 0; }
+.ed-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 22ch; }
+.ed-top .ed-status { margin: 0 auto 0 0; color: var(--mc-ink-2); font-size: var(--mc-t-13); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-body { flex: 1; display: flex; min-height: 0; position: relative; }
 
-@media (max-width: 767px) {
-  .ed-top { gap: 10px; padding: 8px 12px; }
-  .ed-name, .ed-device { display: none; }
-  .ed-body { position: relative; }
-  .ed-stage { background: #fff; }
-  /* The panel becomes a sheet over the bottom of the preview, shown when a section is chosen. */
-  .ed-panel { position: absolute; inset: auto 0 0 0; width: auto; max-height: 72%; border-right: 0; border-top: 1px solid #e2e1dc;
-    border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px rgb(0 0 0 / 0.12); transform: translateY(100%); transition: transform 200ms ease-out;
-    padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
-  .sheet-open .ed-panel { transform: none; }
-  .ed-outline { display: none; }
+/* Panel */
+.ed-panel { width: 360px; flex: none; background: var(--mc-paper); border-right: 1px solid var(--mc-line); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+.ed-grip { display: none; }
+.ed-tabs { position: sticky; top: 0; z-index: 2; background: var(--mc-paper); padding: 0 var(--mc-s-4); flex: none; }
+.ed-tabs button { flex: 1; }
+.ed-pane { padding: var(--mc-s-4); display: grid; gap: var(--mc-s-4); align-content: start; }
+.ed-pane[hidden] { display: none; }
+.ed-outline { display: grid; gap: var(--mc-s-3); }
+.ed-outline[hidden] { display: none; }
+.ed-pages { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-pages a { padding: 6px 10px; border-radius: var(--mc-r-pill); border: 1px solid var(--mc-line); color: var(--mc-ink); text-decoration: none; font-size: var(--mc-t-13); }
+.ed-pages a[aria-current="page"] { background: var(--mc-ink); border-color: var(--mc-ink); color: var(--mc-paper); }
+.ed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.ed-list button { width: 100%; display: grid; gap: 2px; text-align: left; border: 1px solid transparent; background: none; padding: 10px 12px; border-radius: var(--mc-r-control); font: inherit; color: inherit; cursor: pointer; min-height: 52px; }
+.ed-list button:hover { background: var(--mc-surface); }
+.ed-list button[aria-current="true"] { border-color: var(--mc-accent); background: var(--mc-accent-soft); }
+.ed-list-name { font-weight: 600; font-size: var(--mc-t-14); }
+.ed-list-sub { font-size: var(--mc-t-13); color: var(--mc-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-list .is-hidden .ed-list-name { color: var(--mc-ink-3); }
+
+.ed-section { display: grid; gap: var(--mc-s-4); }
+.ed-section[hidden] { display: none; }
+.ed-section-head { display: grid; gap: 4px; }
+.ed-back-outline { justify-self: start; padding-left: 0; }
+/* Section actions fill their rows evenly, however many there are */
+.ed-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-tools form { margin: 0; flex: 1 1 auto; display: grid; }
+.ed-tools form:has(.mc-btn-danger) { flex-grow: 0; }
+.ed-tools .mc-btn { padding-inline: 10px; }
+/* Section form groups: plain in the panel (the dashboard's fieldset card doesn't apply) */
+/* Form groups are plain in the panel: the dashboard's fieldset cards don't apply here */
+.ed .form fieldset { display: grid; gap: var(--mc-s-3); border: 0; padding: 0; margin: 0; background: none; border-radius: 0; box-shadow: none; }
+.ed .form fieldset > legend { padding: 0; margin-bottom: var(--mc-s-3); font-weight: 600; font-size: var(--mc-t-14); }
+.ed-pane-form .form { display: grid; gap: var(--mc-s-6); }
+/* The Style tab already names the first group; its legend stays for screen readers */
+.ed [data-pane="style"] fieldset:first-of-type > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ed-form { gap: var(--mc-s-6); }
+/* The bilingual fields stack in the narrow panel */
+.ed .pair { grid-template-columns: 1fr; gap: var(--mc-s-2); }
+.ed .pair > small { margin-top: 0; }
+.ed-actions { position: sticky; bottom: 0; z-index: 1; background: var(--mc-paper); margin-inline: calc(-1 * var(--mc-s-4)); padding: var(--mc-s-3) var(--mc-s-4); border-top: 1px solid var(--mc-line); margin-top: var(--mc-s-2); }
+.ed-actions .mc-btn { width: 100%; }
+
+/* The Style and Business forms are long: their save button stays in reach, on a paper band */
+.ed-pane-form .form > button[type="submit"] { position: sticky; bottom: var(--mc-s-3); z-index: 1; width: 100%; box-shadow: 0 0 0 var(--mc-s-3) var(--mc-paper); }
+
+/* Layout choice: two equal columns of sketches; the card border shows the choice */
+.ed .variant-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ed .variant-choice { width: auto; }
+.ed .variant-choice .sketch { width: 100%; max-width: 120px; height: auto; aspect-ratio: 8 / 5; }
+.ed .variant-choice input { opacity: 0; pointer-events: none; }
+.ed .variant-choice:has(input:focus-visible) { outline: 2px solid var(--mc-accent); outline-offset: 2px; }
+
+/* Background choice: swatches in the business's own colours */
+.ed-bgs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.ed-bg { display: grid; justify-items: center; gap: 4px; font-size: var(--mc-t-12); cursor: pointer; }
+.ed-bg input { position: absolute; opacity: 0; }
+.ed-bg-swatch { width: 100%; height: 36px; border-radius: var(--mc-r-control); border: 1px solid var(--mc-line-strong); }
+.ed-bg:has(input:checked) .ed-bg-swatch { box-shadow: 0 0 0 2px var(--mc-paper), 0 0 0 4px var(--mc-ink); }
+.ed-bg:has(input:focus-visible) .ed-bg-swatch { outline: 2px solid var(--mc-accent); outline-offset: 4px; }
+
+/* Add a section */
+.ed-add-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ed-add-grid form { margin: 0; }
+.ed-add { width: 100%; display: grid; gap: 6px; justify-items: start; padding: 10px; border: 1px solid var(--mc-line); border-radius: var(--mc-r-control); background: #fff; font: 600 var(--mc-t-13)/1.3 var(--mc-font); color: var(--mc-ink); cursor: pointer; text-align: left; }
+.ed-add:hover { border-color: var(--mc-ink-3); }
+.ed-add svg { width: 100%; height: auto; }
+.ed-links a { color: var(--mc-accent); }
+
+/* Preview */
+.ed-stage { flex: 1; display: flex; justify-content: center; min-width: 0; background: var(--mc-surface-2); }
+.ed-frame { border: 0; width: 100%; height: 100%; background: #fff; }
+.device-phone .ed-frame { width: 390px; margin: 16px 0; height: calc(100% - 32px); border-radius: 18px; box-shadow: 0 0 0 1px var(--mc-line-strong), var(--mc-shadow); }
+.ed-toast { animation: ed-in var(--mc-slow) var(--mc-ease); }
+@keyframes ed-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+@media (max-width: 1023px) {
+  .ed-device, .ed-status { display: none; }
+  .ed-brand { margin-right: auto; }
+  /* No device toggle here: the preview always fills the stage */
+  .device-phone .ed-frame { width: 100%; margin: 0; height: 100%; border-radius: 0; box-shadow: none; }
 }
-@media (prefers-reduced-motion: reduce) { .ed-panel { transition: none; } }
+@media (max-width: 767px) {
+  .ed-top { gap: 8px; padding: 6px 8px; min-height: 52px; }
+  .ed-back-text, .ed-view { display: none; }
+  .ed-brand { margin-right: auto; }
+  .ed-stage { background: #fff; }
+  /* The sheet: rests as a tab bar over the bottom of the preview, opens to 62% of the screen */
+  .ed-panel { position: absolute; inset: auto 0 0 0; width: auto; height: 62%; border-right: 0; border-top: 1px solid var(--mc-line);
+    border-radius: 16px 16px 0 0; box-shadow: var(--mc-shadow); z-index: 5;
+    transform: translateY(calc(100% - 92px - env(safe-area-inset-bottom))); transition: transform var(--mc-slow) var(--mc-ease); }
+  body[data-sheet="open"] .ed-panel { transform: none; }
+  .ed-grip { display: block; padding: 4px 0 2px; cursor: pointer; flex: none; }
+  .ed-pane { padding-bottom: calc(var(--mc-s-6) + env(safe-area-inset-bottom)); }
+  .ed-stage { padding-bottom: 92px; }
+}
+@media (prefers-reduced-motion: reduce) { .ed-panel, .ed-toast { transition: none; animation: none; } }
+.ed-error[hidden] { display: none; }
+.ed-error p { margin: 0; }
+.ed-problems { margin: 4px 0 0; padding-left: 18px; }
+.ed-problems:empty { display: none; }
+/* Photo framing under the section form: saved as soon as the point is placed */
+.ed-focal { border-top: 1px solid var(--mc-line); padding-top: var(--mc-s-4); }
+.ed .focal-save { display: none; }
+/* Photo picker: the selected photo's border shows the choice, no radio dot over the picture */
+.ed .pick input[type="radio"] { opacity: 0; pointer-events: none; }
+.ed .pick:has(input[type="radio"]:focus-visible) { outline: 2px solid var(--mc-accent); outline-offset: 2px; }

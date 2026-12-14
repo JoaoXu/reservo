@@ -20,7 +20,7 @@ export async function onboardingChecklist(ctx: Ctx): Promise<SafeHtml | ''> {
     { done: !!t.email_verified_at, title: tr(l, 'Confirmar o seu email (o site só aparece no Google depois)', 'Confirm your email (the site only appears on Google after that)'),
       action: html`<form method="post" action="/admin/onboarding/verify" class="inline">${csrfField(ctx)}<button class="linklike" type="submit">${tr(l, 'Reenviar o email', 'Send the email again')}</button></form>` },
     { done: state.password_set, title: tr(l, 'Escolher uma palavra-passe', 'Choose a password'), action: html`<a href="/admin/account">${tr(l, 'Escolher', 'Choose')}</a>` },
-    { done: state.edited, title: tr(l, 'Rever os textos iniciais do site', 'Review the site’s starter texts'), action: html`<a href="/admin/site/pages/home">${tr(l, 'Abrir o editor', 'Open the editor')}</a>` },
+    { done: state.edited, title: tr(l, 'Rever os textos iniciais do site', 'Review the site’s starter texts'), action: html`<a href="/admin/site/editor">${tr(l, 'Abrir o editor', 'Open the editor')}</a>` },
     { done: state.photos >= 4, title: tr(l, 'Juntar fotos do espaço e do trabalho', 'Add photos of the space and your work'), action: html`<a href="/admin/media">${tr(l, 'Carregar fotos', 'Upload photos')}</a>` },
     { done: t.stripe_charges_enabled, title: tr(l, 'Ligar os pagamentos online (opcional)', 'Switch on online payments (optional)'), action: html`<a href="/admin/settings?s=payments">${tr(l, 'Ver como', 'See how')}</a>` },
   ];

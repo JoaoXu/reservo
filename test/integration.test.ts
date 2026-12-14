@@ -1805,7 +1805,21 @@ test('site editor: only the signed-in edit preview may be framed, by its own ori
   const editor = await call('GET', '/admin/site/editor', { cookie });
   assert.equal(editor.status, 200);
   assert.match(String(editor.headers['content-security-policy']), /frame-src 'self' https:\/\/www\.youtube-nocookie\.com/);
-  assert.match(editor.text, /class="form ed-form" data-for="/);
+  assert.match(editor.text, /class="form ed-form mc-stack" data-for="/);
+
+  // The editor's forms come back to the editor: a section moved and duplicated, then publish.
+  const token = await csrf('localhost', cookie);
+  const marked = (await call('GET', '/?preview=1&edit=1', { cookie })).text;
+  const sid = marked.match(/data-mc-section="([a-z0-9-]+)" data-mc-type="services"/)![1];
+  const dup = await call('POST', `/admin/site/pages/home/sections/${sid}/duplicate`, { cookie, form: { _csrf: token, return: 'editor' } });
+  assert.equal(dup.status, 303);
+  assert.match(String(dup.headers.location), /^\/admin\/site\/editor\?page=home&s=[a-z0-9-]+&ok=section_added$/);
+  const bg = await call('POST', `/admin/site/pages/home/sections/${sid}`, { cookie, form: { _csrf: token, return: 'editor', variant: 'list', visible: 'on', background: 'ink' } });
+  assert.equal(bg.status, 303);
+  const draft = (await call('GET', '/?preview=1', { cookie })).text;
+  assert.match(draft, /data-bg="ink"/, 'the chosen background band is on the section');
+  const pubEd = await call('POST', '/admin/site/publish', { cookie, form: { _csrf: token, return: 'editor' } });
+  assert.match(String(pubEd.headers.location), /^\/admin\/site\/editor\?ok=published$/);
 });
 
 test('sharing and search: canonical, link preview, business data, robots and sitemap; unverified sites hidden', async () => {
@@ -1862,6 +1876,24 @@ test('photo focal points: set by the owning business only, applied through the p
   const cls = `ph-${m.file.slice(0, 12)}`;
   if (page.text.includes(cls)) assert.match(page.text, new RegExp(`\\.${cls}\\{[^}]*object-position:30% 70%\\}`), 'in the nonce style block');
   assert.doesNotMatch(page.text, /style="[^"]*object-position/, 'never an inline style');
+
+  // From the dashboard: the photo library and the site editor set it through one route.
+  const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
+  const token = await csrf('localhost', cookie);
+  assert.match((await call('GET', '/admin/media', { cookie })).text, /action="\/admin\/media\/focal"/);
+  const lib = await call('POST', '/admin/media/focal', { cookie, form: { _csrf: token, file: m.file, x: '25', y: '75' } });
+  assert.equal(lib.status, 303);
+  assert.equal(lib.headers.location, '/admin/media?ok=saved');
+  const [viaForm] = await sql<{ focal_x: number; focal_y: number }[]>`select focal_x, focal_y from media where file = ${m.file}`;
+  assert.deepEqual(viaForm, { focal_x: 25, focal_y: 75 });
+  const ed = await call('POST', '/admin/media/focal', { cookie, form: { _csrf: token, file: m.file, x: '40', y: '40', return: 'editor', page: 'home', s: 'hero' } });
+  assert.equal(ed.headers.location, '/admin/site/editor?page=home&s=hero&ok=saved');
+  const foreign = await call('POST', '/admin/media/focal', { cookie, form: { _csrf: token, file: 'a'.repeat(32) + '.webp', x: '1', y: '1' } });
+  assert.equal(foreign.status, 404, 'a photo that isn’t this business’s');
+  assert.equal((await call('POST', '/admin/media/focal', { cookie, form: { _csrf: token, file: m.file, x: 'left', y: '1' } })).status, 400);
+  await call('POST', '/admin/media/focal', { form: { file: m.file, x: '1', y: '1' } });
+  const [still] = await sql<{ focal_x: number; focal_y: number }[]>`select focal_x, focal_y from media where file = ${m.file}`;
+  assert.deepEqual(still, { focal_x: 40, focal_y: 40 }, 'nothing changes without a signed-in owner');
   await setFocalPoint(tenantId, m.file, 50, 50);
 });
 

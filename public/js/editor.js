@@ -1,82 +1,169 @@
-// The site editor around the preview frame: selecting a section shows its
-// form (side panel, or bottom sheet on phones), typing mirrors text into the
-// preview, saving posts the form to the existing section save and reloads the
-// frame at the same section. Timings are shown in the status line.
+// The visual editor around the preview frame (see src/web/admin/editor.ts).
+// Selecting a section (in the frame or the outline) shows its form; typing
+// mirrors plain text into the preview; saving posts the form to its usual
+// handler and reloads the frame at the same section. Structural actions
+// (move, hide, duplicate, delete, undo, add, publish) are ordinary form posts
+// that come back to the editor. On phones the panel is a bottom sheet.
 (function () {
   'use strict';
+  var body = document.body;
   var frame = document.querySelector('.ed-frame');
   var panel = document.querySelector('.ed-panel');
   var status = document.querySelector('.ed-status');
   if (!frame || !panel) return;
   var origin = location.origin;
-  var current = null;
-  var savedAt = 0;
+  var phone = window.matchMedia('(max-width: 767px)');
+  var dirty = false;
 
-  // Fields whose text can be shown in the preview while typing: name -> element in the section.
-  var LIVE = { 'f.headline_pt': '.hero-title', 'f.intro_pt': '.hero-intro', 'f.title_pt': '.section-title' };
+  // Text fields shown in the preview while typing: field name -> element inside the section.
+  // The preview is in the site's main language (body[data-lang]), so those are the fields mirrored.
+  var lang = body.getAttribute('data-lang') || 'pt';
+  var LIVE = {};
+  [['headline', '.hero-title'], ['intro', '.hero-intro'], ['title', '.section-title'], ['body', '.about p']].forEach(function (p) { LIVE['f.' + p[0] + '_' + lang] = p[1]; });
 
-  function post(msg) { frame.contentWindow.postMessage(Object.assign({ mc: true }, msg), origin); }
-  function formFor(id) { return document.querySelector('.ed-form[data-for="' + CSS.escape(id) + '"]'); }
+  function post(msg) { if (frame.contentWindow) frame.contentWindow.postMessage(Object.assign({ mc: true }, msg), origin); }
+  function q(sel, root) { return (root || document).querySelector(sel); }
+  function all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
-  function show(id, fromFrame) {
-    current = id;
-    document.querySelectorAll('.ed-form').forEach(function (f) { f.hidden = f.getAttribute('data-for') !== id; });
-    document.querySelectorAll('[data-select]').forEach(function (b) { b.setAttribute('aria-current', b.getAttribute('data-select') === id ? 'true' : 'false'); });
-    panel.classList.toggle('has-form', !!id);
-    document.body.classList.toggle('sheet-open', !!id);
-    if (id && !fromFrame) post({ type: 'select', id: id, smooth: true });
-    var f = id && formFor(id);
-    if (f) f.scrollTop = 0;
+  function sheet(state) { body.setAttribute('data-sheet', state); }
+
+  function showTab(name) {
+    body.setAttribute('data-tab', name);
+    all('[data-tab][role="tab"]').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-tab') === name ? 'true' : 'false'); });
+    all('.ed-pane').forEach(function (p) { p.hidden = p.getAttribute('data-pane') !== name; });
+  }
+
+  function select(id, fromFrame) {
+    showTab('sections');
+    body.setAttribute('data-selected', id || '');
+    all('.ed-section').forEach(function (s) { s.hidden = s.getAttribute('data-for') !== id; });
+    var outline = q('.ed-outline');
+    if (outline) outline.hidden = !!id;
+    all('[data-select]').forEach(function (b) { if (b.closest('.ed-list')) b.setAttribute('aria-current', b.getAttribute('data-select') === id ? 'true' : 'false'); });
+    // On a phone the open sheet covers the lower part of the preview: bring the section to the top.
+    if (id && id !== '__add' && (!fromFrame || phone.matches)) post({ type: 'select', id: id, smooth: true });
+    if (!id) post({ type: 'select', id: null });
+    panel.scrollTop = 0;
+    if (phone.matches && id) sheet('open');
   }
 
   window.addEventListener('message', function (e) {
     if (e.origin !== origin || e.source !== frame.contentWindow || !e.data || !e.data.mc) return;
-    if (e.data.type === 'select') show(e.data.id, true);
-    if (e.data.type === 'ready' && savedAt) {
-      status.textContent = status.getAttribute('data-saved') + ' · ' + Math.round(performance.now() - savedAt) + ' ms';
-      savedAt = 0;
+    if (e.data.type === 'select' && e.data.id) select(e.data.id, true);
+    if (e.data.type === 'ready') post({ type: 'chips', label: body.getAttribute('data-edit-label') });
+  });
+
+  // Choosing from the panel keeps the sheet open (back to the list included).
+  all('[data-select]').forEach(function (b) { b.addEventListener('click', function () { select(b.getAttribute('data-select'), false); if (phone.matches) sheet('open'); }); });
+  all('[data-tab][role="tab"]').forEach(function (b) {
+    b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); if (b.getAttribute('data-tab') === 'sections') select('', false); if (phone.matches) sheet('open'); });
+  });
+  var grip = q('.ed-grip');
+  if (grip) grip.addEventListener('click', function () { sheet(body.getAttribute('data-sheet') === 'open' ? 'peek' : 'open'); });
+
+  function say(text) { if (status) status.textContent = text; }
+
+  // Reload the draft page in the frame and come back to the section. Changing only the
+  // #hash would scroll, not reload, so the hash is set first and the page reloaded.
+  function reloadFrame(id) {
+    var w = frame.contentWindow;
+    var page = frame.getAttribute('src').split('#')[0];
+    var target = page + (id ? '#mc-' + id : '');
+    try {
+      if (w && w.location.pathname + w.location.search === page) { w.history.replaceState(null, '', target); w.location.reload(); return; }
+    } catch (e) { /* not loaded yet: fall through */ }
+    frame.setAttribute('src', target);
+  }
+
+  // The saved editor page (the handler's redirect) carries the new draft state: copy its
+  // status line, the publish button and the publish dialog's count (text only).
+  function syncFrom(doc) {
+    var st = q('.ed-status', doc);
+    if (st) say(st.textContent);
+    var pubNew = q('[data-open="publish"]', doc), pubOld = q('[data-open="publish"]');
+    if (pubNew && pubOld) pubOld.disabled = pubNew.disabled;
+    var dNew = q('#publish .mc-dialog-body p', doc), dOld = q('#publish .mc-dialog-body p');
+    if (dNew && dOld) dOld.textContent = dNew.textContent;
+  }
+
+  // A refused save comes back as the section page (422) listing what is wrong.
+  function showProblems(err, doc) {
+    if (!err) return;
+    var list = q('.ed-problems', err);
+    if (list) {
+      while (list.firstChild) list.removeChild(list.firstChild);
+      all('.flash-error li', doc).forEach(function (li) { var x = document.createElement('li'); x.textContent = li.textContent; list.appendChild(x); });
     }
-  });
+    err.hidden = false;
+  }
 
-  document.querySelectorAll('[data-select]').forEach(function (b) {
-    b.addEventListener('click', function () { show(b.getAttribute('data-select'), false); });
-  });
-  document.querySelectorAll('.ed-close').forEach(function (b) {
-    b.addEventListener('click', function () { show(null, false); post({ type: 'select', id: null }); });
-  });
+  // Forms saved in place: section content, style and business details.
+  function saveInPlace(form, id) {
+    var err = q('.ed-error', form) || q('.ed-error', form.closest('.ed-section, .ed-pane') || document);
+    var btn = q('button[type="submit"]', form);
+    say(body.getAttribute('data-saving'));
+    if (btn) btn.setAttribute('aria-busy', 'true');
+    fetch(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)), credentials: 'same-origin' })
+      .then(function (r) {
+        return r.text().then(function (text) {
+          var doc = new DOMParser().parseFromString(text, 'text/html');
+          if (!r.ok) { showProblems(err, doc); throw new Error('HTTP ' + r.status); }
+          if (err) err.hidden = true;
+          dirty = false;
+          syncFrom(doc);
+          reloadFrame(id);
+        });
+      })
+      .catch(function () { if (err) err.hidden = false; say(body.getAttribute('data-failed')); })
+      .then(function () { if (btn) btn.removeAttribute('aria-busy'); });
+  }
 
-  document.querySelectorAll('.ed-form').forEach(function (form) {
+  all('.ed-form').forEach(function (form) {
     var id = form.getAttribute('data-for');
     form.addEventListener('input', function (e) {
+      dirty = true;
       var sel = LIVE[e.target.name];
       if (sel) post({ type: 'text', id: id, selector: sel, value: e.target.value });
     });
-    // A layout is a visual choice: apply it at once.
-    form.addEventListener('change', function (e) { if (e.target.name === 'variant') save(form, id); });
-    form.addEventListener('submit', function (e) { e.preventDefault(); save(form, id); });
+    // A layout or a background is a visual choice: apply it at once.
+    form.addEventListener('change', function (e) { if (e.target.name === 'variant' || e.target.name === 'background') saveInPlace(form, id); });
+    form.addEventListener('submit', function (e) { e.preventDefault(); saveInPlace(form, id); });
+  });
+  // A photo's framing saves as soon as the point is placed, and the preview follows.
+  all('.ed-section .js-focal').forEach(function (form) {
+    var id = form.closest('.ed-section').getAttribute('data-for');
+    form.addEventListener('focalchange', function () { saveInPlace(form, id); });
+    form.addEventListener('submit', function (e) { e.preventDefault(); saveInPlace(form, id); });
+  });
+  all('.ed-pane-form form').forEach(function (form) {
+    form.addEventListener('input', function () { dirty = true; });
+    form.addEventListener('submit', function (e) { e.preventDefault(); saveInPlace(form, body.getAttribute('data-selected')); });
   });
 
-  function save(form, id) {
-    var err = form.querySelector('.ed-error');
-    status.setAttribute('data-saved', status.getAttribute('data-saving-done') || 'Guardado');
-    status.textContent = '…';
-    var started = performance.now();
-    fetch(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)), credentials: 'same-origin', headers: { accept: 'text/html' } })
-      .then(function (r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        if (err) err.hidden = true;
-        status.setAttribute('data-saved', 'Guardado no rascunho (' + Math.round(performance.now() - started) + ' ms + pré-visualização)');
-        savedAt = performance.now();
-        frame.src = frame.src.split('#')[0] + '#mc-' + id;
-        frame.contentWindow.location.reload();
-      })
-      .catch(function () { if (err) err.hidden = false; status.textContent = 'Não guardado'; });
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+  all('form:not(.ed-form):not(.js-focal)').forEach(function (f) { if (!f.closest('.ed-pane-form')) f.addEventListener('submit', function () { dirty = false; }); });
+
+  // Publish dialog
+  var dialog = q('#publish');
+  var open = q('[data-open="publish"]');
+  if (dialog && open && dialog.showModal) {
+    open.addEventListener('click', function () { dialog.showModal(); });
+    all('[data-close]', dialog).forEach(function (b) { b.addEventListener('click', function () { dialog.close(); }); });
   }
 
-  document.querySelectorAll('[data-device]').forEach(function (b) {
+  all('[data-device]').forEach(function (b) {
     b.addEventListener('click', function () {
-      document.body.classList.toggle('device-phone', b.getAttribute('data-device') === 'phone');
-      document.querySelectorAll('[data-device]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      body.classList.toggle('device-phone', b.getAttribute('data-device') === 'phone');
+      all('[data-device]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
     });
   });
+
+  var toast = q('.ed-toast');
+  if (toast) setTimeout(function () { toast.hidden = true; }, 4000);
+
+  // Start where the last action left off.
+  showTab(body.getAttribute('data-tab') || 'sections');
+  var start = body.getAttribute('data-selected');
+  if (start) select(start, false);
+  else if (phone.matches) sheet('peek');
 })();

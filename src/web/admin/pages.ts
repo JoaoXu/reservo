@@ -7,7 +7,7 @@ import { HttpError, readBody, redirect, type Ctx, type Reply } from '../../http/
 import { listServices, listStaff } from '../../domain/bookings.ts';
 import { listMedia } from '../../domain/media.ts';
 import { SiteError, saveDraft } from '../../domain/sites.ts';
-import { addSection, deleteSection, findSection, moveSection, saveSection, undoSection, undoable, updatePage } from '../../domain/site-edit.ts';
+import { addSection, deleteSection, duplicateSection, findSection, moveSection, saveSection, undoSection, undoable, updatePage } from '../../domain/site-edit.ts';
 import { SECTION_SPECS, SECTION_TYPES, type Section, type SectionType } from '../../domain/sections.ts';
 import type { Page, SiteConfig } from '../../domain/tenants.ts';
 import { ID_RE, editorState, guard, moveButton, problemsBox, siteShell } from './site.ts';
@@ -114,6 +114,16 @@ export async function sectionChooser(ctx: Ctx): Promise<Reply> {
   return siteShell(ctx, { ...state, title: tr(l, 'Adicionar secção', 'Add a section'), back: { href: `/admin/site/pages/${page.id}`, text: pageName(page, ctx) }, body, preview: pagePath(page) });
 }
 
+/**
+ * Forms in the visual editor send return=editor: the change is made the same
+ * way, then the owner goes back to the editor with the same section selected.
+ */
+async function editorReturn(ctx: Ctx, pid: string, sid: string | null, ok: string): Promise<Reply | null> {
+  const body = await readBody(ctx);
+  if (body.return !== 'editor') return null;
+  return redirect(`/admin/site/editor?page=${encodeURIComponent(pid)}${sid ? `&s=${encodeURIComponent(sid)}` : ''}&ok=${ok}`);
+}
+
 export async function sectionAdd(ctx: Ctx): Promise<Reply> {
   const { pid } = ids(ctx);
   const body = await readBody(ctx);
@@ -125,7 +135,7 @@ export async function sectionAdd(ctx: Ctx): Promise<Reply> {
     sid = r.section.id;
     return { ...cur, site: r.site };
   }, ctx.session!.name));
-  return redirect(`/admin/site/pages/${pid}/sections/${sid}?ok=section_added`);
+  return (await editorReturn(ctx, pid, sid, 'section_added')) ?? redirect(`/admin/site/pages/${pid}/sections/${sid}?ok=section_added`);
 }
 
 // --- One section ---------------------------------------------------------------------
@@ -175,14 +185,18 @@ export async function sectionSave(ctx: Ctx): Promise<Reply> {
   const state = await editorState(ctx);
   const current = findSection(state.site, pid, sid);
   if (!current) throw new HttpError(404, 'Not found');
-  const next = { variant: String(body.variant ?? current.variant), visible: body.visible === 'on', data: readSectionFields(current.type, body) };
+  const next = {
+    variant: String(body.variant ?? current.variant), visible: body.visible === 'on', data: readSectionFields(current.type, body),
+    // The band behind the section (absent from older forms: keep what it had).
+    background: body.background === undefined ? current.background : (String(body.background) as Section['background']),
+  };
   try {
     await saveSection(ctx.tenant!.id, pid, sid, () => next, ctx.session!.name);
   } catch (err) {
     if (!(err instanceof SiteError)) throw err;
     return sectionEditor(ctx, { section: { ...current, ...next }, problems: err.problems });
   }
-  return redirect(`/admin/site/pages/${pid}/sections/${sid}?ok=draft`);
+  return (await editorReturn(ctx, pid, sid, 'draft')) ?? redirect(`/admin/site/pages/${pid}/sections/${sid}?ok=draft`);
 }
 
 export async function sectionMove(ctx: Ctx): Promise<Reply> {
@@ -193,18 +207,20 @@ export async function sectionMove(ctx: Ctx): Promise<Reply> {
     if (!findSection(cur.site, pid, sid)) throw new SiteError(['section not found']);
     return { ...cur, site: moveSection(cur.site, pid, sid, dir) };
   }, ctx.session!.name));
-  return redirect(`/admin/site/pages/${pid}?ok=draft`);
+  return (await editorReturn(ctx, pid, sid, 'draft')) ?? redirect(`/admin/site/pages/${pid}?ok=draft`);
 }
 
 export async function sectionToggle(ctx: Ctx): Promise<Reply> {
   const { pid, sid } = ids(ctx);
   await guard(() => saveSection(ctx.tenant!.id, pid, sid, (s) => ({ visible: !s.visible }), ctx.session!.name));
-  return redirect(`/admin/site/pages/${pid}?ok=draft`);
+  return (await editorReturn(ctx, pid, sid, 'draft')) ?? redirect(`/admin/site/pages/${pid}?ok=draft`);
 }
 
 export async function sectionUndo(ctx: Ctx): Promise<Reply> {
   const { pid, sid } = ids(ctx);
   const done = await guard(() => undoSection(ctx.tenant!.id, pid, sid, ctx.session!.name));
+  const toEditor = await editorReturn(ctx, pid, sid, done ? 'undone' : 'nothing_to_undo');
+  if (toEditor) return toEditor;
   const back = String(ctx.req.headers.referer ?? '').includes(`/sections/${sid}`) ? `/admin/site/pages/${pid}/sections/${sid}` : `/admin/site/pages/${pid}`;
   return redirect(`${back}?ok=${done ? 'undone' : 'nothing_to_undo'}`);
 }
@@ -232,5 +248,17 @@ export async function sectionDelete(ctx: Ctx): Promise<Reply> {
     if (!findSection(cur.site, pid, sid)) throw new SiteError(['section not found']);
     return { ...cur, site: deleteSection(cur.site, pid, sid) };
   }, ctx.session!.name));
-  return redirect(`/admin/site/pages/${pid}?ok=deleted`);
+  return (await editorReturn(ctx, pid, null, 'deleted')) ?? redirect(`/admin/site/pages/${pid}?ok=deleted`);
+}
+
+/** A copy of the section right after it (new id, same layout, content and background). */
+export async function sectionDuplicate(ctx: Ctx): Promise<Reply> {
+  const { pid, sid } = ids(ctx);
+  let copy = '';
+  await guard(() => saveDraft(ctx.tenant!.id, (cur) => {
+    const r = duplicateSection(cur.site, pid, sid);
+    copy = r.section.id;
+    return { ...cur, site: r.site };
+  }, ctx.session!.name));
+  return (await editorReturn(ctx, pid, copy, 'section_added')) ?? redirect(`/admin/site/pages/${pid}/sections/${copy}?ok=section_added`);
 }

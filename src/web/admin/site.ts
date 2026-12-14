@@ -129,7 +129,7 @@ function themeCard(ctx: Ctx, t: Tenant, site: SiteConfig, k: Direction): SafeHtm
   </label>`;
 }
 
-async function lookTab(ctx: Ctx, t: Tenant, site: SiteConfig, errors: Record<string, string>, values?: Record<string, unknown>): Promise<SafeHtml> {
+export async function lookTab(ctx: Ctx, t: Tenant, site: SiteConfig, errors: Record<string, string>, values?: Record<string, unknown>): Promise<SafeHtml> {
   const l = ctx.locale;
   const th = t.theme;
   const media = await listMedia(ctx.tenant!.id);
@@ -172,7 +172,7 @@ async function lookTab(ctx: Ctx, t: Tenant, site: SiteConfig, errors: Record<str
   </form>`;
 }
 
-function businessTab(ctx: Ctx, t: Tenant, errors: Record<string, string>, values?: Record<string, unknown>): SafeHtml {
+export function businessTab(ctx: Ctx, t: Tenant, errors: Record<string, string>, values?: Record<string, unknown>): SafeHtml {
   const l = ctx.locale;
   const c = { ...t.content, ...(values ?? {}) } as TenantContent & Record<string, string>;
   return html`<form method="post" action="/admin/site?s=business" class="form">${csrfField(ctx)}
@@ -333,6 +333,8 @@ export async function guard<T>(fn: () => Promise<T>): Promise<T> {
 // --- Publish, discard, restore ------------------------------------------------------
 export async function sitePublish(ctx: Ctx): Promise<Reply> {
   const v = await publishDraft(ctx.tenant!.id, ctx.session!.userId);
+  const body = await readBody(ctx);
+  if (body.return === 'editor') return redirect(`/admin/site/editor?ok=${v ? 'published' : 'nodraft'}`);
   return redirect(`/admin/site?ok=${v ? 'published' : 'nodraft'}`);
 }
 

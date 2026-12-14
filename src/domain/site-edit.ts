@@ -4,7 +4,7 @@
 // previous state in section_revisions.
 import { sql, type Tx } from '../db.ts';
 import type { Page, SiteConfig } from './tenants.ts';
-import { SiteError, saveDraft, slugProblem, type SiteFields } from './sites.ts';
+import { MAX_SECTIONS, SiteError, saveDraft, slugProblem, type SiteFields } from './sites.ts';
 import { SECTION_SPECS, blankSection, checkSection, newSectionId, type Obj, type Section, type SectionType } from './sections.ts';
 
 const KEEP_REVISIONS = 20;
@@ -93,6 +93,16 @@ export function addSection(site: SiteConfig, pageId: string, type: SectionType, 
   return { site: withPage(site, pageId, (p) => ({ ...p, sections: [...p.sections, section] })), section };
 }
 
+/** A copy of a section (new id), placed right after it. */
+export function duplicateSection(site: SiteConfig, pageId: string, sectionId: string): { site: SiteConfig; section: Section } {
+  const page = site.pages.find((p) => p.id === pageId);
+  const at = page ? page.sections.findIndex((s) => s.id === sectionId) : -1;
+  if (!page || at < 0) throw new SiteError(['section not found']);
+  if (page.sections.length >= MAX_SECTIONS) throw new SiteError([`sections: at most ${MAX_SECTIONS}`]);
+  const section: Section = { ...structuredClone(page.sections[at]), id: newSectionId() };
+  return { site: withPage(site, pageId, (p) => ({ ...p, sections: [...p.sections.slice(0, at + 1), section, ...p.sections.slice(at + 1)] })), section };
+}
+
 export function moveSection(site: SiteConfig, pageId: string, sectionId: string, dir: 'up' | 'down'): SiteConfig {
   return withPage(site, pageId, (p) => ({ ...p, sections: move(p.sections, p.sections.findIndex((s) => s.id === sectionId), dir) }));
 }
@@ -110,7 +120,7 @@ function replaceSection(site: SiteConfig, pageId: string, section: Section): Sit
  * its previous state for undo. The change is checked against the section's
  * rules first; problems are thrown as a SiteError.
  */
-export async function saveSection(tenantId: string, pageId: string, sectionId: string, change: (s: Section) => { variant?: string; visible?: boolean; data?: Obj }, by: string): Promise<void> {
+export async function saveSection(tenantId: string, pageId: string, sectionId: string, change: (s: Section) => { variant?: string; visible?: boolean; data?: Obj; background?: Section['background'] }, by: string): Promise<void> {
   await saveDraft(tenantId, (cur) => {
     const s = findSection(cur.site, pageId, sectionId);
     if (!s) throw new SiteError(['section not found']);
