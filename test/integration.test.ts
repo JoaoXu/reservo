@@ -2134,3 +2134,22 @@ test('on the phone: private calendar links (shown once, revocable, per person, n
   const { default: sharp } = await import('sharp');
   assert.equal((await sharp(Buffer.from(await icon.arrayBuffer())).metadata()).width, 192);
 });
+
+test('sharing kit: the link, a bio line, a WhatsApp message, a story image, a QR poster and the QR code, for signed-in users only', async () => {
+  const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
+  const page = await call('GET', '/admin/partilhar', { cookie });
+  assert.equal(page.status, 200);
+  assert.match(page.text, /https:\/\/wa\.me\/\?text=Ol%C3%A1!/);
+  assert.match(page.text, /Marcações online: mare\.[a-z0-9.:-]+/);
+  const { default: sharp } = await import('sharp');
+  for (const [file, w, h] of [['historia', 1080, 1920], ['cartaz', 1240, 1754], ['qr', 1000, 1000]] as const) {
+    const r = await realFetch(`${base}/admin/partilhar/${file}.png?download=1`, { headers: { cookie } });
+    assert.equal(r.status, 200, file);
+    assert.equal(r.headers.get('content-type'), 'image/png');
+    assert.match(String(r.headers.get('content-disposition')), new RegExp(`filename="mare-${file}\\.png"`));
+    const meta = await sharp(Buffer.from(await r.arrayBuffer())).metadata();
+    assert.deepEqual([meta.width, meta.height], [w, h], file);
+  }
+  assert.equal((await call('GET', '/admin/partilhar/historia.png')).status, 303, 'not without a session');
+  assert.equal((await call('GET', '/admin/partilhar/outra.png', { cookie })).status, 404);
+});

@@ -30,7 +30,7 @@ export async function onboardingChecklist(ctx: Ctx): Promise<SafeHtml | ''> {
   return html`<section class="panel onboarding" aria-labelledby="onboarding-title">
     <h2 id="onboarding-title">${tr(l, 'Primeiros passos', 'First steps')} <small class="muted">${tr(l, `faltam ${left}`, `${left} to go`)}</small></h2>
     <ol class="checklist">${items.map((i) => html`<li class="${i.done ? 'done' : ''}"><span>${i.title}</span>${i.done ? html`<span class="badge">${tr(l, 'feito', 'done')}</span>` : i.action}</li>`)}
-      <li><span>${tr(l, 'Partilhar o link no Instagram, no WhatsApp e no Google', 'Share the link on Instagram, WhatsApp and Google')}: <code class="copy">${url}</code></span></li>
+      <li><span>${tr(l, 'Partilhar o link no Instagram e no WhatsApp, e pôr o cartaz com o código QR no espaço', 'Share the link on Instagram and WhatsApp, and put the QR poster up at your place')}: <code class="copy">${url}</code></span><a href="/admin/partilhar">${tr(l, 'Partilhar', 'Share')}</a></li>
     </ol>
     <form method="post" action="/admin/onboarding/hide" class="inline">${csrfField(ctx)}<button class="linklike" type="submit">${tr(l, 'Esconder esta lista', 'Hide this list')}</button></form>
   </section>`;

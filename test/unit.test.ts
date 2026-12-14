@@ -491,3 +491,25 @@ test('web push: RFC 8291 example encrypts byte for byte; VAPID tokens verify wit
   for (const ok of ['https://fcm.googleapis.com/fcm/send/x', 'https://web.push.apple.com/QK', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://wns2-par02p.notify.windows.com/w/?token=x']) assert.ok(allowedEndpoint(ok), ok);
   for (const bad of ['http://fcm.googleapis.com/x', 'https://169.254.169.254/latest', 'https://fcm.googleapis.com.evil.example/x', 'https://localhost/x', 'https://fcm.googleapis.com:8443/x']) assert.ok(!allowedEndpoint(bad), bad);
 });
+
+test('QR codes: Reed-Solomon, format and version bits match the standard; sizes, finders and capacity', async () => {
+  const { rsRemainder, formatBits, versionBits, qrMatrix, qrSvg, capacity, QrError } = await import('../src/lib/qr.ts');
+  // ISO/IEC 18004 annex I: «01234567», version 1-M.
+  assert.deepEqual(rsRemainder([0x10, 0x20, 0x0c, 0x56, 0x61, 0x80, 0xec, 0x11, 0xec, 0x11, 0xec, 0x11, 0xec, 0x11, 0xec, 0x11], 10),
+    [0xa5, 0x24, 0xd4, 0xc1, 0xed, 0x36, 0xc7, 0x87, 0x2c, 0x55]);
+  assert.equal(formatBits(0), 0b101010000010010, 'level M, mask 0');
+  assert.equal(formatBits(2), 0b101111001111100, 'level M, mask 2');
+  assert.equal(versionBits(7), 0x07c94);
+  assert.equal(versionBits(10), 0x0a4d3);
+  assert.deepEqual([1, 2, 7, 10].map(capacity), [14, 26, 122, 213]);
+  const { modules, version } = qrMatrix('https://mare.marcame.pt/');
+  assert.equal(version, 2);
+  assert.equal(modules.length, 25);
+  const finder = ['1111111', '1000001', '1011101', '1011101', '1011101', '1000001', '1111111'];
+  for (const [ox, oy] of [[0, 0], [18, 0], [0, 18]]) {
+    assert.deepEqual(finder.map((_, y) => modules[oy + y].slice(ox, ox + 7).map((d) => (d ? '1' : '0')).join('')), finder);
+  }
+  assert.equal(modules[4 * version + 9][8], true, 'the dark module');
+  assert.match(qrSvg('x'), /^<svg [^>]*viewBox="0 0 29 29"/, 'version 1 plus the quiet zone');
+  assert.throws(() => qrMatrix('x'.repeat(214)), QrError);
+});

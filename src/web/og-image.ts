@@ -17,7 +17,7 @@ const FONT_DIR = resolve(import.meta.dirname, '..', 'assets', 'og-fonts');
 // Fontconfig reads this once, when sharp first renders text.
 process.env.FONTCONFIG_FILE ??= resolve(FONT_DIR, 'fonts.conf');
 
-const DISPLAY: Record<Direction, { file: string; family: string }> = {
+export const DISPLAY: Record<Direction, { file: string; family: string }> = {
   organic: { file: 'Newsreader.ttf', family: 'Newsreader' },
   soft: { file: 'Jost.ttf', family: 'Jost' },
   dark: { file: 'Oswald.ttf', family: 'Oswald' },
@@ -28,14 +28,16 @@ const DISPLAY: Record<Direction, { file: string; family: string }> = {
 const W = 1200, H = 630, PAD = 80;
 const cache = new Map<string, Buffer>();
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const hex = (v: string | undefined, d: string) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const hex = (v: string | undefined, d: string) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
 
-/** Rendered text as a PNG buffer, fitted into the box. */
-async function text(markup: string, d: (typeof DISPLAY)[Direction], width: number, height: number): Promise<{ input: Buffer; h: number }> {
-  const img = sharp({ text: { text: markup, font: d.family, fontfile: resolve(FONT_DIR, d.file), width, height, rgba: true, wrap: 'word' } });
+/** Rendered text (Pango markup, escaped) as a PNG buffer, fitted into the box, in a direction's display face. */
+export async function text(markup: string, d: (typeof DISPLAY)[Direction], width: number, height: number, align: 'left' | 'centre' = 'left', size?: number): Promise<{ input: Buffer; h: number; w: number }> {
+  // With a size, the text is set at that size and wraps at the width; without, it is fitted into the box.
+  const box = size ? { font: `${d.family} ${size}` } : { font: d.family, height };
+  const img = sharp({ text: { text: markup, ...box, fontfile: resolve(FONT_DIR, d.file), width, rgba: true, wrap: 'word', align: align === 'centre' ? 'centre' : 'left' } });
   const { data, info } = await img.png().toBuffer({ resolveWithObject: true });
-  return { input: data, h: info.height };
+  return { input: data, h: info.height, w: info.width };
 }
 
 export async function ogImageFor(t: Tenant, l: Locale): Promise<Buffer> {

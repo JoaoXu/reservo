@@ -70,6 +70,7 @@ ${s ? html`<nav class="adm-nav" aria-label="${tr(l, 'Painel', 'Dashboard')}">
   </ul>
   <div class="adm-user">
     <a href="/" target="_blank" rel="noopener">${tr(l, 'Ver site', 'View site')}</a>
+    <a href="/admin/partilhar">${tr(l, 'Partilhar o site', 'Share the site')}</a>
     <a href="/admin/telemovel">${tr(l, 'No telemóvel', 'On your phone')}</a>
     <a href="/admin/account">${s.name}</a>
     <form method="post" action="/admin/logout">${csrfField(ctx)}<button type="submit" class="linklike">${tr(l, 'Sair', 'Sign out')}</button></form>
