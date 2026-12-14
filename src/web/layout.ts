@@ -14,7 +14,7 @@ function platformHome(): string {
   return `${local ? 'http' : 'https'}://app.${config.platformDomain}${local ? `:${config.port}` : ''}/criar`;
 }
 
-export const ASSET_VERSION = '20';
+export const ASSET_VERSION = '22';
 
 const DEFAULT_THEME = { ink: '#1d3a35', paper: '#eef2ee', accent: '#7a4e63', soft: '#dfe7e1' };
 
@@ -77,6 +77,13 @@ export function langHref(ctx: Ctx): string {
   const q = new URLSearchParams(ctx.query);
   q.set('lang', other);
   return `${ctx.path}?${q.toString()}`;
+}
+
+/** A phone number as people read it: Portuguese numbers in threes («+351 912 345 678»); others as stored. */
+export function displayPhone(phone: string): string {
+  const d = phone.replace(/[\s().-]/g, '');
+  const pt = /^(?:\+351|00351)?([29]\d{8})$/.exec(d);
+  return pt ? `${d.startsWith('+') || d.startsWith('00') ? '+351 ' : ''}${pt[1].replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')}` : phone;
 }
 
 export function whatsappLink(number: string | undefined, text = ''): string {

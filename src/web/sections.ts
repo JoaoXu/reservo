@@ -10,7 +10,7 @@ import { mediaSrcset, mediaUrl, type Media } from '../domain/media.ts';
 import type { Service, Staff } from '../domain/bookings.ts';
 import { publicAddress, type Page, type SiteConfig, type Tenant } from '../domain/tenants.ts';
 import { youtubeId, type Obj, type Section } from '../domain/sections.ts';
-import { whatsappLink } from './layout.ts';
+import { displayPhone, whatsappLink } from './layout.ts';
 
 /**
  * Library photos for one page: an <img> offering every stored width (srcset),
@@ -68,7 +68,9 @@ function dayLabel(date: string, tenant: Tenant, l: Locale, startUtc: Date): stri
   const today = localDateStr(new Date(), tenant.timezone);
   if (date === today) return t(l, 'hero.today');
   if (date === addDays(today, 1)) return t(l, 'hero.tomorrow');
-  return new Intl.DateTimeFormat(l === 'en' ? 'en-GB' : 'pt-PT', { timeZone: tenant.timezone, weekday: 'long', day: 'numeric' }).format(startUtc);
+  // Short («Qua., 16»): it sits in a small tile next to the time.
+  const label = new Intl.DateTimeFormat(l === 'en' ? 'en-GB' : 'pt-PT', { timeZone: tenant.timezone, weekday: 'short', day: 'numeric' }).format(startUtc);
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 function monogram(name: string): string {
@@ -289,7 +291,7 @@ ${photo ? html`<figure class="cover">${photo}</figure>` : ''}
         : c.address_private ? html`<p class="visit-address">${c.city ? html`${c.city}<br>` : ''}${t(l, 'visit.private')}</p>` : ''}
       <p class="visit-links">
         ${safeUrl(c.map_url) ? html`<a href="${safeUrl(c.map_url)}" rel="noopener" target="_blank">${t(l, 'visit.map')}</a>` : ''}
-        ${c.phone ? html`<a href="tel:${c.phone.replace(/\s/g, '')}">${t(l, 'visit.call')} ${c.phone}</a>` : ''}
+        ${c.phone ? html`<a href="tel:${c.phone.replace(/\s/g, '')}">${t(l, 'visit.call')} ${displayPhone(c.phone)}</a>` : ''}
         ${wa ? html`<a href="${wa}" rel="noopener" target="_blank">WhatsApp</a>` : ''}
         ${c.email ? html`<a href="mailto:${c.email}">${c.email}</a>` : ''}
         ${c.instagram ? html`<a href="https://instagram.com/${c.instagram.replace(/^@/, '')}" rel="noopener" target="_blank">Instagram</a>` : ''}

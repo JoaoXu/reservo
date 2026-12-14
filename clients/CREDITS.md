@@ -18,5 +18,28 @@ Credited here anyway. Real clients' photos come from the clients themselves.
 | navalha/ferramentas.jpg | https://unsplash.com/photos/MNu0n-3BIKs |
 | navalha/tesouras.jpg | https://unsplash.com/photos/pu20JkUx--A |
 
-Esmalte (the nail salon demo) uses illustrations drawn in code for this
-project, not photos: `clients/esmalte/*.jpg`. No people are shown.
+Esmalte (the nail salon demo), `clients/esmalte/`, photos from Unsplash
+(Unsplash License, free for commercial use; credit given here as courtesy),
+downloaded 14 Dec 2026:
+
+| File | Photo | Photographer |
+|---|---|---|
+| manicure.jpg | https://unsplash.com/photos/gb6gtiTZKB8 | Giorgio Trovato |
+| nude.jpg | https://unsplash.com/photos/vtQHwU4F13s | Chelson Tamares |
+| francesa.jpg | https://unsplash.com/photos/3AQ_VHXfjEg | Anna Meshkov |
+| natural.jpg | https://unsplash.com/photos/DtoWpHt2_d8 | Ellie Eshaghi |
+| tartaruga.jpg | https://unsplash.com/photos/tXwBDZS2JxQ | Bryony Elena |
+| brilho.jpg | https://unsplash.com/photos/Y14F-1vzVds | Patrícia Hellinger |
+
+Atelier do Cabelo (a local review fixture, not a public demo),
+`clients/fixtures/atelier/`, photos from Unsplash, downloaded 14 Dec 2026:
+
+| File | Photo | Photographer |
+|---|---|---|
+| penteado.jpg | https://unsplash.com/photos/g0cSOCHaHiY | Alexander Mass |
+| sala.jpg | https://unsplash.com/photos/_Fy7Kq0w6OI | Barney Goodman |
+| brushing.jpg | https://unsplash.com/photos/FkAZqQJTbXM | Adam Winger |
+| lavagem.jpg | https://unsplash.com/photos/Md_DhaFsnCQ | Lindsay Cash |
+| espaco.jpg | https://unsplash.com/photos/LGXN4OSQSa4 | Benyamin Bohlouli |
+| ondas.jpg | https://unsplash.com/photos/MMz03PyCOZg | Baylee Gramling |
+| ferramentas.jpg | https://unsplash.com/photos/KVVjmb3IIL8 | Adam Winger |

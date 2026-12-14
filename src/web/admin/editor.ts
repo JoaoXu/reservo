@@ -64,6 +64,8 @@ function sectionPanel(ctx: Ctx, page: Page, s: Section, i: number, src: FormSour
     ${tool(ctx, `${base}/delete`, tr(l, 'Apagar', 'Delete'), { name: 'confirm', value: '1', danger: true, confirm: tr(l, `Apagar a secção “${sectionTypeName(s.type, l)}”? Só sai do site quando publicar.`, `Delete the “${sectionTypeName(s.type, l)}” section? It leaves the site when you publish.`) })}
   </div>
   ${s.visible ? '' : html`<p class="mc-notice">${tr(l, 'Esta secção está escondida: não aparece no site.', 'This section is hidden: it isn’t shown on the site.')}</p>`}
+  ${s.type === 'services' ? html`<p class="mc-notice"><span>${tr(l, 'Os serviços, as durações e os preços mudam-se em', 'Services, lengths and prices are changed in')} <a href="/admin/services">${tr(l, 'Tratamentos', 'Treatments')}</a>${tr(l, '; aparecem aqui sozinhos, e na marcação.', '; they show here by themselves, and in booking.')}</span></p>` : ''}
+  ${s.type === 'team' ? html`<p class="mc-notice"><span>${tr(l, 'As pessoas, as fotos e os horários mudam-se em', 'People, photos and hours are changed in')} <a href="/admin/team">${tr(l, 'Equipa', 'Team')}</a>.</span></p>` : ''}
   <form method="post" action="${base}" class="form ed-form mc-stack" data-for="${s.id}">${csrfField(ctx)}
     <input type="hidden" name="return" value="editor">
     <input type="hidden" name="visible" value="${s.visible ? 'on' : ''}">
@@ -149,6 +151,7 @@ export async function editorPage(ctx: Ctx): Promise<Reply> {
     <button type="button" data-device="desktop" aria-pressed="true">${tr(l, 'Computador', 'Desktop')}</button>
     <button type="button" data-device="phone" aria-pressed="false">${tr(l, 'Telemóvel', 'Phone')}</button>
   </div>
+  <a class="mc-btn mc-btn-quiet mc-btn-sm ed-view" href="/admin/site?s=history">${tr(l, 'Versões', 'Versions')}</a>
   <a class="mc-btn mc-btn-secondary mc-btn-sm ed-view" href="${pagePath(page)}?preview=1&amp;lang=${lang}" target="_blank" rel="noopener">${tr(l, 'Ver', 'View')}</a>
   <button type="button" class="mc-btn mc-btn-sm" data-open="publish" ${changes ? '' : 'disabled'}>${tr(l, 'Publicar', 'Publish')}</button>
 </header>

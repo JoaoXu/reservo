@@ -95,3 +95,11 @@ body.admin { background: var(--mc-paper); color: var(--mc-ink); font: 400 var(--
 .admin .form fieldset { background: none; border: 0; padding: 0; border-radius: 0; display: grid; gap: 12px; }
 .admin .form fieldset > legend { padding: 0; margin-bottom: 4px; font-weight: 600; font-size: var(--mc-t-18); }
 .admin .form fieldset + fieldset { margin-top: var(--mc-s-4); padding-top: var(--mc-s-4); border-top: 1px solid var(--mc-line); }
+
+/* Tables stacked on phones (admin.css, under 700px): each value keeps its column's name */
+@media (max-width: 700px) {
+  .table td[data-label] { position: relative; padding-left: calc(14px + 7.5rem); }
+  .table td[data-label]::before { content: attr(data-label); position: absolute; left: 14px; top: 4px; width: 7rem; font-size: var(--mc-t-13); color: var(--mc-ink-2); }
+  .table td:first-child { font-weight: 600; padding-bottom: 6px; }
+}
+.table td:first-child .muted { font-weight: 400; }

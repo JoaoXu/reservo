@@ -187,8 +187,14 @@
       if (g) g.items.push(s); else groups.push({ name: s.category, items: [s] });
     });
     var out = [];
-    groups.forEach(function (g) {
-      if (g.name) out.push(el('p', { class: 'option-group-title', text: g.name }));
+    // A long menu gets a row of its categories to jump to (as the site's own menu does).
+    if (groups.length >= 3 && D.services.length >= 12) {
+      out.push(el('nav', { class: 'book-jump', 'aria-label': T['book.step_service'] }, groups.map(function (g, gi) {
+        return g.name ? el('a', { href: '#cat-' + gi, text: g.name }) : null;
+      })));
+    }
+    groups.forEach(function (g, gi) {
+      if (g.name) out.push(el('p', { class: 'option-group-title', id: 'cat-' + gi, text: g.name }));
       out.push(el('div', { class: 'options', role: 'radiogroup' }, g.items.map(function (s) {
         return el('label', { class: 'option' }, [
           el('input', { type: 'radio', name: 'service', value: s.id, checked: state.service === s.id, onchange: function () { chooseService(s.id); } }),

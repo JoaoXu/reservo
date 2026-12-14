@@ -50,7 +50,7 @@
               "headline_en": "Cuts that grow out well.",
               "intro_pt": "Corte, cor e cuidado no Bairro Alto, com tempo para conversar sobre o que quer.",
               "intro_en": "Cut, colour and care in Bairro Alto, with time to talk about what you want.",
-              "photo": "navalha/corte.jpg",
+              "photo": "fixtures/atelier/penteado.jpg",
               "openings": false
             }
           },
@@ -60,7 +60,7 @@
             "data": {
               "body_pt": "Abrimos em 2018 num primeiro andar com janelas altas. Cada marcação começa com dez minutos de conversa, antes da tesoura.",
               "body_en": "We opened in 2018 on a first floor with tall windows. Every booking starts with ten minutes of talking, before the scissors.",
-              "photo": "navalha/loja.jpg"
+              "photo": "fixtures/atelier/sala.jpg"
             }
           },
           {
@@ -79,19 +79,19 @@
             "data": {
               "photos": [
                 {
-                  "file": "navalha/tesouras.jpg"
+                  "file": "fixtures/atelier/brushing.jpg"
                 },
                 {
-                  "file": "navalha/cadeiras.jpg"
+                  "file": "fixtures/atelier/lavagem.jpg"
                 },
                 {
-                  "file": "esmalte/sala.jpg"
+                  "file": "fixtures/atelier/espaco.jpg"
                 },
                 {
-                  "file": "mare/toalhas.jpg"
+                  "file": "fixtures/atelier/ondas.jpg"
                 },
                 {
-                  "file": "navalha/ferramentas.jpg"
+                  "file": "fixtures/atelier/ferramentas.jpg"
                 }
               ]
             }
@@ -230,7 +230,6 @@
       "name": "Marta Reis",
       "title_pt": "Fundadora, corte e cor",
       "title_en": "Founder, cut and colour",
-      "photo": "navalha/corte.jpg",
       "services": "all",
       "hours": {
         "tue": [
@@ -254,7 +253,6 @@
       "name": "Tiago Alves",
       "title_pt": "Corte masculino",
       "title_en": "Men’s cuts",
-      "photo": "navalha/tesouras.jpg",
       "services": "all",
       "hours": {
         "tue": [
@@ -278,7 +276,6 @@
       "name": "Leonor Faria",
       "title_pt": "Cor e balayage",
       "title_en": "Colour and balayage",
-      "photo": "esmalte/paleta.jpg",
       "services": "all",
       "hours": {
         "tue": [

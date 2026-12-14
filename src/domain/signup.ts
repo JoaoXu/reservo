@@ -10,7 +10,7 @@ import { log } from '../lib/log.ts';
 import { randomToken, sha256 } from '../lib/crypto.ts';
 import { applyClient, type ClientSpec } from './provision.ts';
 import { DIRECTION_INFO, PALETTES, directionOf, type Direction } from './design.ts';
-import { PRESETS, STARTER, fill, type Trade } from './presets.ts';
+import { PRESETS, STARTER, fill, uniqueNames, type Trade } from './presets.ts';
 import { checkSite, slugProblem } from './sites.ts';
 import { checkSection, type Section } from './sections.ts';
 import { deleteDraftMedia } from './media.ts';
@@ -106,7 +106,8 @@ export async function saveDraftStep(d: Draft, patch: DraftData, reached: number)
 
 /** Starting values for a trade's services and hours (used when the trade is chosen or changed). */
 export function presetServices(trade: Trade): DraftService[] {
-  return PRESETS[trade].services.map((s) => ({ ...s }));
+  // Two presets can share a name (a 60 and a 90 minute massage): each service needs its own.
+  return uniqueNames(PRESETS[trade].services).map((s) => ({ ...s }));
 }
 export function presetTeam(trade: Trade, ownerName: string): DraftTeam {
   const hours: DraftTeam['hours'] = {};

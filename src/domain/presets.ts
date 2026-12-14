@@ -72,7 +72,7 @@ export const PRESETS: Record<Trade, Preset> = {
     pt: 'Massagem', en: 'Massage', business_type: 'massage', direction: 'organic',
     hours: days(1, 6, '10:00', '20:00'),
     services: [
-      massagens('Massagem de relaxamento', 'Relaxing massage', 60, 45), massagens('Massagem de relaxamento', 'Relaxing massage', 90, 65),
+      massagens('Massagem de relaxamento', 'Relaxing massage', 60, 45), massagens('Massagem de relaxamento longa', 'Long relaxing massage', 90, 65),
       massagens('Tecidos profundos', 'Deep tissue', 60, 55), terapias('Drenagem linfática', 'Lymphatic drainage', 60, 50),
       massagens('Pedras quentes', 'Hot stones', 75, 65), terapias('Reflexologia', 'Reflexology', 45, 35),
     ],

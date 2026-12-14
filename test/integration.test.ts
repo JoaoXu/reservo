@@ -1343,6 +1343,22 @@ test('sign-up: email first, the business in five fields, three proposals, a chec
   }
 });
 
+test('sign-up: publishing with the trade’s default services untouched works for every trade (two presets can share a name)', async () => {
+  await sql`delete from rate_limits`;
+  for (const trade of ['massagem', 'unhas', 'barbearia', 'cabeleireiro']) {
+    const w = wizard();
+    await w.post('/criar/1', { email: `defaults-${trade}@signup.example` });
+    await w.post('/criar/2', businessForm(trade, `Defaults ${trade}`));
+    const props = await w.get('/criar/3');
+    const [, theme, palette] = /<iframe src="\/criar\/previa\?tema=([a-z]+)&amp;cores=([a-z]+)/.exec(props.text)!;
+    await w.post('/criar/3', { theme, palette });
+    const done = await w.post('/criar/publicar', { slug: `defaults-${trade}`, terms: 'on', dpa: 'on' });
+    assert.equal(done.status, 200, `${trade}: published with the defaults`);
+    const names = (await sql<{ name_pt: string }[]>`select s.name_pt from services s join tenants t on t.id = s.tenant_id where t.slug = ${`defaults-${trade}`}`).map((r) => r.name_pt);
+    assert.equal(new Set(names).size, names.length, 'every service has its own name');
+  }
+});
+
 test('sign-up: the emailed link carries the draft into another browser (started inside Instagram, finished in Safari)', async () => {
   await sql`delete from rate_limits`;
   const inApp = wizard();

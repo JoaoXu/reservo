@@ -506,6 +506,26 @@ The home's SEO miss was relative `hreflang` links: now absolute, with `x-default
 
 **Also:** local demo data reseeded with `--fixtures`; CLAUDE.md, `docs/PROJECT_STATUS.md` and `docs/NEXT_STEPS.md` updated.
 
+## Pre-launch audit (14 Dec 2026)
+
+An independent-style review of the running app: six businesses (luxury hair salon, independent nail tech, barbershop, wellness spa, a beauty studio with 52 services, and a solo pro who accepts every default), all journeys, and customisation stress.
+
+**Customisation stress:** `scripts/combo-check.ts` runs every direction × palette × section background (72 per site) through axe colour contrast and the overflow check, on a photo-less site and on a photo site. Result: 0 problems.
+
+**Found and fixed:**
+- A bug that blocked publishing: a massage sign-up with the default services failed (500, duplicate key in `staff_services`). Two presets shared the name «Massagem de relaxamento». Fixed in `presetServices` (unique names), the 90-minute preset renamed «… longa», and provisioning removes duplicate names. New regression test: publishing with defaults for every trade.
+- The public nail demo (Esmalte) used code-drawn clip-art. It now has six real Unsplash photos (credited in `clients/CREDITS.md`). Estúdio Bela has a text-led hero.
+- The luxury salon fixture (Atelier) used barbershop photos. It now has seven real hair-salon photos; team cards without photos show initials.
+- Phone numbers are formatted on sites and booking pages («+351 912 345 678»).
+- The dashboard's services and team lists on phones label every value; «+15» reads «+ 15 min de intervalo»; «Sim» became «Visível» or «Recebe» badges.
+- «O meu site»: «Abrir o editor» at the top; «Editar» opens the visual editor; the old page form is «Título e endereço».
+- Booking a long menu (3+ categories, 12+ services): a sticky row of categories to jump to.
+- Minimal text-only hero on wide screens: the free times fill the right column.
+- Free-time day labels are short («Quarta, 16»).
+- The editor's services and team panels say where prices and people are edited, with a link; the top bar has «Versões» (history).
+
+**Checked after:** 78/78 tests; axe on 38 screens, no serious issues; the editor and sign-up walk-throughs; 26 screenshot targets without overflow (`audit-before` and `audit-after` sets).
+
 ## Release (not done: needs the founder)
 
 Committed locally on `main`; nothing pushed or deployed. In the release order from CLAUDE.md, with the founder's OK at each plan and apply:

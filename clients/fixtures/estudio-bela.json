@@ -47,7 +47,6 @@
             "data": {
               "headline_pt": "Rosto, corpo, pestanas e unhas, num só sítio.",
               "intro_pt": "Cinco esteticistas e mais de cinquenta tratamentos, no centro de Coimbra.",
-              "photo": "esmalte/sala.jpg",
               "openings": true
             }
           },
@@ -67,10 +66,10 @@
             "data": {
               "photos": [
                 {
-                  "file": "esmalte/bancada.jpg"
+                  "file": "esmalte/brilho.jpg"
                 },
                 {
-                  "file": "esmalte/paleta.jpg"
+                  "file": "esmalte/natural.jpg"
                 },
                 {
                   "file": "mare/oleos.jpg"

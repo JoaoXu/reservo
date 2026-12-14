@@ -521,7 +521,7 @@ async function applyStaff(tx: Tx, spec: ClientSpec, res: ApplyResult, serviceIds
     }
     const id = cur.id;
 
-    const wantServices = s.services.map((n) => {
+    const wantServices = [...new Set(s.services)].map((n) => {
       const sid = serviceIds.get(n);
       if (!sid) throw new Error(`${s.name} does service "${n}", which isn't in the file`);
       return sid;

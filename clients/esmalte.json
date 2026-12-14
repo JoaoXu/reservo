@@ -63,7 +63,7 @@
               "headline_en": "Well-kept nails, at your pace.",
               "intro_pt": "Manicure, pedicure e unhas de gel na Baixa de Coimbra. Escolha a cor, a hora e a técnica em dois minutos.",
               "intro_en": "Manicures, pedicures and gel nails in downtown Coimbra. Pick the colour, the time and your technician in two minutes.",
-              "photo": "esmalte/vernizes.jpg",
+              "photo": "esmalte/manicure.jpg",
               "openings": true
             }
           },
@@ -86,29 +86,29 @@
             "data": {
               "photos": [
                 {
-                  "file": "esmalte/paleta.jpg",
-                  "alt_pt": "Amostras de cor em forma de unha, de rosa claro a verde escuro",
-                  "alt_en": "Colour swatches shaped like nails, from pale pink to dark green"
+                  "file": "esmalte/brilho.jpg",
+                  "alt_pt": "Unhas em lilás, branco e prateado com brilho",
+                  "alt_en": "Nails in lilac, white and glitter silver"
                 },
                 {
-                  "file": "esmalte/bancada.jpg",
-                  "alt_pt": "Mesa de manicure com candeeiro, toalha e vernizes",
-                  "alt_en": "Manicure table with a lamp, a towel and polishes"
+                  "file": "esmalte/natural.jpg",
+                  "alt_pt": "Unhas curtas com verniz nude e acabamento natural",
+                  "alt_en": "Short nails with a nude polish and a natural finish"
                 },
                 {
-                  "file": "esmalte/sala.jpg",
-                  "alt_pt": "Sala com três espelhos em arco e cadeiras lilás",
-                  "alt_en": "Room with three arched mirrors and lilac chairs"
+                  "file": "esmalte/francesa.jpg",
+                  "alt_pt": "Manicure francesa, com uma flor na mão",
+                  "alt_en": "A French manicure, holding a flower"
                 },
                 {
-                  "file": "esmalte/pedicure.jpg",
-                  "alt_pt": "Taça de pedicure com água, pétalas e pedras",
-                  "alt_en": "Pedicure bowl with water, petals and stones"
+                  "file": "esmalte/tartaruga.jpg",
+                  "alt_pt": "Unhas em preto e padrão tartaruga",
+                  "alt_en": "Nails in black and tortoiseshell"
                 },
                 {
-                  "file": "esmalte/limas.jpg",
-                  "alt_pt": "Limas de unhas cruzadas sobre fundo rosa",
-                  "alt_en": "Nail files crossed on a pink background"
+                  "file": "esmalte/nude.jpg",
+                  "alt_pt": "Unhas em rosa claro sobre fundo branco",
+                  "alt_en": "Pale pink nails on a white background"
                 }
               ]
             }
@@ -182,7 +182,7 @@
                   "title_en": "The shop on Ferreira Borges",
                   "text_pt": "Uma sala pequena com três espelhos em arco, que ainda hoje são a nossa imagem.",
                   "text_en": "A small room with three arched mirrors, still our signature today.",
-                  "photo": "esmalte/sala.jpg"
+                  "photo": "esmalte/nude.jpg"
                 },
                 {
                   "label": "2023",
@@ -209,7 +209,7 @@
               "title_en": "Hygiene first",
               "body_pt": "Os alicates e empurradores são esterilizados depois de cada cliente, e as limas são individuais: a sua fica consigo.",
               "body_en": "Clippers and pushers are sterilised after every client, and files are single-use: yours goes home with you.",
-              "photo": "esmalte/limas.jpg",
+              "photo": "esmalte/natural.jpg",
               "button_pt": "Ver serviços e preços",
               "button_en": "See services and prices",
               "link": "booking"

@@ -627,3 +627,9 @@ p { margin: 0 0 1em; }
 .notice-error { border-color: var(--accent); }
 .move-pages { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0 0; }
 .move-pages a:only-child { margin-left: auto; }
+
+/* Booking a long menu: its categories as a row to jump to, kept in view while scrolling */
+.book-jump { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; overflow-x: auto; margin: 0 calc(-1 * var(--gutter, 16px)) 6px; padding: 10px var(--gutter, 16px); background: var(--paper); border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.book-jump a { flex: none; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); color: var(--ink); text-decoration: none; font-size: 0.9375rem; white-space: nowrap; }
+.book-jump a:hover { border-color: var(--ink); }
+.option-group-title { scroll-margin-top: 64px; }

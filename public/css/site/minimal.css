@@ -83,3 +83,11 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.02e
 .footer a { color: var(--ink); }
 .footer-name { font: 700 1.25rem/1.1 var(--serif); letter-spacing: -0.02em; }
 .footer-small { opacity: 1; color: var(--ink-2); }
+
+/* Text-only hero on wide screens: the free times sit in the right column, at the foot of the headline,
+   instead of leaving half the screen empty. */
+@media (min-width: 1024px) {
+  .sec-hero.v-text .hero { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); column-gap: clamp(40px, 6vw, 96px); align-items: end; }
+  .sec-hero.v-text .openings { grid-column: 2; grid-row: 1; justify-self: stretch; }
+  .sec-hero.v-text .openings-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

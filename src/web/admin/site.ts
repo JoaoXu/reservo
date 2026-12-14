@@ -53,7 +53,7 @@ function draftBar(ctx: Ctx, draft: SiteVersion | null, published: SiteVersion | 
 export function siteShell(ctx: Ctx, o: { draft: SiteVersion | null; published: SiteVersion | null; tab?: Tab; title?: string; back?: { href: string; text: string }; body: SafeHtml; status?: number; preview?: string }): Reply {
   const l = ctx.locale;
   const body = html`${o.back ? html`<p class="back"><a href="${o.back.href}">← ${o.back.text}</a></p>` : ''}
-  <h1>${o.title ?? tr(l, 'O meu site', 'My website')}</h1>
+  ${o.tab ? html`<header class="adm-head"><h1>${tr(l, 'O meu site', 'My website')}</h1><a class="btn" href="/admin/site/editor">${tr(l, 'Abrir o editor', 'Open the editor')}</a></header>` : html`<h1>${o.title ?? tr(l, 'O meu site', 'My website')}</h1>`}
   ${draftBar(ctx, o.draft, o.published, o.preview ?? '/')}
   ${o.tab ? html`<nav class="tabs" aria-label="${tr(l, 'O meu site', 'My website')}">${TABS.map((s) => html`<a href="/admin/site?s=${s}" ${s === o.tab ? html`aria-current="page"` : ''}>${tr(l, TAB_NAMES[s][0], TAB_NAMES[s][1])}</a>`)}</nav>` : ''}
   ${o.body}`;
@@ -82,11 +82,12 @@ function pagesTab(ctx: Ctx, site: SiteConfig, errors: Record<string, string>): S
   const l = ctx.locale;
   return html`<ul class="page-list">${site.pages.map((p, i) => html`<li class="page-card">
     <div class="page-card-main">
-      <a class="page-card-title" href="/admin/site/pages/${p.id}">${p.slug ? p.title_pt : tr(l, 'Página inicial', 'Home page')}</a>
+      <a class="page-card-title" href="/admin/site/editor?page=${p.id}">${p.slug ? p.title_pt : tr(l, 'Página inicial', 'Home page')}</a>
       <small class="muted">${p.slug ? `/${p.slug}` : '/'} · ${tr(l, `${p.sections.length} secções`, `${p.sections.length} sections`)}${p.slug && !p.show_in_nav ? tr(l, ' · fora do menu', ' · not in the menu') : ''}</small>
     </div>
     <div class="card-actions">
-      <a class="btn btn-small" href="/admin/site/pages/${p.id}">${tr(l, 'Editar', 'Edit')}</a>
+      <a class="btn btn-small" href="/admin/site/editor?page=${p.id}">${tr(l, 'Editar', 'Edit')}</a>
+      <a class="btn btn-small btn-quiet" href="/admin/site/pages/${p.id}">${tr(l, 'Título e endereço', 'Title and address')}</a>
       ${i > 1 ? moveButton(ctx, `/admin/site/pages/${p.id}/move`, 'up') : ''}
       ${i > 0 && i < site.pages.length - 1 ? moveButton(ctx, `/admin/site/pages/${p.id}/move`, 'down') : ''}
       ${i > 0 ? html`<a class="linklike danger" href="/admin/site/pages/${p.id}/delete">${tr(l, 'Apagar', 'Delete')}</a>` : ''}

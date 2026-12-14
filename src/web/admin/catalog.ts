@@ -17,12 +17,12 @@ export async function servicesPage(ctx: Ctx): Promise<Reply> {
   const body = html`
 <header class="adm-head"><h1>${tr(l, 'Tratamentos', 'Treatments')}</h1><a class="btn" href="/admin/services/new">${tr(l, 'Novo tratamento', 'New treatment')}</a></header>
 ${services.length ? html`<table class="table">
-  <thead><tr><th>${tr(l, 'Nome', 'Name')}</th><th>${tr(l, 'Duração', 'Length')}</th><th>${tr(l, 'Preço', 'Price')}</th><th>${tr(l, 'Online', 'Online')}</th></tr></thead>
+  <thead><tr><th>${tr(l, 'Nome', 'Name')}</th><th>${tr(l, 'Duração', 'Length')}</th><th>${tr(l, 'Preço', 'Price')}</th><th>${tr(l, 'No site', 'On the site')}</th></tr></thead>
   <tbody>${services.map((s) => html`<tr>
     <td><a href="/admin/services/${s.id}">${loc(s as unknown as Record<string, unknown>, 'name', l)}</a>${s.category ? html`<br><span class="muted">${s.category}</span>` : ''}</td>
-    <td>${s.duration_min} min${s.buffer_min ? html` <span class="muted">+${s.buffer_min}</span>` : ''}</td>
-    <td>${formatMoney(s.price_cents, l)}</td>
-    <td>${s.active ? tr(l, 'Sim', 'Yes') : tr(l, 'Escondido', 'Hidden')}</td></tr>`)}
+    <td data-label="${tr(l, 'Duração', 'Length')}">${s.duration_min} min${s.buffer_min ? html` <span class="muted">${tr(l, `+ ${s.buffer_min} min de intervalo`, `+ ${s.buffer_min} min break`)}</span>` : ''}</td>
+    <td data-label="${tr(l, 'Preço', 'Price')}">${formatMoney(s.price_cents, l)}</td>
+    <td data-label="${tr(l, 'No site', 'On the site')}">${s.active ? html`<span class="badge badge-confirmed">${tr(l, 'Visível', 'Shown')}</span>` : html`<span class="badge">${tr(l, 'Escondido', 'Hidden')}</span>`}</td></tr>`)}
   </tbody></table>` : html`<p class="empty">${tr(l, 'Adicione o primeiro tratamento para aparecer no site.', 'Add your first treatment so it shows on the site.')}</p>`}`;
   return htmlReply(adminPage(ctx, { title: tr(l, 'Tratamentos', 'Treatments'), body, flash: flashFrom(ctx) }));
 }
@@ -127,8 +127,8 @@ export async function teamPage(ctx: Ctx): Promise<Reply> {
 <header class="adm-head"><h1>${tr(l, 'Equipa', 'Team')}</h1>
   <a class="btn btn-quiet" href="/admin/time-off">${tr(l, 'Folgas e férias', 'Time off')}</a>
   <a class="btn" href="/admin/team/new">${tr(l, 'Adicionar', 'Add')} ${staffWord(ctx).toLowerCase()}</a></header>
-${staff.length ? html`<table class="table"><thead><tr><th>${tr(l, 'Nome', 'Name')}</th><th>${tr(l, 'Dias', 'Days')}</th><th>${tr(l, 'Online', 'Online')}</th></tr></thead>
-  <tbody>${staff.map((s) => html`<tr><td><a href="/admin/team/${s.id}">${s.name}</a></td><td>${summary(s.id) || html`<span class="muted">${tr(l, 'Sem horário', 'No hours set')}</span>`}</td><td>${s.active ? tr(l, 'Sim', 'Yes') : tr(l, 'Inativo', 'Inactive')}</td></tr>`)}</tbody></table>`
+${staff.length ? html`<table class="table"><thead><tr><th>${tr(l, 'Nome', 'Name')}</th><th>${tr(l, 'Dias', 'Days')}</th><th>${tr(l, 'Marcações online', 'Online booking')}</th></tr></thead>
+  <tbody>${staff.map((s) => html`<tr><td><a href="/admin/team/${s.id}">${s.name}</a></td><td data-label="${tr(l, 'Dias', 'Days')}">${summary(s.id) || html`<span class="muted">${tr(l, 'Sem horário', 'No hours set')}</span>`}</td><td data-label="${tr(l, 'Marcações online', 'Online booking')}">${s.active ? html`<span class="badge badge-confirmed">${tr(l, 'Recebe', 'Taking bookings')}</span>` : html`<span class="badge">${tr(l, 'Inativo', 'Inactive')}</span>`}</td></tr>`)}</tbody></table>`
   : html`<p class="empty">${tr(l, 'Adicione quem faz os tratamentos e em que dias trabalha.', 'Add who does the treatments and which days they work.')}</p>`}`;
   return htmlReply(adminPage(ctx, { title: tr(l, 'Equipa', 'Team'), body, flash: flashFrom(ctx) }));
 }

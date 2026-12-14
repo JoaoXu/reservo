@@ -16,7 +16,7 @@ import { amountDue, onlinePaymentsOn, type PaymentRow } from '../domain/payments
 import { abandonCheckout, afterBookingCreated, cancelAndRefund, refreshPayment } from '../domain/events.ts';
 import { refundableCents, refundsForBooking, type RefundRow } from '../domain/payments/refunds.ts';
 import { log } from '../lib/log.ts';
-import { sitePage, whatsappLink } from './layout.ts';
+import { displayPhone, sitePage, whatsappLink } from './layout.ts';
 
 const lget = (o: unknown, f: string, l: Locale) => loc(o as Record<string, unknown>, f, l);
 
@@ -323,7 +323,7 @@ export async function manageBookingPage(ctx: Ctx): Promise<Reply> {
       </div>` : ''}
       ${b.status === 'cancelled' ? html`<p><a class="btn" href="/marcar">${t(l, 'pay.book_again')}</a></p>` : ''}
     </article>
-    <p class="ticket-contact">${t(l, 'booking.contact')}: ${c.phone ? html`<a href="tel:${c.phone.replace(/\s/g, '')}">${c.phone}</a>` : ''} ${wa ? html`<a href="${wa}" rel="noopener" target="_blank">WhatsApp</a>` : ''}</p>
+    <p class="ticket-contact">${t(l, 'booking.contact')}: ${c.phone ? html`<a href="tel:${c.phone.replace(/\s/g, '')}">${displayPhone(c.phone)}</a>` : ''} ${wa ? html`<a href="${wa}" rel="noopener" target="_blank">WhatsApp</a>` : ''}</p>
   </section>`;
   return htmlReply(sitePage(ctx, { title: `${b.ref} | ${tenant.name}`, body, scripts: ['/static/js/manage.js'], noindex: true }));
 }
