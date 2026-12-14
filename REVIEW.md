@@ -1,5 +1,39 @@
 # Independent review
 
+## 2026-12-14 · Release gate for overlapping saves
+
+Delay the first save, submit two different edits on the same form and one on another section, then keep typing. The original code sent the same revision and the response arriving last replaced newer tokens. The new browser test failed before Claude's fix and passed afterward. Saves now retain submitted values, take the latest revision at dispatch and keep later edits unsaved. Opus 5.5 reviewed the queue. An HTTP success page without draft tokens cannot clear the unsaved state.
+
+## 2026-12-14 · Inline editing and section design, local only
+
+Tap the main headline, type into the preview, and check the sidebar field. Escape restores the previous value. Save writes a draft, then Undo restores the original headline. Section design groups existing layouts and background choices. The top bar flags unsaved changes and disables publication until forms are saved.
+
+WebKit touch emulation initially produced touchend without a click. A stationary tap now selects the field. The editor screenshot script exercises inline typing and Escape on WebKit and Chromium. A separate Chromium touch check scrolled 346 px without opening an editor, then saved and undid a headline change. All 99 tests passed, with mock AI only. Physical iOS keyboard behavior remains unverified.
+
+## 2026-12-14 · Local visual editor pass
+
+Codex implemented and tested this pass directly. To reproduce on a fictional site, open Website → Sections. Drag the second handle below the fourth row, reload, and confirm the order. Focus a handle and press Arrow Up. Use + on the second row to insert Text and photo. Confirm it lands third and previews two paragraphs while typing. Click a preview headline, edit it, switch back to Text and photo and save only that section. Its outline summary should refresh while the headline remains marked and visible in the preview. Reload should warn before losing the headline.
+
+Passed in Chromium with the Maré fixture on an isolated database. Desktop and emulated touch covered dragging, field focus, preview, save and reload. Keyboard and cross-section unsaved edits were checked on desktop. TypeScript, diff check and 99 automated tests passed. AI tests used mocks. Real-device Safari and a live AI request remain unverified. Field targeting uses supported text markers. Other clicks open section controls.
+
+## 2026-12-14 · Production revision 21
+
+ECS completed the rollout of image `d561f72-10f6c4055c83` (base commit plus the release diff, asset version 34). No schema changes. The live health, demo homepage, booking and sign-in endpoints returned 200. An unpublished synthetic mobile signup generated three AI proposals, opened the large preview and preserved the selected headline through reload. The same draft passed the rename collision, stale team tab, direct publish guard, pasted menu and reassignment recovery checks. The first browser run stopped before generation because the test matched both Generate and Cancel. Targeting the submit button fixed the walkthrough.
+
+## 2026-12-14 · Local follow-up after the release
+
+Independent verification passed all 98 tests on a disposable database, TypeScript and the diff check. The stale team form now checks the service revision before validating outdated ticks.
+
+- Two people, one service each. Delete the second service, give the first its name, and save. Only the original first provider should keep the renamed service. Reopen Team in another tab that still has the old list, submit it, and verify the saved assignments survive. Independently passed in Portuguese and English using synthetic drafts.
+- Paste a replacement price list with one retained name and one new service. The checklist names the missing assignment. Going directly to Publish returns to the checklist until someone is assigned. Both languages passed. Phone WebKit and desktop Chromium also preserved a restricted assignment after rename with an unrestricted teammate.
+- AI proposal requests now ignore late status responses after cancellation. Simulated a delayed poll and a lost generation response in both languages with a local fake provider. Retry reused the original request ID with one provider invocation. Checked the proposal layout at 320, 390, 768, 960, 1024 and 1440 CSS pixels. Preview images open the large preview and each result offers the alternate language.
+
+## 2026-12-14 · Production release d561f72
+
+The production migration exited successfully. ECS revision 20 completed its rollout with both AI generation and site families enabled. The live mobile-width signup test generated three proposals, opened the first preview, selected it and verified that its headline persisted after reload. The synthetic business stayed unpublished. Health, demo homepage, booking and sign-in endpoints returned HTTP 200 after rollout.
+
+At 20:09 UTC the load balancer reported a healthy target and ECS reported one running task out of one desired. A CloudWatch query from 20:04:32 through 20:09:07 UTC scanned 18 log records with no matches for application error/fatal levels or uncaught-exception signatures. The task has no daily AI budget override and inherits the release default of USD 20 per day in estimated usage.
+
 ## 2026-12-14 · Creator interactions
 
 Final independent run passed all 95 tests on an isolated local database, TypeScript, and both browser walkthroughs.

@@ -13,7 +13,12 @@
   if (!frame || !panel) return;
   var origin = location.origin;
   var phone = window.matchMedia('(max-width: 767px)');
-  var dirty = false;
+  var dirty = new Map();
+  var edits = 0; // Edit versions are never reused.
+  var queue = Promise.resolve(); // One save at a time: they all share the draft revision.
+  var queued = new Map(); // form -> the latest values waiting or being sent
+  var saves = new WeakMap(); // form -> successful saves
+  var pendingReload = null;
 
   // Text fields shown in the preview while typing: field name -> element inside the section.
   // The preview is in the site's main language (body[data-lang]), so those are the fields mirrored.
@@ -34,11 +39,12 @@
 
   function showTab(name) {
     body.setAttribute('data-tab', name);
+    updateSave();
     all('[data-tab][role="tab"]').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-tab') === name ? 'true' : 'false'); });
     all('.ed-pane').forEach(function (p) { p.hidden = p.getAttribute('data-pane') !== name; });
   }
 
-  function select(id, fromFrame) {
+  function select(id, fromFrame, inline) {
     showTab('sections');
     body.setAttribute('data-selected', id || '');
     all('.ed-section').forEach(function (s) { s.hidden = s.getAttribute('data-for') !== id; });
@@ -46,20 +52,196 @@
     if (outline) outline.hidden = !!id;
     all('[data-select]').forEach(function (b) { if (b.closest('.ed-list')) b.setAttribute('aria-current', b.getAttribute('data-select') === id ? 'true' : 'false'); });
     // On a phone the open sheet covers the lower part of the preview: bring the section to the top.
-    if (id && id !== '__add' && (!fromFrame || phone.matches)) post({ type: 'select', id: id, smooth: true });
+    if (!inline && id && id !== '__add' && (!fromFrame || phone.matches)) post({ type: 'select', id: id, smooth: true });
     if (!id) post({ type: 'select', id: null });
     panel.scrollTop = 0;
-    if (phone.matches && id) sheet('open');
+    if (phone.matches && id) sheet(inline ? 'peek' : 'open');
+    updateSave();
   }
+
+  // The actual form remains the source of truth. Never save HTML from the preview.
+  var quickSave = q('[data-save-section]');
+  var publish = q('[data-open="publish"]');
+  var savedStatus = status.textContent;
+  var canPublish = !publish.disabled;
+  var unsavedLabel = document.documentElement.lang === 'en' ? 'Unsaved changes' : 'Alterações por guardar';
+  function activeForm() { return q('.ed-section:not([hidden]) .ed-form'); }
+  function updateSave() {
+    var pending = body.dataset.tab === 'sections' && dirty.has(activeForm());
+    quickSave.hidden = !pending;
+    publish.hidden = pending;
+    publish.disabled = !canPublish || dirty.size > 0;
+    var message = dirty.size ? unsavedLabel : savedStatus;
+    if (status.textContent !== message) say(message);
+  }
+  quickSave.addEventListener('click', function () {
+    var form = activeForm();
+    if (form && dirty.has(form)) form.requestSubmit();
+  });
+
+  frame.addEventListener('mc-inline', function (e) {
+    var target = e.detail.target, id = e.detail.id;
+    var name = 'f.' + e.detail.field + '_' + lang;
+    var form = q('.ed-form[data-for="' + CSS.escape(id) + '"]');
+    var input = LIVE[name] && form && form.elements.namedItem(name);
+    if (!input || input.disabled || target.ownerDocument !== frame.contentDocument) return;
+    e.preventDefault();
+    select(id, true, true);
+    var editor = target.ownerDocument.createElement('textarea');
+    editor.className = 'mc-inline';
+    editor.rows = 1;
+    if (input.maxLength >= 0) editor.maxLength = input.maxLength; // -1 (no limit) would throw
+    var savedBefore = saves.get(form);
+    editor.setAttribute('aria-label', input.labels[0].firstChild.textContent.trim());
+    var original = input.value, version = dirty.get(form), edited = input.dataset.edited;
+    var previous = Array.from(target.childNodes);
+    editor.value = original || target.innerText;
+    var multiline = input.tagName === 'TEXTAREA';
+    target.replaceChildren(editor);
+    function size() {
+      if (CSS.supports('field-sizing', 'content')) return;
+      editor.style.height = 'auto';
+      editor.style.height = editor.scrollHeight + 'px';
+    }
+    editor.addEventListener('input', function () {
+      if (!multiline) editor.value = editor.value.replace(/[\r\n]+/g, ' ');
+      input.value = editor.value;
+      noteEdit(form, input);
+      size();
+    });
+    editor.addEventListener('keydown', function (key) {
+      if (key.isComposing) return;
+      if (key.key === 'Escape') {
+        key.preventDefault();
+        input.value = original;
+        // A save that landed meanwhile may hold the typed text: the original is then unsaved.
+        if (saves.get(form) !== savedBefore) noteEdit(form, input);
+        else {
+          if (!edited) delete input.dataset.edited;
+          if (version) dirty.set(form, version);
+          else dirty.delete(form);
+          markSection(form, !!version);
+          updateSave();
+        }
+        editor.blur();
+      } else if (key.key === 'Enter' && (!multiline || key.metaKey || key.ctrlKey)) {
+        key.preventDefault();
+        editor.blur();
+      }
+    });
+    editor.addEventListener('blur', function () {
+      target.replaceChildren(...previous);
+      if (input.value !== original) mirror(id, input);
+      // After the current tap is handled, do the reload that waited for the typing to end.
+      setTimeout(function () {
+        if (pendingReload === null) return;
+        var at = pendingReload;
+        pendingReload = null;
+        reloadFrame(body.getAttribute('data-selected') || at);
+      }, 0);
+    }, { once: true });
+    size();
+    editor.focus({ preventScroll: true });
+    editor.select();
+    if (phone.matches) editor.scrollIntoView({ block: 'center' });
+    else input.scrollIntoView({ block: 'center' });
+  });
 
   window.addEventListener('message', function (e) {
     if (e.origin !== origin || e.source !== frame.contentWindow || !e.data || !e.data.mc) return;
-    if (e.data.type === 'select' && e.data.id) select(e.data.id, true);
-    if (e.data.type === 'ready') post({ type: 'chips', label: body.getAttribute('data-edit-label') });
+    if (e.data.type === 'select' && e.data.id) {
+      select(e.data.id, true);
+      var name = 'f.' + e.data.field + '_' + lang;
+      var form = q('.ed-section:not([hidden]) .ed-form');
+      var input = LIVE[name] && form && form.elements.namedItem(name);
+      if (input) {
+        var details = input.closest('details');
+        if (details) details.open = true;
+        input.focus({ preventScroll: true });
+        input.scrollIntoView({ block: 'center' });
+      }
+    }
+    if (e.data.type === 'ready') {
+      post({ type: 'chips', label: body.getAttribute('data-edit-label') });
+      // Restore text still being edited when a different save refreshed the frame.
+      dirty.forEach(function (_, form) {
+        if (!form.matches('.ed-form')) return;
+        Object.keys(LIVE).forEach(function (name) {
+          var input = form.elements.namedItem(name);
+          if (input && input.dataset.edited) mirror(form.dataset.for, input);
+        });
+      });
+    }
   });
 
   // Choosing from the panel keeps the sheet open (back to the list included).
-  all('[data-select]').forEach(function (b) { b.addEventListener('click', function () { select(b.getAttribute('data-select'), false); if (phone.matches) sheet('open'); }); });
+  var position = q('.ed-position');
+  all('[data-select]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var id = b.dataset.select;
+      if (id === '__add') position.value = b.dataset.position || String(position.options.length - 1);
+      select(id, false);
+      if (phone.matches) sheet('open');
+    });
+  });
+  all('.ed-add-grid form').forEach(function (form) {
+    form.addEventListener('submit', function () { form.elements.position.value = position.value; });
+  });
+
+  // One drop is one revision. Keep the list in place until the server accepts it.
+  var rows = all('.ed-list > li');
+  rows.forEach(function (row, index) {
+    var handle = q('.ed-handle', row);
+    var start, destination, marker, dragging;
+    function move(to) {
+      if (to === index || to < 0 || to >= rows.length) return;
+      handle.form.elements.position.value = to;
+      handle.form.requestSubmit();
+    }
+    handle.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      move(index + (e.key === 'ArrowUp' ? -1 : 1));
+    });
+    handle.addEventListener('click', function () {
+      if (!dragging) q('button[data-select]', row).click();
+      dragging = false;
+    });
+    handle.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || !e.isPrimary) return;
+      start = e.clientY;
+      dragging = false;
+      destination = index;
+      handle.setPointerCapture(e.pointerId);
+    });
+    function clearMarker() {
+      if (marker) marker.classList.remove('ed-before', 'ed-after');
+    }
+    handle.addEventListener('pointermove', function (e) {
+      if (!handle.hasPointerCapture(e.pointerId) || Math.abs(e.clientY - start) < 5 && !dragging) return;
+      dragging = true;
+      row.classList.add('ed-dragging');
+      var bounds = panel.getBoundingClientRect();
+      if (e.clientY < bounds.top + 40) panel.scrollTop -= 12;
+      if (e.clientY > bounds.bottom - 40) panel.scrollTop += 12;
+      clearMarker();
+      var gap = rows.findIndex(function (r) {
+        var box = r.getBoundingClientRect();
+        return e.clientY < box.top + box.height / 2;
+      });
+      if (gap < 0) gap = rows.length;
+      destination = gap > index ? gap - 1 : gap;
+      marker = rows[destination];
+      if (index !== destination) marker.classList.add(destination > index ? 'ed-after' : 'ed-before');
+    });
+    handle.addEventListener('lostpointercapture', function () {
+      clearMarker();
+      row.classList.remove('ed-dragging');
+    });
+    handle.addEventListener('pointerup', function (e) {
+      if (dragging && document.elementFromPoint(e.clientX, e.clientY)?.closest('.ed-list')) move(destination);
+    });
+  });
   all('[data-tab][role="tab"]').forEach(function (b) {
     b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); if (b.getAttribute('data-tab') === 'sections') select('', false); if (phone.matches) sheet('open'); });
   });
@@ -72,6 +254,8 @@
   // #hash would scroll, not reload, so the hash is set first and the page reloaded.
   function reloadFrame(id) {
     var w = frame.contentWindow;
+    var active = frame.contentDocument && frame.contentDocument.activeElement;
+    if (active && active.matches('.mc-inline')) { pendingReload = id || ''; return; }
     var page = frame.getAttribute('src').split('#')[0];
     var target = page + (id ? '#mc-' + id : '');
     try {
@@ -83,10 +267,15 @@
   // The saved editor page (the handler's redirect) carries the new draft state: copy its
   // status line, the publish button and the publish dialog's count (text only).
   function syncFrom(doc) {
+    var summaries = all('.ed-list-sub', doc);
+    all('.ed-list-sub').forEach(function (item, i) {
+      if (summaries[i]) item.textContent = summaries[i].textContent;
+    });
     var st = q('.ed-status', doc);
-    if (st) say(st.textContent);
-    var pubNew = q('[data-open="publish"]', doc), pubOld = q('[data-open="publish"]');
-    if (pubNew && pubOld) pubOld.disabled = pubNew.disabled;
+    if (st) savedStatus = st.textContent;
+    var pubNew = q('[data-open="publish"]', doc);
+    if (pubNew) canPublish = !pubNew.disabled;
+    updateSave();
     var dNew = q('#publish .mc-dialog-body p', doc), dOld = q('#publish .mc-dialog-body p');
     if (dNew && dOld) dOld.textContent = dNew.textContent;
     // Every form on this page was made from the draft as it was; after a save
@@ -128,30 +317,91 @@
   function saveInPlace(form, id) {
     var err = q('.ed-error', form) || q('.ed-error', form.closest('.ed-section, .ed-pane') || document);
     var btn = q('button[type="submit"]', form);
+    var version = dirty.get(form);
+    // The values as they are now: later typing stays unsaved.
+    var data = new URLSearchParams(new FormData(form));
+    var values = new URLSearchParams(data);
+    values.delete('draft');
+    values.delete('rev');
+    var key = version + '&' + values;
+    if (queued.get(form) === key) return;
+    queued.set(form, key);
     say(body.getAttribute('data-saving'));
     if (btn) btn.setAttribute('aria-busy', 'true');
-    fetch(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)), credentials: 'same-origin' })
+    queue = queue.then(function () { return send(); }).catch(function (e) { console.error(e); });
+
+    function send() {
+      // The draft state is read now, after the saves ahead of this one.
+      ['draft', 'rev'].forEach(function (name) {
+        var input = form.elements.namedItem(name);
+        if (input) data.set(name, input.value);
+      });
+      say(body.getAttribute('data-saving'));
+      return fetch(form.action, { method: 'POST', body: data, credentials: 'same-origin' })
       .then(function (r) {
         return r.text().then(function (text) {
           var doc = new DOMParser().parseFromString(text, 'text/html');
           if (r.status === 409) { showStale(err); throw new Error('stale'); }
           if (!r.ok) { showProblems(err, doc); throw new Error('HTTP ' + r.status); }
+          // A login redirect can also end in HTTP 200. Only acknowledge a draft response.
+          if (!q('input[name="draft"]', doc) || !q('input[name="rev"]', doc)) {
+            showStale(err);
+            throw new Error('missing draft revision');
+          }
           if (err) err.hidden = true;
-          dirty = false;
+          saves.set(form, (saves.get(form) || 0) + 1);
+          if (dirty.get(form) === version) {
+            if (form.matches('.ed-form')) markSection(form, false);
+            dirty.delete(form);
+            all('[data-edited]', form).forEach(function (input) { delete input.dataset.edited; });
+          }
           syncFrom(doc);
           reloadFrame(id);
         });
       })
-      .catch(function () { if (err) err.hidden = false; say(body.getAttribute('data-failed')); })
-      .then(function () { if (btn) btn.removeAttribute('aria-busy'); });
+      .catch(function () {
+        if (err) err.hidden = false;
+        if (form === activeForm() && err) {
+          if (phone.matches) sheet('open');
+          err.scrollIntoView({ block: 'center' });
+        }
+        say(body.getAttribute('data-failed'));
+      })
+      .then(function () {
+        if (queued.get(form) !== key) return; // a newer save of this form is waiting
+        queued.delete(form);
+        if (btn) btn.removeAttribute('aria-busy');
+      });
+    }
   }
 
+  function markSection(form, unsaved) {
+    var button = q('.ed-list [data-select="' + CSS.escape(form.dataset.for) + '"]');
+    if (button) button.classList.toggle('ed-unsaved', unsaved);
+  }
+  function mirror(id, input) {
+    var selector = LIVE[input.name];
+    if (selector) post({ type: 'text', id: id, selector: selector, value: input.value });
+  }
+  function noteEdit(form, input) {
+    dirty.set(form, ++edits);
+    markSection(form, true);
+    input.dataset.edited = 'true';
+    updateSave();
+  }
   all('.ed-form').forEach(function (form) {
+    function designSummary() {
+      var labels = all('.ed-design input:checked', form).map(function (radio) {
+        return radio.closest('label').querySelector('span:last-child').textContent;
+      });
+      q('.ed-design summary small', form).textContent = labels.join(' · ');
+    }
+    designSummary();
+    form.addEventListener('change', designSummary);
     var id = form.getAttribute('data-for');
     form.addEventListener('input', function (e) {
-      dirty = true;
-      var sel = LIVE[e.target.name];
-      if (sel) post({ type: 'text', id: id, selector: sel, value: e.target.value });
+      noteEdit(form, e.target);
+      mirror(id, e.target);
     });
     // A layout or a background is a visual choice: apply it at once.
     form.addEventListener('change', function (e) { if (e.target.name === 'variant' || e.target.name === 'background') saveInPlace(form, id); });
@@ -164,12 +414,11 @@
     form.addEventListener('submit', function (e) { e.preventDefault(); saveInPlace(form, id); });
   });
   all('.ed-pane-form form').forEach(function (form) {
-    form.addEventListener('input', function () { dirty = true; });
+    form.addEventListener('input', function () { dirty.set(form, ++edits); updateSave(); });
     form.addEventListener('submit', function (e) { e.preventDefault(); saveInPlace(form, body.getAttribute('data-selected')); });
   });
 
-  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
-  all('form:not(.ed-form):not(.js-focal)').forEach(function (f) { if (!f.closest('.ed-pane-form')) f.addEventListener('submit', function () { dirty = false; }); });
+  window.addEventListener('beforeunload', function (e) { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } });
 
   // Publish dialog
   var dialog = q('#publish');

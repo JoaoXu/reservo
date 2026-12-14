@@ -124,6 +124,12 @@ async function editorReturn(ctx: Ctx, pid: string, sid: string | null, ok: strin
   return redirect(`/admin/site/editor?page=${encodeURIComponent(pid)}${sid ? `&s=${encodeURIComponent(sid)}` : ''}&ok=${ok}`);
 }
 
+function sectionPosition(value: unknown): number | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) throw new HttpError(400, 'Invalid position');
+  return Number(value);
+}
+
 export async function sectionAdd(ctx: Ctx): Promise<Reply> {
   const { pid } = ids(ctx);
   const body = await readBody(ctx);
@@ -132,7 +138,7 @@ export async function sectionAdd(ctx: Ctx): Promise<Reply> {
   let sid = '';
   await guard(() => saveCtxDraft(ctx, (cur) => {
     if (!siteVariants(cur.site, type).includes(variant)) throw new HttpError(400, tr(ctx.locale, 'Disposição inválida.', 'Invalid layout.'));
-    const r = addSection(cur.site, pid, type, variant);
+    const r = addSection(cur.site, pid, type, variant, sectionPosition(body.position));
     sid = r.section.id;
     return { ...cur, site: r.site };
   }, ctx.session!.name));
@@ -206,7 +212,7 @@ export async function sectionMove(ctx: Ctx): Promise<Reply> {
   const dir = body.dir === 'up' ? 'up' : 'down';
   await guard(() => saveCtxDraft(ctx, (cur) => {
     if (!findSection(cur.site, pid, sid)) throw new SiteError(['section not found']);
-    return { ...cur, site: moveSection(cur.site, pid, sid, dir) };
+    return { ...cur, site: moveSection(cur.site, pid, sid, sectionPosition(body.position) ?? dir) };
   }, ctx.session!.name));
   return (await editorReturn(ctx, pid, sid, 'draft')) ?? redirect(`/admin/site/pages/${pid}?ok=draft`);
 }

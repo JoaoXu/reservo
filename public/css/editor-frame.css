@@ -7,3 +7,16 @@
 [data-mc-section] { position: relative; }
 .mc-chip { position: absolute; top: 10px; right: 10px; z-index: 6; padding: 8px 14px; min-height: 36px; border: 0; border-radius: 999px;
   background: #15171a; color: #fbfbfa; font: 600 0.8125rem/1 system-ui, -apple-system, sans-serif; box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); }
+@media (hover: hover) {
+  [data-mc-field]:hover, .hero-title:hover, .hero-intro:hover, .section-title:hover { outline: 1px dashed currentColor; outline-offset: 3px; cursor: text; }
+}
+[data-mc-section] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+[data-mc-section]:has(.mc-inline) > .mc-chip { visibility: hidden; }
+[data-mc-type="text_image"] [data-mc-field]:empty { display: none; }
+[data-mc-type="text_image"] { min-height: 60px; }
+[data-mc-section] textarea.mc-inline {
+  display: block; box-sizing: border-box; width: 100%; min-width: 0; min-height: 1lh; max-height: 55vh;
+  field-sizing: content; padding: 0; margin: 0; border: 0; border-radius: 0; resize: none;
+  background: transparent; color: inherit; font: inherit; text-align: inherit; letter-spacing: inherit;
+  text-transform: inherit; outline: 2px solid currentColor; outline-offset: 4px; cursor: text;
+}

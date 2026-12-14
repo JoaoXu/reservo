@@ -217,7 +217,7 @@ ${photo ? html`<figure class="cover">${photo}</figure>` : ''}
     const title = text(s.data, 'title', l);
     const shots = s.variant === 'text' ? [] : [s.data.photo, s.data.photo2].filter((f) => pics.has(f));
     if (!body && !title && !shots.length) return '';
-    const copy = html`${title ? html`<h2 class="section-title" id="${ids.title}">${title}</h2>` : ''}${paragraphs(body)}`;
+    const copy = html`${title ? html`<h2 class="section-title" id="${ids.title}">${title}</h2>` : ''}${rc.editing ? html`<div data-mc-field="body">${paragraphs(body)}</div>` : paragraphs(body)}`;
     if (!shots.length) return html`<section class="section about sec-about v-text"${ids.anchor ? html` id="${ids.anchor}"` : ''}>${copy}</section>`;
     return html`<section class="section about sec-about v-${s.variant}"${ids.anchor ? html` id="${ids.anchor}"` : ''}>
   <div class="split">
@@ -318,13 +318,13 @@ ${photo ? html`<figure class="cover">${photo}</figure>` : ''}
     const { l, pics } = rc;
     const title = text(s.data, 'title', l);
     const body = text(s.data, 'body', l);
-    if (!title && !body) return '';
+    if (!title && !body && !rc.editing) return '';
     const photo = pics.img(s.data.photo, { alt: pics.alt(s.data.photo, l), sizes: '(min-width: 860px) 45vw, 100vw' });
     return html`<section class="section sec-text_image v-${s.variant}"${ids.anchor ? html` id="${ids.anchor}"` : ''}>
   <div class="split">
     <div class="split-text">
-      ${title ? html`<h2 class="section-title">${title}</h2>` : ''}
-      ${paragraphs(body)}
+      ${title || rc.editing ? html`<h2 class="section-title" data-mc-field="title">${title}</h2>` : ''}
+      ${rc.editing ? html`<div data-mc-field="body">${paragraphs(body)}</div>` : paragraphs(body)}
       ${linkButton(text(s.data, 'button', l), s.data.link, rc, 'btn btn-quiet')}
     </div>
     ${photo ? html`<div class="split-media"><figure>${photo}</figure></div>` : ''}

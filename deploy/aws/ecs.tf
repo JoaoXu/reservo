@@ -54,24 +54,26 @@ locals {
     PUBLIC_BASE_URL = local.public_base_url
     PLATFORM_DOMAIN = local.platform_domain
     # Hosts on the old platform domain redirect to the same name on the new one.
-    OLD_PLATFORM_DOMAINS = local.https && var.old_domain_name != "" ? var.old_domain_name : "unset"
-    TRUST_PROXY_HOPS     = "1"
-    INLINE_WORKER        = local.https ? "false" : "true"
-    DB_POOL_MAX          = "5"
-    EMAIL_PROVIDER       = var.email_from == "" ? "log" : "brevo"
-    EMAIL_FROM           = var.email_from == "" ? "unset" : var.email_from
-    SMS_PROVIDER         = "log"
-    WHATSAPP_PROVIDER    = "log"
-    MEDIA_STORAGE        = "s3"
-    MEDIA_BUCKET         = aws_s3_bucket.media.bucket
-    MEDIA_BASE_URL       = local.media_base_url
-    AWS_REGION           = var.region
-    FOUNDER_EMAILS       = var.founder_emails == "" ? "unset" : var.founder_emails
-    CONTACT_WHATSAPP     = var.contact_whatsapp == "" ? "unset" : var.contact_whatsapp
-    CONTACT_EMAIL        = var.contact_email == "" ? "unset" : var.contact_email
-    LEGAL_NAME           = var.legal_name == "" ? "unset" : var.legal_name
-    LEGAL_NIF            = var.legal_nif == "" ? "unset" : var.legal_nif
-    LEGAL_ADDRESS        = var.legal_address == "" ? "unset" : var.legal_address
+    OLD_PLATFORM_DOMAINS       = local.https && var.old_domain_name != "" ? var.old_domain_name : "unset"
+    SITE_FAMILIES_ENABLED      = "true"
+    AI_SITE_GENERATION_ENABLED = "true"
+    TRUST_PROXY_HOPS           = "1"
+    INLINE_WORKER              = local.https ? "false" : "true"
+    DB_POOL_MAX                = "5"
+    EMAIL_PROVIDER             = var.email_from == "" ? "log" : "brevo"
+    EMAIL_FROM                 = var.email_from == "" ? "unset" : var.email_from
+    SMS_PROVIDER               = "log"
+    WHATSAPP_PROVIDER          = "log"
+    MEDIA_STORAGE              = "s3"
+    MEDIA_BUCKET               = aws_s3_bucket.media.bucket
+    MEDIA_BASE_URL             = local.media_base_url
+    AWS_REGION                 = var.region
+    FOUNDER_EMAILS             = var.founder_emails == "" ? "unset" : var.founder_emails
+    CONTACT_WHATSAPP           = var.contact_whatsapp == "" ? "unset" : var.contact_whatsapp
+    CONTACT_EMAIL              = var.contact_email == "" ? "unset" : var.contact_email
+    LEGAL_NAME                 = var.legal_name == "" ? "unset" : var.legal_name
+    LEGAL_NIF                  = var.legal_nif == "" ? "unset" : var.legal_nif
+    LEGAL_ADDRESS              = var.legal_address == "" ? "unset" : var.legal_address
   }
   container_env     = [for k, v in local.plain_env : { name = k, value = v }]
   container_secrets = concat([for k, s in merge(aws_secretsmanager_secret.s, aws_secretsmanager_secret.external) : { name = k, valueFrom = s.arn }], [{ name = "OPENAI_API_KEY", valueFrom = data.aws_secretsmanager_secret.openai.arn }])

@@ -117,3 +117,24 @@ body.ed { margin: 0; display: flex; flex-direction: column; overflow: hidden; ba
 /* Photo picker: the selected photo's border shows the choice, no radio dot over the picture */
 .ed .pick input[type="radio"] { opacity: 0; pointer-events: none; }
 .ed .pick:has(input[type="radio"]:focus-visible) { outline: 2px solid var(--mc-accent); outline-offset: 2px; }
+
+/* Section outline: keep touch dragging confined to the handle. */
+.ed-list, .ed-list li, .ed-list [data-select], .ed-position { min-width: 0; }
+.ed-list li { display: grid; grid-template-columns: 36px minmax(0, 1fr) 40px; align-items: center; position: relative; }
+.ed-sort { margin: 0; }
+.ed-list .ed-handle, .ed-list .ed-insert { place-items: center; padding: 0; color: var(--mc-ink-2); }
+.ed-list .ed-handle { cursor: grab; touch-action: none; user-select: none; }
+.ed-list .ed-insert { font-size: 22px; }
+.ed-list .ed-dragging { opacity: .5; }
+.ed-list .ed-before::before, .ed-list .ed-after::after { content: ''; position: absolute; inset: -2px 0 auto; height: 3px; border-radius: 2px; background: var(--mc-accent); }
+.ed-list .ed-after::after { inset: auto 0 -2px; }
+.ed-position { display: block; width: 100%; max-width: 100%; margin-top: 6px; padding: 10px; font: inherit; color: inherit; background: var(--mc-paper); border: 1px solid var(--mc-line); border-radius: var(--mc-r-control); }
+.ed-assistant summary { cursor: pointer; font-size: var(--mc-t-14); font-weight: 600; padding: 12px; background: var(--mc-surface); border-radius: var(--mc-r-control); }
+.ed-assistant[open] summary { margin-bottom: 12px; }
+.ed-assistant h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ed-unsaved .ed-list-name::after { content: ' •'; color: var(--mc-accent); }
+.ed-top button[hidden] { display: none; }
+.ed-design { border: 1px solid var(--mc-line); border-radius: var(--mc-r-control); padding: 0 12px; }
+.ed-design summary { cursor: pointer; font-size: var(--mc-t-14); font-weight: 600; padding: 12px 0; }
+.ed-design summary small { display: block; margin-top: 4px; font-size: var(--mc-t-13); color: var(--mc-ink-2); font-weight: 400; }
+.ed .form .ed-design fieldset { min-width: 0; margin-bottom: 16px; }

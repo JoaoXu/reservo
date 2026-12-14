@@ -76,6 +76,8 @@ function sectionPanel(ctx: Ctx, site: SiteConfig, page: Page, s: Section, i: num
   <form method="post" action="${base}" class="form ed-form mc-stack" data-for="${s.id}">${csrfField(ctx)}
     <input type="hidden" name="return" value="editor">
     <input type="hidden" name="visible" value="${s.visible ? 'on' : ''}">
+    <details class="ed-design">
+      <summary><span>${tr(l, 'Design da secção', 'Section design')}</span><small></small></summary>
     ${variants.length > 1 ? html`<fieldset class="ed-group"><legend class="mc-label">${tr(l, 'Disposição', 'Layout')}</legend>
       <div class="variant-choices">${variants.map((v) => html`<label class="variant-choice">
         <input type="radio" name="variant" value="${v}" ${s.variant === v ? 'checked' : ''}>${variantSketch(s.type, v, own)}<span>${variantName(s.type, v, l)}</span></label>`)}</div>
@@ -83,6 +85,7 @@ function sectionPanel(ctx: Ctx, site: SiteConfig, page: Page, s: Section, i: num
     <fieldset class="ed-group"><legend class="mc-label">${tr(l, 'Fundo', 'Background')}</legend>
       <div class="ed-bgs">${BACKGROUNDS.map(([k, pt, en]) => html`<label class="ed-bg"><input type="radio" name="background" value="${k}" ${bg === k ? 'checked' : ''}><span class="ed-bg-swatch ed-bg-${k}" aria-hidden="true"></span><span>${tr(l, pt, en)}</span></label>`)}</div>
     </fieldset>
+    </details>
     ${sectionFields(ctx, s, src)}
     <div class="ed-error mc-notice mc-notice-danger" role="alert" hidden><p>${tr(l, 'Não foi possível guardar:', 'Couldn’t save:')}</p><ul class="ed-problems"></ul></div>
     <div class="ed-actions"><button class="mc-btn" type="submit">${tr(l, 'Guardar', 'Save')}</button></div>
@@ -100,9 +103,14 @@ function addPanel(ctx: Ctx, site: SiteConfig, page: Page): SafeHtml {
     <button type="button" class="ed-back-outline mc-btn mc-btn-quiet mc-btn-sm" data-select="">← ${tr(l, 'Secções', 'Sections')}</button>
     <h2 class="mc-h3" id="ed-h-add">${tr(l, 'Adicionar uma secção', 'Add a section')}</h2>
   </header>
-  <p class="mc-hint">${tr(l, 'Entra no fim da página; depois pode mudá-la de lugar.', 'It goes at the end of the page; you can move it afterwards.')}</p>
+  <label class="mc-label">${tr(l, 'Posição', 'Position')}
+    <select class="ed-position">
+      <option value="0">${tr(l, 'No início', 'At the top')}</option>
+      ${page.sections.map((s, i) => html`<option value="${i + 1}" ${i + 1 === page.sections.length ? 'selected' : ''}>${tr(l, 'Depois de', 'After')} ${i + 1} · ${sectionTypeName(s.type, l)}</option>`)}
+    </select>
+  </label>
   <div class="ed-add-grid">${types.map((t) => html`<form method="post" action="/admin/site/pages/${page.id}/sections">${csrfField(ctx)}
-    <input type="hidden" name="return" value="editor"><input type="hidden" name="kind" value="${t}:${siteVariants(site, t)[0]}">
+    <input type="hidden" name="return" value="editor"><input type="hidden" name="position" value=""><input type="hidden" name="kind" value="${t}:${siteVariants(site, t)[0]}">
     <button type="submit" class="ed-add">${variantSketch(t, siteVariants(site, t)[0])}<span>${sectionTypeName(t, l)}</span></button></form>`)}</div>
 </section>`;
 }
@@ -132,9 +140,16 @@ export async function editorPage(ctx: Ctx): Promise<Reply> {
 
   const outline = html`<div class="ed-outline">
     ${state.site.pages.length > 1 ? html`<nav class="ed-pages" aria-label="${tr(l, 'Páginas', 'Pages')}">${state.site.pages.map((p) => html`<a href="/admin/site/editor?page=${p.id}" ${p.id === page.id ? raw('aria-current="page"') : ''}>${p.slug ? (l === 'en' && p.title_en ? p.title_en : p.title_pt) : tr(l, 'Início', 'Home')}</a>`)}</nav>` : ''}
-    <p class="mc-hint">${tr(l, 'Toque numa parte do site para a editar, ou escolha-a aqui.', 'Tap a part of the site to edit it, or pick it here.')}</p>
-    <ol class="ed-list">${page.sections.map((s) => html`<li><button type="button" data-select="${s.id}" class="${s.visible ? '' : 'is-hidden'}">
-      <span class="ed-list-name">${sectionTypeName(s.type, l)}</span><span class="ed-list-sub">${s.visible ? sectionSummary(s, l) : tr(l, 'Escondida', 'Hidden')}</span></button></li>`)}</ol>
+    <p class="mc-hint">${tr(l, 'Toque no texto para escrever na pré-visualização. Arraste os pontos para reordenar.', 'Tap text to edit it in the preview. Drag the handles to reorder.')}</p>
+    <ol class="ed-list">${page.sections.map((s, i) => html`<li>
+      <form class="ed-sort" method="post" action="/admin/site/pages/${page.id}/sections/${s.id}/move">${csrfField(ctx)}
+        <input type="hidden" name="return" value="editor"><input type="hidden" name="position">
+        <button type="button" class="ed-handle" aria-label="${tr(l, 'Mover', 'Move')} ${sectionTypeName(s.type, l)}" title="${tr(l, 'Arraste ou use as setas', 'Drag or use arrow keys')}"><svg width="16" height="22" aria-hidden="true" fill="currentColor">${[5,11,17].map(y => html`<circle cx="5" cy="${y}" r="1.6"/><circle cx="11" cy="${y}" r="1.6"/>`)}</svg></button>
+      </form>
+      <button type="button" data-select="${s.id}" class="${s.visible ? '' : 'is-hidden'}">
+      <span class="ed-list-name">${sectionTypeName(s.type, l)}</span><span class="ed-list-sub">${s.visible ? sectionSummary(s, l) : tr(l, 'Escondida', 'Hidden')}</span></button>
+      <button type="button" class="ed-insert" data-select="__add" data-position="${i + 1}" aria-label="${tr(l, 'Adicionar secção depois de', 'Add section after')} ${sectionTypeName(s.type, l)}">+</button>
+    </li>`)}</ol>
     <button type="button" class="mc-btn mc-btn-secondary mc-btn-block" data-select="__add">+ ${tr(l, 'Adicionar secção', 'Add section')}</button>
     <p class="mc-hint"><a href="/admin/site?s=pages">${tr(l, 'Páginas e histórico de versões', 'Pages and version history')}</a></p>
   </div>`;
@@ -166,6 +181,7 @@ export async function editorPage(ctx: Ctx): Promise<Reply> {
   </div>
   <a class="mc-btn mc-btn-quiet mc-btn-sm ed-view" href="/admin/site?s=history">${tr(l, 'Versões', 'Versions')}</a>
   <a class="mc-btn mc-btn-secondary mc-btn-sm ed-view" href="${pagePath(page)}?preview=1&amp;lang=${lang}" target="_blank" rel="noopener">${tr(l, 'Ver', 'View')}</a>
+  <button type="button" class="mc-btn mc-btn-sm" data-save-section hidden>${tr(l, 'Guardar', 'Save')}</button>
   <button type="button" class="mc-btn mc-btn-sm" data-open="publish" ${changes ? '' : 'disabled'}>${tr(l, 'Publicar', 'Publish')}</button>
 </header>
 <div class="ed-body">
@@ -177,7 +193,10 @@ export async function editorPage(ctx: Ctx): Promise<Reply> {
       <button type="button" role="tab" data-tab="business" aria-selected="${tab === 'business'}">${tr(l, 'Negócio', 'Business')}</button>
     </nav>
     <div class="ed-pane" data-pane="sections">
-      ${aiBox(ctx, 'edit')}
+      ${aiAvailable() ? html`<details class="ed-assistant">
+        <summary>${tr(l, 'Pedir uma alteração à IA', 'Ask AI for a change')}</summary>
+        ${aiBox(ctx, 'edit')}
+      </details>` : ''}
       ${outline}
       ${page.sections.map((s, i) => sectionPanel(ctx, state.site, page, s, i, src, canUndo.has(s.id)))}
       ${addPanel(ctx, state.site, page)}

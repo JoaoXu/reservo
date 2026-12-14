@@ -96,10 +96,10 @@ export function siteVariants(site: SiteConfig, type: SectionType): readonly stri
   return site.design.family ? familyVariants(site.design.family, type) : SECTION_SPECS[type].variants;
 }
 
-export function addSection(site: SiteConfig, pageId: string, type: SectionType, variant: string): { site: SiteConfig; section: Section } {
+export function addSection(site: SiteConfig, pageId: string, type: SectionType, variant: string, position?: number): { site: SiteConfig; section: Section } {
   if (!SECTION_SPECS[type] || !siteVariants(site, type).includes(variant)) throw new SiteError(['unknown section type or variant']);
   const section = { ...blankSection(type), variant };
-  return { site: withPage(site, pageId, (p) => ({ ...p, sections: [...p.sections, section] })), section };
+  return { site: withPage(site, pageId, (p) => ({ ...p, sections: insertAt(p.sections, section, position) })), section };
 }
 
 /** A copy of a section (new id), placed right after it. */
@@ -112,8 +112,20 @@ export function duplicateSection(site: SiteConfig, pageId: string, sectionId: st
   return { site: withPage(site, pageId, (p) => ({ ...p, sections: [...p.sections.slice(0, at + 1), section, ...p.sections.slice(at + 1)] })), section };
 }
 
-export function moveSection(site: SiteConfig, pageId: string, sectionId: string, dir: 'up' | 'down'): SiteConfig {
-  return withPage(site, pageId, (p) => ({ ...p, sections: move(p.sections, p.sections.findIndex((s) => s.id === sectionId), dir) }));
+function insertAt(list: Section[], section: Section, position = list.length): Section[] {
+  if (!Number.isInteger(position) || position < 0 || position > list.length) throw new SiteError(['invalid section position']);
+  return [...list.slice(0, position), section, ...list.slice(position)];
+}
+
+export function moveSection(site: SiteConfig, pageId: string, sectionId: string, dir: 'up' | 'down' | number): SiteConfig {
+  return withPage(site, pageId, (p) => {
+    const index = p.sections.findIndex((s) => s.id === sectionId);
+    if (index < 0) throw new SiteError(['section not found']);
+    const sections = typeof dir === 'number'
+      ? insertAt(p.sections.filter((_, i) => i !== index), p.sections[index], dir)
+      : move(p.sections, index, dir);
+    return { ...p, sections };
+  });
 }
 
 export function deleteSection(site: SiteConfig, pageId: string, sectionId: string): SiteConfig {

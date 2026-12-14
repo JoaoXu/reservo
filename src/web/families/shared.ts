@@ -152,11 +152,11 @@ export const common: Record<'history' | 'reviews' | 'faq' | 'text_image' | 'bann
   text_image(s, rc, ids) {
     const heading = tx(s.data, 'title', rc.l), body = tx(s.data, 'body', rc.l);
     const photo = rc.pics.img(s.data.photo, { alt: rc.pics.alt(s.data.photo, rc.l), sizes: '(min-width: 900px) 50vw, 100vw', cls: 'cm-ti-photo' });
-    if (!heading && !body && !photo) return '';
+    if (!heading && !body && !photo && !rc.editing) return '';
     const to = linkHref(s.data.link, rc.site), label = tx(s.data, 'button', rc.l);
     return html`<section class="f-sec cm-ti${s.variant === 'image_right' ? ' is-flip' : ''}${photo ? '' : ' no-photo'}" id="${ids.anchor}"><div class="wrap cm-ti-grid">
   ${photo ? html`<div class="cm-ti-media">${photo}</div>` : ''}
-  <div class="cm-ti-text">${heading ? html`<h2 class="f-h2" id="${ids.title}" data-mc-field="title">${heading}</h2>` : ''}<div data-mc-field="body">${paragraphs(body)}</div>
+  <div class="cm-ti-text">${heading || rc.editing ? html`<h2 class="f-h2" id="${ids.title}" data-mc-field="title">${heading}</h2>` : ''}<div data-mc-field="body">${paragraphs(body)}</div>
     ${to && label ? (to.external ? html`<a class="f-btn" href="${to.href}" rel="noopener" target="_blank">${label}</a>` : html`<a class="f-btn" href="${to.href}">${label}</a>`) : ''}</div>
 </div></section>`;
   },

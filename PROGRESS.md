@@ -129,3 +129,34 @@ For each new checkpoint, record date, milestone, changed areas, checks run, unre
 - Client-side validation was not added: the server is the authority and re-shows the form as typed.
 - If services change after the team is saved, a person set to «only some» keeps names that no longer exist until the team is saved again (publish drops unknown names, as before).
 - WebKit not run by me.
+
+## 2026-12-14 · Sign-up: who does each service survives service changes (Claude)
+
+**Scope:** `src/domain/signup.ts`, `src/web/signup.ts`, `test/integration.test.ts`. No script, CSS or migration changes. Closes the last «not done» item above. Local only; no secrets, real calls, commits or pushes.
+
+**Rules now in force**
+- **A row is a service, not a name.** Each saved row in the services form carries `was_N` (the name it was saved under). On save the server builds a positive identity map (old name → current name) for the rows that claim a saved service; a person who does «only some» keeps exactly the mapped services. A saved service no row claims is gone, **even if another service now has its name**: remove B and rename A to B in one save gives the renamed service to whoever did A, and whoever did only the old B is left with nothing (not the new B). Swaps work the same way.
+- **`was_N` comes from the browser**, so it is believed only for a service the draft has now, once; the row that kept the name wins over a row that claims it.
+- **Pasted lists and re-shown stale forms match by exact name only.** «c» is not «C». The paste confirmation says so before saving when it would leave gaps.
+- **New services are never added to a restricted person.** «Every service» stays «every service».
+- **Gaps block publishing.** A service nobody does, or a person left with no service: the checklist shows an alert naming them with links to Team (and Services), Team shows «A corrigir» / «Needs fixing», `/criar/publicar` (GET and POST) returns to the checklist, and `publishDraft` throws `SignupError('providers')`. The preview still works. The team page opens on the problem with the affected person's list open.
+- **The team form refuses to leave a service uncovered** («Ninguém faz «X». Marque… ou tire-o em «Serviços e preços»»), nothing saved, as typed. *This changes earlier behaviour:* a lone person can no longer be set to «only some» of the services.
+- **Overlapping saves cannot widen assignments.** `servicesRev` in the draft counts every change to the services (services save, change of trade). Both forms carry it. The services save and the team save each lock the draft row and compare it:
+  - a team form made from an earlier list is refused before its ticks are read (a tick is a name and may now mean another service); it comes back with each person's services as saved, the rest as typed, and the current generation, so fixing and saving works;
+  - a second services form is refused, re-shown as typed with rows matched by exact name, and saves on the next try;
+  - the services save reconciles the team it reads under the lock, so it cannot overwrite a team saved in between.
+- All messages PT and EN.
+
+**New domain functions:** `reconcileTeam`, `teamGaps`, `hasGaps`, `saveDraftServices(d, services, origins, rev)`, `saveDraftTeam(d, team, rev)`.
+
+**Checks run (fresh disposable database `reservo_svc`, dropped afterwards)**
+- `npm run typecheck` clean; `git diff --check` clean; full `npm test` **98 of 98**.
+- New test `sign-up services and team: renames keep…`: rename; remove B + rename A to B; swap; new service with everyone restricted (blocked, refused by the team form, both ways out) and with someone on «every service» (covered); pasted replacement with a case-different name; stale team form after remove + rename (PT and EN, nothing saved, saved state shown, then saves); two services forms with a swap in between (PT and EN, exact-name rematch); forged and duplicate `was_N`; publication, checking `staff_services` row by row and that no published service lacks a person.
+- Two earlier tests were adjusted to the coverage rule (they had a lone person on «only some»): the HTTP team test adds a second person who does everything, and the browser test ticks services for Bruno and removes a third person.
+- One run of the new test failed once at its first team save and did not reproduce in three later runs (two of the whole file, one of the full suite). Other files were being edited at the time; I could not tie it to a cause.
+
+**Not done / for review**
+- Not looked at in a browser by me: the checklist alert, the team page opening with errors, the hidden fields with `signup-services.js` (rows it clones have no `was_N`, which is right for new rows; the script was not changed).
+- Publishing itself does not lock the draft: a services save landing between the last check and `applyClient` is still possible in theory. `draftSpec` keeps filtering unknown names, so the worst case there is an uncovered service, not a wrong assignment.
+- Drafts made before this change have no `servicesRev` (read as 0) and may hold stale names; they show as gaps on the checklist and are fixed by saving the team.
+- A row edited in place into a wholly different service counts as a rename; that is the intended reading.

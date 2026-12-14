@@ -3498,7 +3498,8 @@ test('sign-up team: who does which service persists; invalid hours and conflicts
   };
 
   // 1. «Only some»: the services ticked are the ones saved, in the list's order, and they come back ticked.
-  const some = { ...blank, scope_0: 'some', [`svc_0_3`]: names[3], [`svc_0_1`]: names[1] };
+  // Someone else does everything: every service needs a person, so the owner alone could not do only two.
+  const some = { ...blank, scope_0: 'some', [`svc_0_3`]: names[3], [`svc_0_1`]: names[1], person_1: 'Resto', scope_1: 'all' };
   assert.equal((await post(some)).headers.location, '/criar/4?ok=equipa');
   assert.deepEqual((await team()).people[0].services, [names[1], names[3]]);
   const again = formValues((await w.get('/criar/equipa')).text, '/criar/equipa');
@@ -3550,6 +3551,8 @@ test('sign-up team: who does which service persists; invalid hours and conflicts
   assert.equal((await team()).people[0].services.length, 2);
 
   // 4. People and their photos: a photo stays through a rename, a removal takes the person and the file.
+  const f0 = formValues((await w.get('/criar/equipa')).text, '/criar/equipa');
+  assert.equal((await post({ ...Object.fromEntries(Object.entries(f0).filter(([k]) => !k.startsWith('svc_0_'))), scope_0: 'all', remove_1: 'on' })).headers.location, '/criar/4?ok=equipa', 'the owner does everything again, alone');
   const f1 = formValues((await w.get('/criar/equipa')).text, '/criar/equipa');
   assert.equal((await post({ ...f1, person_1: 'Bruno', scope_1: 'all' }, [{ field: 'photo_1', data: makePng(30, 30) }])).headers.location, '/criar/4?ok=equipa');
   const bruno = (await team()).people[1];
@@ -3675,7 +3678,7 @@ test('sign-up team and photos in a browser: removal is marked and undoable befor
     await w.post('/criar/3', { family: 'future', palette: 'cobalto' });
     const key = () => w.cookie.replace(/^signup=/, '');
     const f = formValues((await w.get('/criar/equipa')).text, '/criar/equipa');
-    await w.multi('/criar/equipa', { ...f, person_1: 'Bruno', scope_1: 'all' }, [{ field: 'photo_1', data: makePng(30, 30) }]);
+    await w.multi('/criar/equipa', { ...f, person_1: 'Bruno', scope_1: 'all', person_2: 'Carla', scope_2: 'all' }, [{ field: 'photo_1', data: makePng(30, 30) }]);
     await w.multi('/criar/fotos', formValues((await w.get('/criar/fotos')).text, '/criar/fotos'), [{ field: 'cover', data: makePng(40, 30) }, { field: 'photos', data: makePng(41, 30) }]);
     const team = async () => (await findDraft(key()))!.data.team!;
     const look = async () => (await findDraft(key()))!.data.look!;
@@ -3702,7 +3705,7 @@ test('sign-up team and photos in a browser: removal is marked and undoable befor
       await bruno.locator(':scope > .removal-ui .removal-btn').click();
       assert.equal(await bruno.locator('input[name="person_1"]').isVisible(), true);
       assert.equal(await bruno.locator('input[name="person_1"]').inputValue(), 'Bruno');
-      assert.equal((await team()).people.length, 2);
+      assert.equal((await team()).people.length, 3);
       // The person's photo: mark, undo.
       const photoBtn = bruno.locator('.person-photo .removal-btn');
       await photoBtn.click();
@@ -3729,23 +3732,24 @@ test('sign-up team and photos in a browser: removal is marked and undoable befor
       await ctx.close();
     }
 
-    // Saving (in Portuguese): Bruno marked as removed and two services ticked for the first person. Marked is not saved.
+    // Saving (in Portuguese): Carla marked as removed and two services ticked for Bruno. Marked is not saved.
     {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       await ctx.addCookies([{ name: 'signup', value: key(), url: origin }, { name: 'lang', value: 'pt', url: origin }]);
       const page = await ctx.newPage();
       await page.goto(`${origin}/criar/equipa`);
-      const first = page.locator('.person-row').first();
-      await first.locator('details.person-services > summary').click();
-      await first.locator('input[name="svc_0_2"]').check();
-      await first.locator('input[name="svc_0_4"]').check();
-      assert.equal(await first.locator('input[name="scope_0"][value="some"]').isChecked(), true, 'ticking switched it to «only some»');
-      await page.locator('.person-row', { has: page.locator('input[name="person_1"][value="Bruno"]') }).locator(':scope > .removal-ui .removal-btn').click();
-      assert.equal((await team()).people.length, 2, 'marked, not saved');
+      const bruno = page.locator('.person-row', { has: page.locator('input[name="person_1"][value="Bruno"]') });
+      await bruno.locator('details.person-services > summary').click();
+      await bruno.locator('input[name="svc_1_2"]').check();
+      await bruno.locator('input[name="svc_1_4"]').check();
+      assert.equal(await bruno.locator('input[name="scope_1"][value="some"]').isChecked(), true, 'ticking switched it to «only some»');
+      await page.locator('.person-row', { has: page.locator('input[name="person_2"][value="Carla"]') }).locator(':scope > .removal-ui .removal-btn').click();
+      assert.equal((await team()).people.length, 3, 'marked, not saved');
       await Promise.all([page.waitForURL(/\/criar\/4\?ok=equipa/), page.locator('form.wizard-form button[type="submit"]').first().click()]);
       const saved = await team();
-      assert.deepEqual(saved.people.map((p) => p.name), ['Ana Dona']);
-      assert.equal(saved.people[0].services === 'all' ? 'all' : saved.people[0].services.length, 2, 'the ticked services were saved');
+      assert.deepEqual(saved.people.map((p) => p.name), ['Ana Dona', 'Bruno']);
+      assert.equal(saved.people[0].services, 'all');
+      assert.equal(saved.people[1].services === 'all' ? 'all' : saved.people[1].services.length, 2, 'the ticked services were saved');
       await ctx.close();
     }
 
@@ -3770,4 +3774,172 @@ test('sign-up team and photos in a browser: removal is marked and undoable befor
   } finally {
     await browser.close();
   }
+});
+
+test('sign-up services and team: renames keep who does a service, removals and pasted lists never hand a service to someone else, and a service with nobody blocks publishing, in PT and EN', async () => {
+  const { findDraft, publishDraft, SignupError } = await import('../src/domain/signup.ts');
+  await sql`delete from rate_limits`;
+  const w = wizard();
+  await w.post('/criar/1', { email: 'quem-faz@signup.example' });
+  await w.post('/criar/2', businessForm('cabeleireiro', 'Quem Faz'));
+  await w.post('/criar/3', { family: 'future', palette: 'cobalto' });
+  const key = () => w.cookie.replace(/^signup=/, '');
+  const draft = async () => (await findDraft(key()))!;
+  const names = async () => (await draft()).data.services!.map((s) => s.name_pt);
+  const who = async () => Object.fromEntries((await draft()).data.team!.people.map((p) => [p.name, p.services]));
+  const owner = (await draft()).data.team!.people[0].name;
+  const en = (path: string) => call('GET', path, { host: APP, cookie: `${w.cookie}; lang=en` });
+  const svcForm = async () => formValues((await w.get('/criar/servicos')).text, '/criar/servicos');
+  const rowOf = (f: Record<string, string>, name: string) => Number(Object.entries(f).find(([k, v]) => k.startsWith('name_') && v === name)![0].slice(5));
+  const rename = (f: Record<string, string>, from: string, to: string) => ({ ...f, [`name_${rowOf(f, from)}`]: to });
+  const remove = (f: Record<string, string>, name: string) => ({ ...f, [`remove_${rowOf(f, name)}`]: 'on' });
+  const add = (f: Record<string, string>, name: string) => { const i = 1 + Math.max(...Object.keys(f).filter((k) => k.startsWith('name_')).map((k) => Number(k.slice(5)))); return { ...f, [`name_${i}`]: name, [`duration_${i}`]: '30', [`price_${i}`]: '20' }; };
+  const saveSvc = async (f: Record<string, string>) => assert.equal((await w.post('/criar/servicos', f)).headers.location, '/criar/4?ok=servicos');
+  /** The team form with exactly these people and services; not posted, so a test can hold on to it. */
+  const teamForm = async (people: Record<string, 'all' | string[]>) => {
+    const list = await names();
+    const f = Object.fromEntries(Object.entries(formValues((await w.get('/criar/equipa')).text, '/criar/equipa')).filter(([k]) => !/^(svc|scope|person)_\d/.test(k)));
+    Object.entries(people).forEach(([name, s], i) => {
+      f[`person_${i}`] = name; f[`scope_${i}`] = s === 'all' ? 'all' : 'some';
+      if (s !== 'all') for (const n of s) f[`svc_${i}_${list.indexOf(n)}`] = n;
+    });
+    return f;
+  };
+  const saveTeam = async (people: Record<string, 'all' | string[]>) => { const r = await w.multi('/criar/equipa', await teamForm(people)); assert.equal(r.headers.location, '/criar/4?ok=equipa', /flash-error[^>]*>([^<]*)/.exec(r.text)?.[1]); };
+
+  // Four services called A to D: the first four renamed, the rest removed. The owner does everything, so nothing is missing.
+  let f = await svcForm();
+  assert.ok(Number(f.rev) >= 0); assert.equal(f.was_0, f.name_0, 'each saved row says which service it is');
+  const presets = await names();
+  presets.forEach((n, i) => { f = i < 4 ? rename(f, n, 'ABCD'[i]) : remove(f, n); });
+  await saveSvc(f);
+  assert.deepEqual(await names(), ['A', 'B', 'C', 'D']);
+  assert.deepEqual(await who(), { [owner]: 'all' });
+  assert.equal((await w.get('/criar/publicar')).status, 200);
+  await saveTeam({ [owner]: ['A', 'B'], Bruno: ['C', 'D'], Carla: ['B'] });
+
+  // 1. A rename follows the person. The row is the same service, so its restriction is kept under the new name.
+  await saveSvc(rename(await svcForm(), 'A', 'A novo'));
+  assert.deepEqual(await who(), { [owner]: ['A novo', 'B'], Bruno: ['C', 'D'], Carla: ['B'] });
+  assert.doesNotMatch((await w.get('/criar/4')).text, /Ninguém faz|sem nenhum serviço/);
+
+  // 2. Remove B and rename «A novo» to B in one save. Carla did the old B, which is gone: she must not get the renamed service.
+  f = await svcForm();
+  await saveSvc(rename(remove(f, 'B'), 'A novo', 'B'));
+  assert.deepEqual(await names(), ['B', 'C', 'D']);
+  assert.deepEqual(await who(), { [owner]: ['B'], Bruno: ['C', 'D'], Carla: [] }, 'the owner keeps the renamed service; Carla does not inherit it');
+  // The checklist says what is wrong and where to fix it, and nothing publishes until then.
+  const list = (await w.get('/criar/4')).text;
+  assert.match(list, /role="alert">Carla ficou sem nenhum serviço\. Antes de publicar, diga quem faz cada serviço em <a href="\/criar\/equipa">/);
+  assert.match(list, /A corrigir/);
+  assert.match((await en('/criar/4')).text, /Carla has no service left\. Before publishing, say who does each service under <a href="\/criar\/equipa">/);
+  assert.equal((await w.get('/criar/publicar')).headers.location, '/criar/4');
+  assert.equal((await w.post('/criar/publicar', { slug: 'quem-faz', terms: 'on', dpa: 'on' })).headers.location, '/criar/4');
+  await assert.rejects(async () => publishDraft(await draft()), (e: unknown) => e instanceof SignupError && e.code === 'providers', 'refused in the domain too');
+  assert.equal((await sql`select 1 from tenants where slug = 'quem-faz'`).length, 0);
+  assert.equal((await w.get('/criar/previa')).status, 200, 'the preview still works');
+  // The team page opens on the problem, with Carla's choice open and nothing ticked.
+  const fix = await w.get('/criar/equipa');
+  assert.equal(fix.status, 200);
+  assert.match(fix.text, /Carla ficou sem nenhum serviço\. Escolha abaixo quem faz cada serviço e guarde\./);
+  assert.match(fix.text, /Os serviços que fazia foram retirados/);
+  assert.match((await en('/criar/equipa')).text, /The services they did were removed\. Choose at least one/);
+  const asIs = formValues(fix.text, '/criar/equipa');
+  assert.equal(asIs.scope_2, 'some'); assert.ok(!Object.keys(asIs).some((k) => k.startsWith('svc_2_')));
+  assert.equal((await w.multi('/criar/equipa', asIs)).status, 422, 'saving it as it is is refused');
+  await saveTeam({ [owner]: ['B', 'D'], Bruno: ['C'], Carla: ['B'] });
+  assert.doesNotMatch((await w.get('/criar/4')).text, /A corrigir|role="alert"/);
+  assert.equal((await w.get('/criar/publicar')).status, 200);
+
+  // 3. Two services swap names in one save: each person follows their service, not the name.
+  f = await svcForm();
+  await saveSvc({ ...f, [`name_${rowOf(f, 'C')}`]: 'D', [`name_${rowOf(f, 'D')}`]: 'C' });
+  assert.deepEqual(await names(), ['B', 'D', 'C']);
+  assert.deepEqual(await who(), { [owner]: ['B', 'C'], Bruno: ['D'], Carla: ['B'] });
+
+  // 4. A new service is nobody's while everyone does only some: restrictions are not widened to cover it.
+  await saveSvc(add(await svcForm(), 'E'));
+  assert.deepEqual(await who(), { [owner]: ['B', 'C'], Bruno: ['D'], Carla: ['B'] });
+  assert.match((await w.get('/criar/4')).text, /Ninguém faz «E»: os clientes não o poderiam marcar\..*<a href="\/criar\/equipa">.*ou tire o que já não faz em <a href="\/criar\/servicos">/s);
+  assert.match((await en('/criar/4')).text, /Nobody does «E»: customers could not book it\./);
+  assert.equal((await w.get('/criar/publicar')).headers.location, '/criar/4');
+  // The team form refuses to leave it uncovered, and says both ways out.
+  const uncovered = await w.multi('/criar/equipa', await teamForm({ [owner]: ['B', 'C'], Bruno: ['D'], Carla: ['B'] }));
+  assert.equal(uncovered.status, 422);
+  assert.match(uncovered.text, /Ninguém faz «E»\. Marque este serviço para alguém ou, se já não o faz, tire-o em «Serviços e preços»\./); assert.match(uncovered.text, /Nada foi guardado/);
+  // Removing it is the other way out: everything is as before.
+  await saveSvc(remove(await svcForm(), 'E'));
+  assert.deepEqual(await who(), { [owner]: ['B', 'C'], Bruno: ['D'], Carla: ['B'] });
+  assert.equal((await w.get('/criar/publicar')).status, 200);
+  // With someone who does everything, a new service is covered and nothing needs fixing.
+  await saveTeam({ [owner]: 'all', Bruno: ['D'], Carla: ['B'] });
+  await saveSvc(add(await svcForm(), 'E'));
+  assert.equal((await w.get('/criar/publicar')).status, 200);
+  await saveSvc(remove(await svcForm(), 'E'));
+  await saveTeam({ [owner]: ['B', 'C'], Bruno: ['D'], Carla: ['B'] });
+
+  // 5. A pasted list replaces the rows. Only a service with exactly the same name is the same service.
+  const pasted = await w.post('/criar/servicos', { ...(await svcForm()), action: 'paste', list: 'B 20€ 30min\nc 18€ 30min\nNovo 15€ 45min' });
+  assert.match(pasted.text, /mantêm os que têm exatamente o mesmo nome nesta lista/, 'the owner is told before saving');
+  const read = formValues(pasted.text, '/criar/servicos');
+  assert.equal(read.was_0, 'B'); assert.equal(read.was_1, undefined, '«c» is not «C»'); assert.equal(read.was_2, undefined);
+  assert.deepEqual(await names(), ['B', 'D', 'C'], 'nothing saved by reading the list');
+  await saveSvc(read);
+  assert.deepEqual(await names(), ['B', 'c', 'Novo']);
+  assert.deepEqual(await who(), { [owner]: ['B'], Bruno: [], Carla: ['B'] });
+  assert.match((await w.get('/criar/4')).text, /Ninguém faz «c», «Novo»: os clientes não os poderiam marcar\. Bruno ficou sem nenhum serviço\./);
+
+  // 6. A team form made before the services changed is not read against the new list.
+  await saveTeam({ [owner]: ['B', 'c'], Bruno: ['Novo'], Carla: ['B'] });
+  const held = await teamForm({ [owner]: ['c'], Bruno: ['Novo'], Carla: ['B', 'c'] }); // Carla ticks the service called B now
+  f = await svcForm();
+  await saveSvc(rename(remove(f, 'B'), 'Novo', 'B')); // meanwhile B is removed and another service takes its name
+  assert.deepEqual(await who(), { [owner]: ['c'], Bruno: ['B'], Carla: [] });
+  const late = await w.multi('/criar/equipa', held);
+  assert.equal(late.status, 422);
+  assert.match(late.text, /A lista de serviços mudou entretanto, noutra janela\. Nada foi guardado\./);
+  assert.deepEqual(await who(), { [owner]: ['c'], Bruno: ['B'], Carla: [] }, 'Carla was not given Bruno’s service by its name');
+  const shown = formValues(late.text, '/criar/equipa');
+  assert.ok(!Object.keys(shown).some((k) => k.startsWith('svc_2_')), 'her row shows what is saved, not the old ticks');
+  assert.equal(shown.svc_1_1, 'B', 'Bruno as saved');
+  const lateEn = await call('POST', '/criar/equipa', (() => { const m = multipart(Object.entries(held).map(([name, value]) => ({ name, value }))); return { host: APP, cookie: `${w.cookie}; lang=en`, raw: m.body, headers: { 'content-type': m.type, origin: `http://${APP}:${new URL(base).port}` } }; })());
+  assert.match(lateEn.text, /The list of services changed in the meantime, in another window\. Nothing was saved\./);
+  // The form that came back is current: completing it saves.
+  assert.equal((await w.multi('/criar/equipa', { ...shown, svc_2_0: 'c' })).headers.location, '/criar/4?ok=equipa');
+  assert.deepEqual(await who(), { [owner]: ['c'], Bruno: ['B'], Carla: ['c'] });
+
+  // 7. Two services forms open at once: the second is refused, since its rows describe a list that no longer exists.
+  const first = await svcForm(), second = await svcForm();
+  await saveSvc({ ...first, [`name_${rowOf(first, 'c')}`]: 'B', [`name_${rowOf(first, 'B')}`]: 'c' }); // a swap, so the names alone look unchanged
+  assert.deepEqual(await who(), { [owner]: ['B'], Bruno: ['c'], Carla: ['B'] });
+  const stale = await w.post('/criar/servicos', rename(second, 'c', 'Corte'));
+  assert.equal(stale.status, 422);
+  assert.match(stale.text, /Os serviços foram alterados noutra janela entretanto\. Nada foi guardado\./);
+  assert.deepEqual(await names(), ['B', 'c']);
+  assert.match((await call('POST', '/criar/servicos', { host: APP, cookie: `${w.cookie}; lang=en`, form: second })).text, /The services were changed in another window in the meantime\. Nothing was saved\./);
+  // What comes back is matched by exact name only, as typed, and saves: «Corte» is new, B is B.
+  const back = formValues(stale.text, '/criar/servicos');
+  assert.equal(back.name_0, 'Corte'); assert.equal(back.was_0, undefined); assert.equal(back.was_1, 'B');
+  await saveSvc(back);
+  assert.deepEqual(await who(), { [owner]: ['B'], Bruno: [], Carla: ['B'] }, 'nobody was moved to «Corte» by guesswork');
+
+  // 8. The row identity comes from the browser, so it is only believed for a saved service, once.
+  await saveTeam({ [owner]: ['B'], Bruno: ['Corte'], Carla: ['B'] });
+  f = await svcForm();
+  const forged = add(add(f, 'X'), 'Y');
+  const ix = rowOf(forged, 'X'), iy = rowOf(forged, 'Y');
+  await saveSvc({ ...forged, [`was_${ix}`]: 'Não existe', [`was_${iy}`]: 'B' }); // B's own row kept its name, so Y cannot claim to be B
+  assert.deepEqual(await who(), { [owner]: ['B'], Bruno: ['Corte'], Carla: ['B'] });
+  f = await svcForm();
+  await saveSvc(remove(remove(f, 'X'), 'Y'));
+
+  // 9. Published: each person does exactly the services they were left with.
+  const done = await w.post('/criar/publicar', { slug: 'quem-faz', terms: 'on', dpa: 'on' });
+  assert.match(done.text, /O seu site está online/);
+  const rows = await sql<{ staff: string; service: string }[]>`
+    select st.name as staff, sv.name_pt as service from staff_services ss join staff st on st.id = ss.staff_id join services sv on sv.id = ss.service_id
+    join tenants t on t.id = st.tenant_id where t.slug = 'quem-faz' order by 1, 2`;
+  assert.deepEqual(rows.map((r) => `${r.staff}:${r.service}`).sort(), [`${owner}:B`, 'Bruno:Corte', 'Carla:B'].sort());
+  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from services sv join tenants t on t.id = sv.tenant_id where t.slug = 'quem-faz' and not exists (select 1 from staff_services ss where ss.service_id = sv.id)`;
+  assert.equal(n, 0, 'no published service without someone to do it');
 });

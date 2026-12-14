@@ -8,7 +8,7 @@ import { normalizePhone, FieldErrors, euros } from '../src/lib/validate.ts';
 import { SignatureError, formEncode, methodFromStripe, readCheckout, signWebhook, verifyWebhook, type CheckoutSession } from '../src/domain/payments/stripe.ts';
 import { encryptJson, decryptJson, hashPassword, verifyPassword } from '../src/lib/crypto.ts';
 import { RESERVED_SLUGS, checkSite, normalizeSite, sameFields } from '../src/domain/sites.ts';
-import { addPage, addSection, switchFamily } from '../src/domain/site-edit.ts';
+import { addPage, addSection, moveSection, switchFamily } from '../src/domain/site-edit.ts';
 import { SECTION_SPECS, SECTION_TYPES, checkSection, mapSectionPhotos, youtubeId } from '../src/domain/sections.ts';
 import { DIRECTIONS, DIRECTION_INFO, FONT_PAIRS, PALETTES, contrast, contrastProblems } from '../src/domain/design.ts';
 import { ImageError, processImage, sniffImage } from '../src/lib/images.ts';
@@ -211,6 +211,22 @@ test('sections: content is checked against its type; problems are named, the res
   // Client files swap image paths for library names.
   const mapped = mapSectionPhotos(checkSection({ type: 'history', data: { entries: [{ title_pt: 'A', photo: file }] } }).section!, () => 'mapped.webp');
   assert.equal((mapped.data.entries as { photo: string }[])[0].photo, 'mapped.webp');
+});
+
+test('section positions are bounded, immutable, and preserve the other sections', () => {
+  const page = checkSite({ pages: [{ slug: '', sections: [] }] }).site;
+  const pid = page.pages[0].id;
+  const first = addSection(page, pid, 'about', 'text');
+  const last = addSection(first.site, pid, 'about', 'text');
+  const middle = addSection(last.site, pid, 'text_image', 'image_left', 1);
+  const moved = moveSection(middle.site, pid, last.section.id, 0);
+  assert.deepEqual(middle.site.pages[0].sections, [first.section, middle.section, last.section]);
+  assert.deepEqual(moved.pages[0].sections, [last.section, first.section, middle.section]);
+  assert.deepEqual(moveSection(moved, pid, last.section.id, 2), middle.site);
+  for (const bad of [-1, 0.5, 3, NaN]) {
+    assert.throws(() => moveSection(moved, pid, last.section.id, bad), /invalid section position/);
+    assert.throws(() => addSection(last.site, pid, 'about', 'text', bad), /invalid section position/);
+  }
 });
 
 test('family layouts survive adding a section and creating a page from a template', () => {

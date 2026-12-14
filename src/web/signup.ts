@@ -30,8 +30,8 @@ import { PRESETS, TRADES, uniqueNames, type Trade } from '../domain/presets.ts';
 import { parsePriceList } from '../domain/price-list.ts';
 import {
   CHECKLIST, DPA_DATE, DPA_VERSION, PLACES, SignupError, TERMS_VERSION, checkSlug, createDraft, draftSpec, emailResumeLink, emailSignInLinks, findDraft,
-  presetLook, presetServices, presetTeam, publishDraft, saveDraftStep, setDraftEmail, suggestSlug, useToken,
-  type ChecklistItem, type Draft, type DraftBusiness, type DraftLook, type DraftPerson, type DraftService, type DraftTeam, type Place,
+  hasGaps, presetLook, presetServices, presetTeam, publishDraft, reconcileTeam, saveDraftServices, saveDraftStep, saveDraftTeam, teamGaps, setDraftEmail, suggestSlug, useToken,
+  type ChecklistItem, type Draft, type DraftBusiness, type DraftLook, type DraftPerson, type DraftService, type DraftTeam, type Place, type TeamGaps,
 } from '../domain/signup.ts';
 import { sql } from '../db.ts';
 import { invalidateTenantCache, tenantBaseUrl, type Tenant } from '../domain/tenants.ts';
@@ -186,10 +186,10 @@ export async function signupStep(ctx: Ctx, errors: Record<string, string> = {}, 
     case 3: return stepProposals(ctx, d!);
     case 4: return stepChecklist(ctx, d!);
     case 'servicos': return stepServices(ctx, d!, errors);
-    case 'equipa': return stepTeam(ctx, d!, errors);
+    case 'equipa': return stepTeam(ctx, d!, { ...teamGapErrors(d!, ctx.locale), ...errors }, undefined, 200);
     case 'fotos': return stepPhotos(ctx, d!, errors);
     case 'local': return stepPlace(ctx, d!, errors, values);
-    case 'publicar': return stepPublish(ctx, d!, errors, values);
+    case 'publicar': return hasGaps(teamGaps(d!.data)) ? redirect('/criar/4', 302) : stepPublish(ctx, d!, errors, values);
   }
 }
 
@@ -248,7 +248,7 @@ export async function signupSave(ctx: Ctx): Promise<Reply> {
     const fresh = d!.data.business?.trade !== b.trade;
     await saveDraftStep(d!, {
       business: b, brief, briefLocale: brief === d!.data.brief ? d!.data.briefLocale ?? ctx.locale : ctx.locale,
-      ...(fresh ? { services: presetServices(b.trade), team: presetTeam(b.trade, b.owner_name), look: { ...presetLook(b.trade), ...keepPhotos(d!.data.look) }, ai: undefined, checked: [] } : {}),
+      ...(fresh ? { services: presetServices(b.trade), servicesRev: (d!.data.servicesRev ?? 0) + 1, team: presetTeam(b.trade, b.owner_name), look: { ...presetLook(b.trade), ...keepPhotos(d!.data.look) }, ai: undefined, checked: [] } : {}),
       ...(d!.data.slug ? {} : { slug: suggestSlug(b.name) }),
     }, 3);
     return redirect('/criar/3', 303);
@@ -268,9 +268,15 @@ export async function signupSave(ctx: Ctx): Promise<Reply> {
   if (page === 'servicos') {
     if (body.action === 'paste') return pastePriceList(ctx, d!, body);
     const errs = new FieldErrors();
-    const services = readServices(body, d!, errs, ctx.locale);
+    const origins: string[] = [];
+    const services = readServices(body, d!, errs, ctx.locale, origins);
     if (!errs.ok) return stepServices(ctx, d!, errs.errors, { submitted: body });
-    await saveDraftStep(d!, { services, checked: tick(d!, 'servicos') }, 4);
+    // Renamed services keep who does them; what this leaves without anyone is shown on the checklist.
+    const saved = await saveDraftServices(d!, services, origins, Number(body.rev));
+    if (saved === 'stale') {
+      // The rows were made from a list that has changed since: which row is which saved service is no longer known.
+      return stepServices(ctx, d!, { _: tr(ctx.locale, 'Os serviços foram alterados noutra janela entretanto. Nada foi guardado. Confira a lista abaixo e guarde outra vez: quem faz cada serviço mantém-se para os serviços com o mesmo nome.', 'The services were changed in another window in the meantime. Nothing was saved. Check the list below and save again: who does each service is kept for services with the same name.') }, { submitted: body, rematch: true });
+    }
     return redirect('/criar/4?ok=servicos', 303);
   }
   if (page === 'local') {
@@ -456,6 +462,9 @@ function stepChecklist(ctx: Ctx, d: Draft): Reply {
   const style = family ? FAMILY_INFO[family] : DIRECTION_INFO[directionOf(look.theme)];
   const colour = family ? FAMILY_PALETTES[look.scheme ?? FAMILY_INFO[family].palettes[0]] : PALETTES[look.palette] ?? PALETTES[style.palettes[0]];
   const done = new Set(d.data.checked ?? []);
+  const gaps = teamGaps(d.data);
+  const blocked = hasGaps(gaps);
+  if (blocked) done.delete('equipa');
   const services = d.data.services ?? [];
   const team = d.data.team ?? presetTeam(b.trade, b.owner_name);
   const open = WEEKDAYS.filter(([wd]) => team.hours[wd]).map(([, pt, en]) => tr(l, pt, en).slice(0, 3).toLowerCase());
@@ -475,11 +484,12 @@ function stepChecklist(ctx: Ctx, d: Draft): Reply {
   <h1 class="mc-h1">${tr(l, STAGE_TITLES[4][0], STAGE_TITLES[4][1])}</h1>
   <p class="wizard-intro">${tr(l, 'Preenchemos o que é habitual na sua área. Reveja o que quiser e publique: tudo continua a poder mudar no painel.', 'We filled in what’s usual in your trade. Review what you like and publish: everything can still change in the dashboard.')}</p>
   ${ok && (CHECKLIST as readonly string[]).includes(ok) ? html`<p class="mc-notice" role="status">${tr(l, `Guardado: ${PAGE_TITLES[ok as ChecklistItem][0].toLowerCase()}.`, `Saved: ${PAGE_TITLES[ok as ChecklistItem][1].toLowerCase()}.`)}</p>` : ''}
+  ${blocked ? html`<p class="flash flash-error" role="alert">${gapText(l, gaps)} ${tr(l, 'Antes de publicar, diga quem faz cada serviço em', 'Before publishing, say who does each service under')} <a href="/criar/equipa">${tr(l, PAGE_TITLES.equipa[0], PAGE_TITLES.equipa[1])}</a>${gaps.unassigned.length ? html`, ${tr(l, 'ou tire o que já não faz em', 'or remove what you no longer offer under')} <a href="/criar/servicos">${tr(l, PAGE_TITLES.servicos[0], PAGE_TITLES.servicos[1])}</a>` : ''}.</p>` : ''}
   <ul class="signup-checklist">${items.map((it) => html`<li class="${done.has(it.key) ? 'is-done' : ''}">
     <a href="/criar/${it.key}">
       <span class="check-mark" aria-hidden="true"></span>
       <span class="check-text"><strong>${tr(l, PAGE_TITLES[it.key][0], PAGE_TITLES[it.key][1])}</strong><span>${it.summary}</span></span>
-      <span class="check-state">${done.has(it.key) ? tr(l, 'Revisto', 'Reviewed') : it.optional ? tr(l, 'Opcional', 'Optional') : tr(l, 'Por rever', 'To review')}</span>
+      <span class="check-state">${blocked && it.key === 'equipa' ? tr(l, 'A corrigir', 'Needs fixing') : done.has(it.key) ? tr(l, 'Revisto', 'Reviewed') : it.optional ? tr(l, 'Opcional', 'Optional') : tr(l, 'Por rever', 'To review')}</span>
     </a></li>`)}
     <li class="is-done"><a href="/criar/3">
       <span class="check-mark" aria-hidden="true"></span>
@@ -495,10 +505,28 @@ function stepChecklist(ctx: Ctx, d: Draft): Reply {
 }
 
 // --- Services and prices -------------------------------------------------------------------
-function readServices(body: Record<string, unknown>, d: Draft, errs: FieldErrors, locale: Ctx['locale']): DraftService[] {
+const quoted = (names: string[]) => names.map((n) => `«${n}»`).join(', ');
+/** In words: the services nobody does and the people left with none. Empty when there is nothing to fix. */
+function gapText(l: Locale, g: TeamGaps): string {
+  const parts: string[] = [];
+  if (g.unassigned.length) parts.push(tr(l, `Ninguém faz ${quoted(g.unassigned)}: os clientes não ${g.unassigned.length === 1 ? 'o' : 'os'} poderiam marcar.`, `Nobody does ${quoted(g.unassigned)}: customers could not book ${g.unassigned.length === 1 ? 'it' : 'them'}.`));
+  if (g.idle.length) parts.push(tr(l, `${g.idle.join(', ')} ${g.idle.length === 1 ? 'ficou' : 'ficaram'} sem nenhum serviço.`, `${g.idle.join(', ')} ${g.idle.length === 1 ? 'has' : 'have'} no service left.`));
+  return parts.join(' ');
+}
+/** The same gaps as errors on the team form: one line at the top, and one on each person left without a service. */
+function teamGapErrors(d: Draft, l: Locale): Record<string, string> {
+  const g = teamGaps(d.data);
+  if (!hasGaps(g)) return {};
+  const errors: Record<string, string> = { _: `${gapText(l, g)} ${tr(l, 'Escolha abaixo quem faz cada serviço e guarde.', 'Choose below who does each service, then save.')}` };
+  (d.data.team?.people ?? []).forEach((p, i) => { if (g.idle.includes(p.name)) errors[`services_${i}`] = tr(l, 'Os serviços que fazia foram retirados. Escolha pelo menos um, ou passe a «Todos os serviços».', 'The services they did were removed. Choose at least one, or switch to “Every service”.'); });
+  return errors;
+}
+/** The services in the form. `origins` receives, row for row, the name each one had when the form was made ('' when new). */
+function readServices(body: Record<string, unknown>, d: Draft, errs: FieldErrors, locale: Ctx['locale'], origins: string[]): DraftService[] {
   const preset = PRESETS[d.data.business!.trade];
   const categories = [...new Map(preset.services.map((s) => [s.category, s.category_en])).entries()];
   const out: DraftService[] = [];
+  origins.length = 0;
   for (let i = 0; i < MAX_SERVICES; i++) {
     const name = String(body[`name_${i}`] ?? '').trim().slice(0, 80);
     if (body[`remove_${i}`] === 'on') continue;
@@ -513,6 +541,7 @@ function readServices(body: Record<string, unknown>, d: Draft, errs: FieldErrors
     if (!/^\d+(?:[.,]\d{1,2})?$/.test(priceText) || price > 10000) errs.add(`price_${i}`, priceText ? 'invalid' : 'required');
     const cat = categories.find(([pt]) => pt === body[`category_${i}`]) ?? categories[0];
     const was = (d.data.services ?? []).find((s) => s.name_pt === name);
+    origins.push(String(body[`was_${i}`] ?? '').slice(0, 120));
     out.push({
       name_pt: name, name_en: was?.name_en ?? '', category: cat[0], category_en: cat[1],
       duration_min: Math.round(duration) || 30, price_eur: Math.round(price * 100) / 100 || 0, buffer_min: preset.services[0].buffer_min,
@@ -533,22 +562,29 @@ function pastePriceList(ctx: Ctx, d: Draft, submitted: Record<string, unknown>):
   }
   const rows: DraftService[] = parsed.map((p) => ({ name_pt: p.name_pt, name_en: '', category: p.category, category_en: p.category_en, duration_min: p.duration_min, price_eur: p.price_eur, buffer_min: preset.services[0].buffer_min }));
   const guessed = parsed.filter((p) => !p.duration_given).length;
+  // What saving this list would do to people who do only some services: only services with exactly the same name stay theirs.
+  const kept = new Set((d.data.services ?? []).map((s) => s.name_pt));
+  const names = rows.map((r) => r.name_pt);
+  const after = d.data.team ? teamGaps({ services: rows, team: reconcileTeam(d.data.team, names, new Map(names.filter((n) => kept.has(n)).map((n) => [n, n]))) }) : null;
   return stepServices(ctx, d, {}, {
     rows,
     notice: html`<p class="mc-notice" role="status">${tr(l, `Lemos ${rows.length} ${rows.length === 1 ? 'serviço' : 'serviços'} da sua lista.`, `We read ${rows.length} ${rows.length === 1 ? 'service' : 'services'} from your list.`)}
       ${guessed ? tr(l, `${guessed === 1 ? 'Um não tinha' : `${guessed} não tinham`} duração: pusemos a habitual, confirme.`, `${guessed === 1 ? 'One had' : `${guessed} had`} no duration: we used the usual one, please check.`) : ''}
-      ${tr(l, 'Confira e carregue em Guardar.', 'Check them and press Save.')}</p>`,
+      ${tr(l, 'Confira e carregue em Guardar.', 'Check them and press Save.')}
+      ${after && hasGaps(after) ? tr(l, 'Há pessoas na equipa que fazem só alguns serviços: mantêm os que têm exatamente o mesmo nome nesta lista. Depois de guardar, vai ser preciso rever em «Equipa e horário» quem faz os restantes.', 'Some people in the team do only some services: they keep the ones with exactly the same name in this list. After saving, you will need to review who does the others under “Team and hours”.') : ''}</p>`,
   });
 }
 
-function stepServices(ctx: Ctx, d: Draft, errors: Record<string, string>, o: { rows?: DraftService[]; notice?: SafeHtml; list?: string; submitted?: Record<string, unknown> } = {}): Reply {
+function stepServices(ctx: Ctx, d: Draft, errors: Record<string, string>, o: { rows?: DraftService[]; notice?: SafeHtml; list?: string; submitted?: Record<string, unknown>; rematch?: boolean } = {}): Reply {
   const l = ctx.locale;
   const services = o.rows ?? d.data.services ?? [];
   const preset = PRESETS[d.data.business!.trade];
   const categories = [...new Map(preset.services.map((s) => [s.category, s.category_en])).entries()];
   const sent = o.submitted;
+  const saved = new Set((d.data.services ?? []).map((sv) => sv.name_pt));
   const rows = sent ? MAX_SERVICES : Math.min(MAX_SERVICES, services.length + 3);
   const inner = html`
+    <input type="hidden" name="rev" value="${String(d.data.servicesRev ?? 0)}">
     <details class="paste" ${o.list !== undefined ? 'open' : ''}><summary>${tr(l, 'Colar uma lista de preços', 'Paste a price list')}</summary>
       <label>${tr(l, 'Cole aqui a lista do Instagram, de uma nota ou de uma mensagem: uma linha por serviço.', 'Paste the list from Instagram, a note or a message: one line per service.')}
         <textarea name="list" rows="6" maxlength="8000" placeholder="${tr(l, 'Gel 25€ 60min\nManicure 12,50€\nPedicure 1h 30€', 'Gel 25€ 60min\nManicure 12.50€\nPedicure 1h 30€')}">${o.list ?? ''}</textarea></label>
@@ -563,7 +599,11 @@ function stepServices(ctx: Ctx, d: Draft, errors: Record<string, string>, o: { r
       const price = String(sent?.[`price_${i}`] ?? (s ? String(s.price_eur).replace('.', ',') : ''));
       const category = sent?.[`category_${i}`] ?? s?.category;
       const filled = !!(name || minutes || price);
+      // Which saved service this row is, so a new name is a rename and not a removal.
+      // A pasted row, or one from a list that changed meanwhile, is a saved service only when it has exactly its name.
+      const was = o.rematch || (o.rows && s) ? (saved.has(name.trim()) ? name.trim() : '') : sent ? String(sent[`was_${i}`] ?? '') : s?.name_pt ?? '';
       return html`<li class="service-row ${filled ? '' : 'is-new'}">
+        ${was ? html`<input type="hidden" name="was_${i}" value="${was}">` : ''}
         <label class="grow">${tr(l, 'Serviço', 'Service')}<input name="name_${i}" value="${name}" maxlength="80" ${s ? '' : html`placeholder="${tr(l, 'Novo serviço', 'New service')}"`}>${fieldErr(ctx, errors, `name_${i}`)}</label>
         <label>${tr(l, 'Categoria', 'Category')}<select name="category_${i}">${categories.map(([pt, en]) => html`<option value="${pt}" ${category === pt ? 'selected' : ''}>${l === 'en' ? en : pt}</option>`)}</select></label>
         <label class="short">${tr(l, 'Minutos', 'Minutes')}<input name="duration_${i}" value="${minutes}" inputmode="numeric" maxlength="3">${fieldErr(ctx, errors, `duration_${i}`)}</label>
@@ -618,6 +658,19 @@ async function saveWithPhotos(ctx: Ctx, d: Draft, page: 'equipa' | 'fotos'): Pro
     // Photos this person may carry from an earlier, unsaved attempt: the draft's own, and not the look's.
     const own = new Set((await draftMedia(d.id, d.tenant_id)).map((m) => m.file).filter((f) => !lookFiles(d.data.look).includes(f)));
     const form = readTeamForm(body, uploaded, own);
+    // The services changed after this form was made, and a tick is only a name: it may now mean another service.
+    // So the ticks are not read against the new list. Each person is shown as saved; the rest of the form stays as typed.
+    const staleTeam = () => {
+      const savedPeople = new Map((d.data.team?.people ?? []).map((p) => [p.name, p]));
+      const current = new Set((d.data.services ?? []).map((s) => s.name_pt));
+      for (const p of form.people) {
+        const was = savedPeople.get(p.name);
+        if (was) { p.scope = was.services === 'all' ? 'all' : 'some'; p.chosen = was.services === 'all' ? [] : was.services.filter((n) => current.has(n)); }
+        else if (p.scope === 'some') p.chosen = [];
+      }
+      return stepTeam(ctx, d, { _: tr(l, 'A lista de serviços mudou entretanto, noutra janela. Nada foi guardado. Quem faz cada serviço aparece abaixo como está guardado: reveja e guarde outra vez.', 'The list of services changed in the meantime, in another window. Nothing was saved. Who does each service is shown below as it is saved: review it and save again.') }, form);
+    };
+    if (Number(body.svc_rev) !== (d.data.servicesRev ?? 0)) return staleTeam();
     const { team, errors } = checkTeam(form, (d.data.services ?? []).map((s) => s.name_pt), l);
     if (problems.length) errors._ = [errors._, ...problems].filter(Boolean).join(' ');
     if (!team || Object.keys(errors).length) {
@@ -628,7 +681,7 @@ async function saveWithPhotos(ctx: Ctx, d: Draft, page: 'equipa' | 'fotos'): Pro
       return stepTeam(ctx, d, errors, form);
     }
     const before = teamFiles(d.data.team);
-    await saveDraftStep(d, { team, checked: tick(d, 'equipa') }, 4);
+    if ((await saveDraftTeam(d, team, Number(body.svc_rev))) === 'stale') return staleTeam();
     // Only after the save: photos replaced, taken off, or left over from rows that were removed.
     const now = new Set(teamFiles(team));
     for (const f of new Set([...before, ...everyUpload])) if (!now.has(f) && !lookFiles(d.data.look).includes(f)) await deleteDraftMedia(d.id, d.tenant_id, f);
@@ -706,6 +759,12 @@ function checkTeam(form: TeamForm, names: string[], l: Locale): { team: DraftTea
   });
   if (form.staleServices) errors._ = tr(l, 'A lista de serviços mudou entretanto. Reveja quem faz cada serviço.', 'The list of services changed in the meantime. Check who does each service.');
   else if (!people.length) errors._ = tr(l, 'Indique pelo menos uma pessoa: quem faz os serviços.', 'Add at least one person: who does the services.');
+  else if (!Object.keys(errors).length && people.every((p) => p.services !== 'all')) {
+    // Every service needs someone: one that nobody does could never be booked.
+    const done = new Set(people.flatMap((p) => p.services as string[]));
+    const nobody = names.filter((n) => !done.has(n));
+    if (nobody.length) errors._ = tr(l, `Ninguém faz ${quoted(nobody)}. Marque ${nobody.length === 1 ? 'este serviço' : 'estes serviços'} para alguém ou, se já não ${nobody.length === 1 ? 'o' : 'os'} faz, tire-${nobody.length === 1 ? 'o' : 'os'} em «Serviços e preços».`, `Nobody does ${quoted(nobody)}. Tick ${nobody.length === 1 ? 'this service' : 'these services'} for someone or, if you no longer offer ${nobody.length === 1 ? 'it' : 'them'}, remove ${nobody.length === 1 ? 'it' : 'them'} under “Services and prices”.`);
+  }
   const hours: DraftTeam['hours'] = {};
   const toMin = (v: string) => (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : NaN);
   for (const [wd] of WEEKDAYS) {
@@ -721,13 +780,14 @@ function checkTeam(form: TeamForm, names: string[], l: Locale): { team: DraftTea
   return Object.keys(errors).length ? { team: null, errors } : { team: { people, hours, lunch: form.lunch }, errors };
 }
 
-async function stepTeam(ctx: Ctx, d: Draft, errors: Record<string, string>, submitted?: TeamForm): Promise<Reply> {
+async function stepTeam(ctx: Ctx, d: Draft, errors: Record<string, string>, submitted?: TeamForm, status?: number): Promise<Reply> {
   const l = ctx.locale;
   const form = submitted ?? teamFormOf(d.data.team ?? presetTeam(d.data.business!.trade, d.data.business!.owner_name));
   const services = d.data.services ?? [];
   const media = new Map((await draftMedia(d.id, d.tenant_id)).map((m) => [m.file, m]));
   const rows: (PersonForm | null)[] = [...form.people, ...(form.people.length < MAX_PEOPLE ? [null] : [])];
   const inner = html`
+    <input type="hidden" name="svc_rev" value="${String(d.data.servicesRev ?? 0)}">
     <fieldset><legend>${tr(l, 'Quem faz os serviços', 'Who does the services')}</legend>
       <p class="mc-hint">${tr(l, 'Cada pessoa tem a sua agenda: os clientes podem escolher com quem marcar. Se trabalha sozinha, deixe só o seu nome. «Tirar» só tem efeito quando carregar em Guardar, e pode anular até lá.', 'Each person has their own diary: customers can choose who to book with. If you work alone, keep just your name. “Remove” only takes effect when you press Save, and you can undo it until then.')}</p>
       <div class="person-rows" data-remove="${tr(l, 'Tirar', 'Remove')}" data-undo="${tr(l, 'Anular', 'Undo')}" data-removed="${tr(l, 'Pessoa retirada', 'Person removed')}" data-photo-remove="${tr(l, 'Tirar a foto', 'Remove photo')}" data-photo-removed="${tr(l, 'Foto retirada', 'Photo removed')}">
@@ -763,7 +823,7 @@ async function stepTeam(ctx: Ctx, d: Draft, errors: Record<string, string>, subm
       })}</tbody></table>
       <label class="check"><input type="checkbox" name="lunch" ${form.lunch ? 'checked' : ''}> ${tr(l, 'Pausa para almoço das 13:00 às 14:00', 'Lunch break from 13:00 to 14:00')}</label>
     </fieldset>`;
-  return stepPage(ctx, d, 'equipa', inner, { errors, multipart: true, submit: tr(l, 'Guardar', 'Save'), scripts: ['/static/js/signup-team.js'] });
+  return stepPage(ctx, d, 'equipa', inner, { errors, status, multipart: true, submit: tr(l, 'Guardar', 'Save'), scripts: ['/static/js/signup-team.js'] });
 }
 
 /** The photos after this save, the files to delete once it has succeeded, and uploads that did not fit. */
@@ -947,6 +1007,8 @@ export async function signupSlugCheck(ctx: Ctx): Promise<Reply> {
 
 async function publish(ctx: Ctx, d: Draft, body: Record<string, unknown>): Promise<Reply> {
   const l = ctx.locale;
+  // Not publishable while a service has nobody to do it: the checklist says what to fix and where.
+  if (hasGaps(teamGaps(d.data))) return redirect('/criar/4', 303);
   const errs = new FieldErrors();
   const slug = String(body.slug ?? '').trim().toLowerCase();
   const check = await checkSlug(slug);
@@ -974,6 +1036,7 @@ async function publish(ctx: Ctx, d: Draft, body: Record<string, unknown>): Promi
   } catch (err) {
     if (!(err instanceof SignupError)) throw err;
     if (err.code === 'slug') return stepPublish(ctx, d, { slug: tr(l, SLUG_MESSAGES.taken[0], SLUG_MESSAGES.taken[1]) }, body);
+    if (err.code === 'providers') return redirect('/criar/4', 303);
     if (err.code === 'limit') return stepPublish(ctx, d, { _: tr(l, 'Este email já criou vários negócios hoje. Tente amanhã ou fale connosco.', 'This email has already created several businesses today. Try tomorrow or contact us.') }, body);
     return redirect('/criar', 303);
   }

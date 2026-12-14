@@ -51,13 +51,36 @@ async function shot(page: Page, dir: string, name: string): Promise<void> {
   console.log(`  editor-${name}.png`);
 }
 
+// Exercise inline editing without persisting changes to the demo site.
+async function inlineEdit(page: Page, dir: string, device: 'phone' | 'desktop'): Promise<void> {
+  const frame = page.frameLocator('.ed-frame');
+  const title = frame.locator('[data-mc-type="hero"] :is([data-mc-field="headline"], .hero-title)').first();
+  const before = await title.innerText();
+  if (device === 'phone') await title.tap();
+  else await title.click();
+  const editor = frame.locator('.mc-inline');
+  const input = page.locator('.ed-section:visible [name="f.headline_pt"]');
+  await editor.waitFor({ timeout: 3500 });
+  const value = await input.inputValue({ timeout: 3500 });
+  await editor.fill('Uma pausa junto ao rio');
+  if (await input.inputValue() !== 'Uma pausa junto ao rio') problems.push(device + ': inline text not mirrored');
+  await page.locator('[data-save-section]').waitFor();
+  await shot(page, dir, device + '-inline');
+  await editor.press('Escape');
+  if (await input.inputValue() !== value || await title.innerText() !== before || await page.isVisible('[data-save-section]')) {
+    problems.push(device + ': Escape did not restore the original state');
+  }
+}
+
 async function phone(browser: Browser, base: string, dir: string): Promise<void> {
   const context = await browser.newContext({ ...devices['iPhone 13'], locale: 'pt-PT' });
   const page = await context.newPage();
+  page.on('pageerror', (err) => problems.push(err.message));
   await signIn(page, base);
   await openEditor(page, base);
   if (await page.getAttribute('body', 'data-sheet') !== 'peek') problems.push('phone: the sheet does not start as a tab bar');
   await shot(page, dir, 'phone-peek');
+  await inlineEdit(page, dir, 'phone');
 
   const frame = page.frameLocator('.ed-frame');
   const chips = await frame.locator('.mc-chip').count();
@@ -80,19 +103,23 @@ async function phone(browser: Browser, base: string, dir: string): Promise<void>
 async function desktop(browser: Browser, base: string, dir: string): Promise<void> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'pt-PT' });
   const page = await context.newPage();
+  page.on('pageerror', (err) => problems.push(err.message));
   await signIn(page, base);
   await openEditor(page, base);
   await shot(page, dir, 'desktop-outline');
+  await inlineEdit(page, dir, 'desktop');
+  await page.locator('.ed-section:visible .ed-design summary').click();
+  await shot(page, dir, 'desktop-section-design');
   await page.frameLocator('.ed-frame').locator('[data-mc-type="about"]').click();
   await page.waitForSelector('.ed-section:not([hidden])');
   await shot(page, dir, 'desktop-about');
   await page.locator('.ed-section:not([hidden]) .ed-back-outline').click();
-  await page.locator('.ed-list button').first().click();
+  await page.locator('.ed-list button[data-select]:not(.ed-insert)').first().click();
   const focal = page.locator('.ed-section:not([hidden]) .ed-focal').first();
   if (await focal.count()) { await focal.scrollIntoViewIfNeeded(); await shot(page, dir, 'desktop-hero-framing'); }
   else problems.push('desktop: the hero photo has no framing control');
   await page.locator('.ed-section:not([hidden]) .ed-back-outline').click();
-  await page.locator('[data-select="__add"]').click();
+  await page.locator('.ed-outline > [data-select="__add"]').click();
   await shot(page, dir, 'desktop-add');
   await page.locator('[role="tab"][data-tab="style"]').click();
   await shot(page, dir, 'desktop-style');

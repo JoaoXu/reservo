@@ -59,7 +59,7 @@ export interface AiPick {
   hero: 'photo' | 'type'; heroPhoto?: string;
   texts: Partial<Record<'headline_pt' | 'headline_en' | 'intro_pt' | 'intro_en' | 'about_pt' | 'about_en' | 'cta_pt' | 'cta_en', string>>;
 }
-export interface DraftData { brief?: string; briefLocale?: 'pt' | 'en'; business?: DraftBusiness; services?: DraftService[]; team?: DraftTeam; look?: DraftLook; ai?: AiPick; slug?: string; checked?: ChecklistItem[] }
+export interface DraftData { brief?: string; briefLocale?: 'pt' | 'en'; business?: DraftBusiness; services?: DraftService[]; servicesRev?: number; team?: DraftTeam; look?: DraftLook; ai?: AiPick; slug?: string; checked?: ChecklistItem[] }
 
 export interface Draft {
   id: string;
@@ -148,6 +148,90 @@ export async function chooseAiPick(draftId: string, baseHash: string, pick: AiPi
   });
 }
 
+/**
+ * A person's restricted list after the services changed. `identity` says what
+ * each earlier service is called now; a service that is not in it is gone, even
+ * when a different service now carries its old name. «All» stays «all».
+ */
+export function reconcileTeam(team: DraftTeam, names: string[], identity: Map<string, string>): DraftTeam {
+  return { ...team, people: team.people.map((p) => {
+    if (p.services === 'all') return p;
+    const now = new Set(p.services.map((n) => identity.get(n)).filter((n) => n !== undefined));
+    return { ...p, services: names.filter((n) => now.has(n)) };
+  }) };
+}
+
+export interface TeamGaps { unassigned: string[]; idle: string[] }
+/** What can't be booked as the draft stands: services nobody does, and people left with no service at all. */
+export function teamGaps(data: DraftData): TeamGaps {
+  const names = (data.services ?? []).map((s) => s.name_pt);
+  const people = data.team?.people ?? [];
+  if (!people.length) return { unassigned: [], idle: [] };
+  const done = new Set<string>(), idle: string[] = [];
+  let everything = false;
+  for (const p of people) {
+    if (p.services === 'all') { everything = true; continue; }
+    const known = p.services.filter((n) => names.includes(n));
+    if (!known.length) idle.push(p.name);
+    for (const n of known) done.add(n);
+  }
+  return { unassigned: everything ? [] : names.filter((n) => !done.has(n)), idle };
+}
+export const hasGaps = (g: TeamGaps) => g.unassigned.length > 0 || g.idle.length > 0;
+
+/**
+ * Saves the services and, in the same locked step, carries each person's
+ * restricted list over. `origins[i]` is the saved service that row i is ('' for
+ * a new row): a row that changed name is a rename, a saved service no row
+ * claims was removed, and a new row is nobody's yet, whatever it is called.
+ * Each saved service can be claimed once; the row that kept the name wins.
+ * A new service is not given to people who do only some services; the gaps
+ * this leaves are returned and block publishing.
+ *
+ * `rev` is the services generation the form was made from. When the services
+ * changed since, the origins describe a list that no longer exists: nothing is
+ * saved and 'stale' is returned.
+ */
+export async function saveDraftServices(d: Draft, services: DraftService[], origins: string[], rev: number): Promise<TeamGaps | 'stale'> {
+  return sql.begin(async (tx) => {
+    const [row] = await tx<Draft[]>`select * from signup_drafts where id = ${d.id} for update`;
+    if (!row) return 'stale';
+    if ((row.data.servicesRev ?? 0) !== rev) { d.data = row.data; return 'stale'; }
+    const current = new Set((row.data.services ?? []).map((s) => s.name_pt));
+    const identity = new Map<string, string>();
+    services.forEach((s, i) => { if (origins[i] === s.name_pt && current.has(s.name_pt)) identity.set(s.name_pt, s.name_pt); });
+    services.forEach((s, i) => { const was = origins[i] ?? ''; if (was && current.has(was) && !identity.has(was)) identity.set(was, s.name_pt); });
+    const patch: DraftData = { services, servicesRev: rev + 1 };
+    if (row.data.team) patch.team = reconcileTeam(row.data.team, services.map((s) => s.name_pt), identity);
+    const gaps = teamGaps({ ...row.data, ...patch });
+    const checked = new Set<ChecklistItem>([...(row.data.checked ?? []), 'servicos']);
+    if (hasGaps(gaps)) checked.delete('equipa');
+    patch.checked = [...checked];
+    const [saved] = await tx<{ data: DraftData; step: number }[]>`update signup_drafts set data = data || ${tx.json(patch as never)}, step = greatest(step, 4), updated_at = now(), expires_at = now() + interval '7 days' where id = ${d.id} returning data, step`;
+    d.data = saved.data; d.step = saved.step;
+    return gaps;
+  });
+}
+
+/**
+ * Saves the team if the services are still the ones its form listed (`rev`).
+ * Ticks are names, and a name can mean another service after a rename, so a
+ * team form made from an earlier list is refused rather than read against the new one.
+ */
+export async function saveDraftTeam(d: Draft, team: DraftTeam, rev: number): Promise<'ok' | 'stale'> {
+  return sql.begin(async (tx) => {
+    const [row] = await tx<Draft[]>`select * from signup_drafts where id = ${d.id} for update`;
+    if (!row) return 'stale';
+    const names = new Set((row.data.services ?? []).map((s) => s.name_pt));
+    const unknown = team.people.some((p) => p.services !== 'all' && p.services.some((n) => !names.has(n)));
+    if ((row.data.servicesRev ?? 0) !== rev || unknown || hasGaps(teamGaps({ ...row.data, team }))) { d.data = row.data; return 'stale'; }
+    const patch: DraftData = { team, checked: [...new Set<ChecklistItem>([...(row.data.checked ?? []), 'equipa'])] };
+    const [saved] = await tx<{ data: DraftData; step: number }[]>`update signup_drafts set data = data || ${tx.json(patch as never)}, step = greatest(step, 4), updated_at = now(), expires_at = now() + interval '7 days' where id = ${d.id} returning data, step`;
+    d.data = saved.data; d.step = saved.step;
+    return 'ok';
+  });
+}
+
 /** Starting values for a trade's services and hours (used when the trade is chosen or changed). */
 export function presetServices(trade: Trade): DraftService[] {
   // Two presets can share a name (a 60 and a 90 minute massage): each service needs its own.
@@ -185,7 +269,7 @@ export function suggestSlug(name: string): string {
 
 // --- Publishing ----------------------------------------------------------------------
 export class SignupError extends Error {
-  readonly code: 'incomplete' | 'slug' | 'limit';
+  readonly code: 'incomplete' | 'slug' | 'limit' | 'providers';
   constructor(code: SignupError['code'], message = code) {
     super(message);
     this.code = code;
@@ -359,6 +443,8 @@ export interface Published { tenantId: string; slug: string; loginUrl: string | 
  */
 export async function publishDraft(d: Draft): Promise<Published> {
   const spec = draftSpec(d);
+  // A service nobody does could never be booked, and a person with no service has an empty diary.
+  if (hasGaps(teamGaps(d.data))) throw new SignupError('providers');
   if ((await checkSlug(spec.slug)) !== 'ok') throw new SignupError('slug');
   const [{ n }] = await sql<{ n: number }[]>`
     select count(*)::int as n from tenants t join users u on u.tenant_id = t.id and u.role = 'owner'

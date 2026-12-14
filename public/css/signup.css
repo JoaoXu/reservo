@@ -115,6 +115,31 @@ body.wizard { background: var(--mc-paper); color: var(--mc-ink); font-family: va
 .creator-stage form { margin:0; flex-shrink:0; }
 .creator-stage button { background:#eddaa9; color:#201e18; border:none; border-radius:5px; padding:13px 18px; font:inherit; font-weight:700; cursor:pointer; }
 .wizard:has(.creator) .ai-signup { background:#faf9f6; color:#17191c; padding:20px; border-radius:8px; }
+.ai-signup-form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.ai-signup-form label { flex: 1 0 100%; }
+.ai-signup-form textarea {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--mc-line-strong);
+  border-radius: var(--mc-r-panel);
+  font: inherit;
+  color: var(--mc-ink);
+  resize: vertical;
+}
+.ai-signup-result { margin-block: 24px 12px; }
+.ai-signup-result .proposal-screen { display: block; }
+.ai-signup-result .proposal-screen:hover { border-color: var(--mc-ink); }
+.ai-signup-form button[hidden], .ai-signup-result[hidden] { display: none; }
+.ai-signup-result .proposal { grid-template-rows: auto 1fr auto; }
+.ai-signup-result .proposal-actions button { width: 100%; }
+.ai-signup-result .proposal-actions a { padding-inline: 0; justify-content: start; }
+.ai-signup-result .proposal-actions { display: grid; gap: 2px; }
+@media (min-width: 960px) and (max-width: 1010px) {
+  .ai-signup-result { gap: 8px; }
+}
 @media(max-width:720px) {
   .creator { padding-top:8px; }
   .creator-workbench { grid-template-columns:1fr; }

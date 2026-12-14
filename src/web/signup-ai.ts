@@ -119,13 +119,13 @@ export async function aiSection(ctx: Ctx, d: Draft): Promise<SafeHtml | ''> {
   data-cancel="${tr(l, 'Cancelar', 'Cancel')}" data-failed="${tr(l, 'A IA não está a responder. Pode escolher uma das propostas acima.', 'The AI is not responding. You can choose one of the proposals above.')}"
   data-stale="${tr(l, 'Alterou os seus dados depois de pedir estas propostas, por isso já não servem. Peça de novo.', 'You changed your details after asking for these proposals, so they no longer fit. Ask again.')}"
   data-proposal="${tr(l, 'Proposta da IA', 'AI proposal')}">
-  <h2 id="ai-signup-h" class="mc-h3">${tr(l, 'Quer propostas feitas à medida com IA?', 'Want proposals made for you with AI?')}</h2>
-  <p class="mc-hint">${tr(l, 'Opcional. As propostas acima já são suas: isto acrescenta mais três, com textos escritos para o seu negócio. Nada é publicado sem a sua escolha.', 'Optional. The proposals above are already yours: this adds three more, with texts written for your business. Nothing is published without your choice.')}</p>
+  <h2 id="ai-signup-h" class="mc-h3">${tr(l, 'Crie três propostas com IA', 'Create three designs with AI')}</h2>
+  <p class="mc-hint">${tr(l, 'A IA escreve o texto do seu site e mostra-o em três estilos. Pode comparar antes de escolher.', 'AI writes your site copy and shows it in three styles. Compare the previews before you choose.')}</p>
   ${note}
   <form class="ai-signup-form" method="post" action="/criar/ia/gerar">
     <label>${tr(l, 'Descreva o estilo que procura (opcional)', 'Describe the style you want (optional)')}
       <textarea name="request" rows="2" maxlength="300">${d.data.brief ?? ''}</textarea></label>
-    <button class="mc-btn mc-btn-secondary" type="submit">${tr(l, 'Criar propostas com IA', 'Create proposals with AI')}</button>
+    <button class="mc-btn mc-btn-secondary" type="submit">${tr(l, 'Gerar propostas', 'Generate designs')}</button>
   </form>
   <p class="ai-signup-status" role="status" aria-live="polite" hidden></p>
   <ol class="proposals ai-signup-result" hidden></ol>

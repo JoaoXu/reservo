@@ -193,3 +193,7 @@ Multi-AZ RDS adds ~€14; a second always-on task ~€10 (6.5 compute + 3.4 IP).
 `terraform destroy` is blocked in `.claude/settings.json`; RDS has deletion
 protection and `prevent_destroy`; the state bucket and data key have
 `prevent_destroy` too.
+
+### OpenAI API key
+
+Before applying this configuration in a new environment, create the Secrets Manager secret named `<name>/OPENAI_API_KEY` in the deployment region. Set its value directly in Secrets Manager. Terraform looks up its ARN and grants the ECS execution role access. After rotating the value, roll the ECS service so new tasks load it. The application feature flag is configured separately.

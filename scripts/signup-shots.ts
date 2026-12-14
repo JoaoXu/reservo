@@ -144,6 +144,7 @@ async function flow(browser: Browser, base: string, dir: string, who: 'phone' | 
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'opening hours fit at 320px');
     await page.setViewportSize(viewport);
   }
+  await page.fill('[name=person_1]', 'Ana Silva');
   await page.check('[name=scope_0][value=some]');
   await page.locator('[name^=svc_0_]').first().check();
   await page.fill('[name=from_1]', '18:00');
@@ -161,6 +162,15 @@ async function flow(browser: Browser, base: string, dir: string, who: 'phone' | 
   await removePerson.click();
   assert.ok(await page.locator('.person-row.is-removed').count());
   await removePerson.click();
+  await page.goto(`${base}/criar/servicos`);
+  await page.fill('[name=name_0]', 'Renamed service');
+  await page.click('.sticky-actions button');
+  await page.waitForURL(/\/criar\/4(?:\?|$)/);
+  await page.goto(`${base}/criar/equipa`);
+  const assigned = page.locator('[name^=svc_0_]:checked');
+  assert.equal(await assigned.count(), 1);
+  assert.equal(await assigned.inputValue(), 'Renamed service');
+  assert.ok(await page.locator('[name=scope_1][value=all]').isChecked());
   await page.goto(`${base}/criar/fotos`);
   await shot(page, dir, `${who}-8-photos`);
   await page.setInputFiles('[name=cover]', 'public/img/home/casa-editorial-pt-wide.webp');
