@@ -12,7 +12,9 @@ export async function customersPage(ctx: Ctx): Promise<Reply> {
   const t = ctx.tenant!;
   const l = ctx.locale;
   const q = (ctx.query.get('q') ?? '').trim().slice(0, 60);
-  const search = q ? sql`and (c.name ilike ${'%' + q.replace(/[%_\\]/g, '\\$&') + '%'} or c.phone like ${'%' + q.replace(/\D/g, '') + '%'})` : sql``;
+  const digits = /^[+()\d .-]+$/.test(q) ? q.replace(/\D/g, '') : '';
+  const phone = digits ? sql`or c.phone like ${'%' + digits + '%'}` : sql``;
+  const search = q ? sql`and (c.name ilike ${'%' + q.replace(/[%_\\]/g, '\\$&') + '%'} ${phone})` : sql``;
   const rows = await sql<CustomerRow[]>`
     select c.id, c.name, c.phone, c.email, c.marketing_consent, c.created_at,
       count(b.id)::int as bookings, max(b.starts_at) filter (where b.status in ('confirmed','completed')) as last_visit
@@ -33,7 +35,7 @@ ${rows.length ? html`<table class="table"><thead><tr><th>${tr(l, 'Nome', 'Name')
   <td>${r.bookings}</td>
   <td>${r.last_visit ? formatDateLong(r.last_visit, t.timezone, l) : '–'}</td>
   <td><form method="post" action="/admin/customers/${r.id}/erase" data-confirm="${tr(l, 'Apagar os dados pessoais deste cliente? O histórico de marcações fica anónimo. Não pode ser desfeito.', 'Erase this customer’s personal data? Booking history stays, anonymised. This can’t be undone.')}">${csrfField(ctx)}<button class="linklike" type="submit">${tr(l, 'Apagar dados', 'Erase data')}</button></form></td>
-</tr>`)}</tbody></table>` : html`<p class="empty">${tr(l, 'Os clientes aparecem aqui depois da primeira marcação.', 'Customers appear here after their first booking.')}</p>`}`;
+</tr>`)}</tbody></table>` : html`<p class="empty">${q ? tr(l, 'Nenhum cliente encontrado.', 'No customers found.') : tr(l, 'Os clientes aparecem aqui depois da primeira marcação.', 'Customers appear here after their first booking.')}</p>`}`;
   return htmlReply(adminPage(ctx, { title: tr(l, 'Clientes', 'Customers'), body, flash: flashFrom(ctx) }));
 }
 

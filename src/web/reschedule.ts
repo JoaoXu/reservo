@@ -55,6 +55,14 @@ export async function reschedulePage(ctx: Ctx, error = ''): Promise<Reply> {
   const anyQ = any ? '&qualquer=1' : '';
   const service = loc({ name_pt: b.service_name_pt, name_en: b.service_name_en }, 'name', l);
 
+  const today = localDateStr(new Date(), tz);
+  const horizon = addDays(today, tenant.max_advance_days);
+  const isDay = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= today && v <= horizon;
+  const asked = ctx.query.get('dia');
+  const desde = ctx.query.get('desde');
+  const from = isDay(desde) ? desde : isDay(asked) && asked > addDays(today, DAYS - 1) ? asked : today;
+  const fromQ = from !== today ? `&desde=${from}` : '';
+
   // Step 3: confirm the chosen time.
   const hora = ctx.query.get('hora');
   const chosen = hora && !Number.isNaN(Date.parse(hora)) ? new Date(hora) : null;
@@ -63,35 +71,29 @@ export async function reschedulePage(ctx: Ctx, error = ''): Promise<Reply> {
       <h1>${t(l, 'booking.move')}</h1>
       <p class="move-confirm">${t(l, 'booking.move_confirm', { from: when(b.starts_at), to: when(chosen) })}</p>
       <p class="muted">${service}${b.paid_cents > 0 ? html`. ${t(l, 'booking.move_paid', { amount: formatMoney(b.paid_cents, l) })}` : ''}</p>
-      <form method="post" action="${q('')}" class="ticket-actions">
+      <form method="post" action="${q(`&dia=${localDateStr(chosen, tz)}${anyQ}${fromQ}`)}" class="ticket-actions">
         <input type="hidden" name="start" value="${chosen.toISOString()}">${any ? html`<input type="hidden" name="qualquer" value="1">` : ''}
         <button class="btn" type="submit">${t(l, 'booking.move_do')}</button>
-        <a class="btn btn-quiet" href="${q(`&dia=${localDateStr(chosen, tz)}${anyQ}`)}">${t(l, 'booking.move_other')}</a>
+        <a class="btn btn-quiet" href="${q(`&dia=${localDateStr(chosen, tz)}${anyQ}${fromQ}`)}">${t(l, 'booking.move_other')}</a>
       </form></article></section>`);
   }
 
   // Steps 1 and 2: a free day, then a time. The window of days pages forward («Mais dias»);
   // a day asked for outside it opens its own window.
-  const today = localDateStr(new Date(), tz);
-  const horizon = addDays(today, tenant.max_advance_days);
-  const isDay = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= today && v <= horizon;
-  const asked = ctx.query.get('dia');
-  const desde = ctx.query.get('desde');
-  const from = isDay(desde) ? desde : isDay(asked) && asked > addDays(today, DAYS - 1) ? asked : today;
   const days = await freeDays(ctx, b, any, from);
-  const fromQ = from !== today ? `&desde=${from}` : '';
   const day = days.find((d) => d.date === asked) ?? days[0];
+  const selection = (day ? '&dia=' + day.date : '') + fromQ;
   const body = html`<section class="section ticket-wrap"><article class="ticket move">
     <h1>${t(l, 'booking.move_title')}</h1>
     <p class="muted">${t(l, 'booking.move_now', { service, when: when(b.starts_at) })} ${any ? '' : t(l, 'booking.move_with', { staff: b.staff_name })}</p>
     ${error ? html`<p class="notice notice-error" role="alert">${error}</p>` : ''}
     ${days.length ? html`
       <nav class="move-days" aria-label="${t(l, 'booking.move_title')}">${days.map((d) => html`<a href="${q(`&dia=${d.date}${anyQ}${fromQ}`)}" ${d === day ? html`aria-current="date"` : ''}>${shortDay(d.date, l)}</a>`)}</nav>
-      <ul class="move-times">${day.starts.map((s) => html`<li><a href="${q(`&dia=${day.date}&hora=${encodeURIComponent(s.toISOString())}${anyQ}`)}">${formatTime(s, tz, l)}</a></li>`)}</ul>`
+      <ul class="move-times">${day.starts.map((s) => html`<li><a href="${q(`&dia=${day.date}&hora=${encodeURIComponent(s.toISOString())}${anyQ}${fromQ}`)}">${formatTime(s, tz, l)}</a></li>`)}</ul>`
     : html`<p>${t(l, 'booking.move_none', { days: DAYS })}</p>`}
     <p class="move-pages">${from > today ? html`<a href="${q(`&desde=${addDays(from, -DAYS) < today ? today : addDays(from, -DAYS)}${anyQ}`)}">${t(l, 'booking.move_earlier')}</a>` : ''}
       ${addDays(from, DAYS) <= horizon ? html`<a href="${q(`&desde=${addDays(from, DAYS)}${anyQ}`)}">${t(l, 'booking.move_later')}</a>` : ''}</p>
-    <p class="move-more">${any ? html`<a href="${q('')}">${t(l, 'booking.move_same', { staff: b.staff_name })}</a>` : html`<a href="${q('&qualquer=1')}">${t(l, 'booking.move_any')}</a>`}</p>
+    <p class="move-more">${any ? html`<a href="${q(selection)}">${t(l, 'booking.move_same', { staff: b.staff_name })}</a>` : html`<a href="${q('&qualquer=1' + selection)}">${t(l, 'booking.move_any')}</a>`}</p>
     <p><a class="btn btn-quiet" href="${back}">${t(l, 'booking.move_back')}</a></p>
   </article></section>`;
   return page(ctx, b, body, error ? 409 : 200);

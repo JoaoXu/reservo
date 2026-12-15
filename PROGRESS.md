@@ -1,5 +1,9 @@
 # Implementation handoff
 
+## 2026-12-15 · Booking and dashboard reliability
+
+Implemented the booking audit fixes and added coverage for stale actions, the Stripe checkout handoff, competing payments, search, staff lead time and availability retries. Added email sign-in to the dashboard login page. No schema changes. The preceding release is f4199de. See REVIEW.md for scenarios and outstanding work.
+
 ## 2026-12-15 · Designer release candidate
 
 Added waxing and facial studios to signup, with local integration coverage through publication. Refined the AI brief to honour explicit preferences across all three designs and avoid offering services outside the menu. Corrected Portuguese time validation. Type checking and 119 tests passed on a disposable database after the final wording adjustment. No migration needed. Previous release was 203de3b.

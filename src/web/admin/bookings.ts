@@ -1,16 +1,16 @@
 import { sql } from '../../db.ts';
 import { html, raw, type SafeHtml } from '../../lib/html.ts';
-import { loc, refundFailureText, tb, type Locale } from '../../lib/i18n.ts';
+import { loc, t, refundFailureText, tb, type Locale } from '../../lib/i18n.ts';
 import { addDays, formatDateLong, formatDayMonth, formatMoney, formatTime, hhmmToMinutes, isDateStr, localDateStr, minutesToHHMM, toLocalParts, zonedToUtc } from '../../lib/time.ts';
 import { FieldErrors, bool, email as emailField, euros, isUuid, oneOf, phone as phoneField, str, uuid } from '../../lib/validate.ts';
 import { HttpError, htmlReply, jsonReply, readBody, redirect, type Ctx, type Reply } from '../../http/core.ts';
 import {
   BookingError, bookingView, createBooking, getSlots, listServices, listStaff, manageTokenFor, manageUrl,
-  paymentsForBooking, recordManualPayment, setBookingStatus, type BookingView,
+  paymentsForBooking, setBookingStatus, type BookingView,
 } from '../../domain/bookings.ts';
 import { onlinePaymentsOn } from '../../domain/payments/index.ts';
 import { tenantBaseUrl } from '../../domain/tenants.ts';
-import { afterBookingCreated, cancelAndRefund } from '../../domain/events.ts';
+import { afterBookingCreated, cancelAndRefund, settleAtDesk } from '../../domain/events.ts';
 import { RefundError, refundableCents, refundsForBooking, requestRefund, type RefundRow } from '../../domain/payments/refunds.ts';
 import { notifyConfirmed } from '../../domain/notify.ts';
 import { whatsappLink } from '../layout.ts';
@@ -154,7 +154,9 @@ export async function bookingList(ctx: Ctx): Promise<Reply> {
     past: sql`b.starts_at < now() and b.status in ('confirmed','completed','no_show')`,
     cancelled: sql`b.status = 'cancelled'`,
   }[view];
-  const search = q ? sql`and (c.name ilike ${'%' + q.replace(/[%_\\]/g, '\\$&') + '%'} or c.phone like ${'%' + q.replace(/\D/g, '') + '%'} or b.ref = ${q.toUpperCase()})` : sql``;
+  const digits = /^[+()\d .-]+$/.test(q) ? q.replace(/\D/g, '') : '';
+  const phone = digits ? sql`or c.phone like ${'%' + digits + '%'}` : sql``;
+  const search = q ? sql`and (c.name ilike ${'%' + q.replace(/[%_\\]/g, '\\$&') + '%'} ${phone} or b.ref = ${q.toUpperCase()})` : sql``;
   const order = view === 'upcoming' || view === 'pending' ? sql`b.starts_at asc` : sql`b.starts_at desc`;
   const rows = await sql<BookingView[]>`
     select b.*, c.name as customer_name, c.phone as customer_phone, c.email as customer_email, st.name as staff_name,
@@ -235,8 +237,8 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
 
   <section class="panel">
     <h2>${tr(l, 'Ações', 'Actions')}</h2>
-    ${active ? html`
-    ${remaining > 0 ? html`<form method="post" action="/admin/bookings/${b.id}/pay" class="form form-inline">${csrfField(ctx)}
+    ${remaining > 0 && (active || b.status === 'completed') ? html`<form method="post" action="/admin/bookings/${b.id}/pay" class="form form-inline">${csrfField(ctx)}
+      <input type="hidden" name="expectedPaid" value="${b.paid_cents}">
       <label>${tr(l, 'Registar pagamento', 'Record payment')}
         <select name="method">
           <option value="cash">${tr(l, 'Numerário', 'Cash')}</option>
@@ -246,7 +248,7 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
       <label>${tr(l, 'Valor (€)', 'Amount (€)')}<input name="amount" inputmode="decimal" value="${(remaining / 100).toFixed(2).replace('.', l === 'pt' ? ',' : '.')}" required></label>
       <button class="btn" type="submit">${tr(l, 'Registar', 'Record')}</button>
     </form>` : ''}
-    <div class="actions-row">
+    ${active ? html`<div class="actions-row">
       ${b.status === 'pending_payment' ? actionButton(ctx, b.id, 'confirm', tr(l, 'Confirmar sem pagamento', 'Confirm without payment')) : ''}
       ${b.status === 'confirmed' && b.starts_at.getTime() < Date.now() ? actionButton(ctx, b.id, 'complete', tr(l, 'Marcar como concluída', 'Mark completed')) : ''}
       ${b.status === 'confirmed' && b.starts_at.getTime() < Date.now() ? actionButton(ctx, b.id, 'no_show', tr(l, 'Faltou', 'No-show')) : ''}
@@ -262,7 +264,7 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
       ${refundable > 0 && !canRefund ? html`<input type="hidden" name="refund" value="no"><p class="muted">${tr(l, 'O pagamento online não é devolvido: só o responsável pode fazer devoluções, depois, em Pagamentos.', 'The online payment isn’t refunded: only the owner can make refunds, later, under Payments.')}</p>` : ''}
       <button class="btn btn-danger" type="submit">${tr(l, 'Cancelar marcação', 'Cancel booking')}</button>
       ${inPerson > 0 ? html`<p class="muted">${tr(l, `Os ${formatMoney(inPerson, l)} recebidos em mão devolvem-se em mão.`, `The ${formatMoney(inPerson, l)} taken in person is refunded in person.`)}</p>` : ''}
-    </form>` : html`<p class="muted">${tr(l, 'Sem ações disponíveis.', 'No actions available.')}</p>`}
+    </form>` : b.status === 'completed' && remaining > 0 ? '' : html`<p class="muted">${tr(l, 'Sem ações disponíveis.', 'No actions available.')}</p>`}
   </section>
 
   <section class="panel">
@@ -338,19 +340,27 @@ export async function bookingAction(ctx: Ctx): Promise<Reply> {
   const body = await readBody(ctx);
   const id = ctx.params.id;
   const userId = ctx.session!.userId;
+  const stale = () => redirect(`/admin/bookings/${id}?ok=booking_changed`);
   switch (body.action) {
     case 'cancel': {
       // Refunding needs the owner (see bookingDetail); anyone else cancels without it.
       const refund = body.refund !== 'no' && ctx.session!.role === 'owner' && !ctx.session!.impersonatedBy;
-      await cancelAndRefund(tenant, id, 'owner', { refund, userId });
+      if (!await cancelAndRefund(tenant, id, 'owner', { refund, userId })) return stale();
       const mine = (refund ? await refundsForBooking(id) : []).filter((r) => r.reason === 'owner_cancelled');
       const ok = !mine.length ? 'cancelled' : mine.some((r) => r.status === 'failed') ? 'cancelled_refund_failed' : 'cancelled_refund';
       return redirect(`/admin/bookings/${id}?ok=${ok}`);
     }
-    case 'complete': await setBookingStatus(tenant.id, id, 'completed', userId); break;
-    case 'no_show': await setBookingStatus(tenant.id, id, 'no_show', userId); break;
-    case 'confirm': await setBookingStatus(tenant.id, id, 'confirmed', userId); await notifyConfirmed(tenant.id, id); break;
-    case 'resend': await notifyConfirmed(tenant.id, id); return redirect(`/admin/bookings/${id}?ok=sent`);
+    case 'complete':
+    case 'no_show':
+      if (!await setBookingStatus(tenant.id, id, body.action === 'complete' ? 'completed' : 'no_show', userId)) return stale();
+      break;
+    case 'confirm':
+      if (!await settleAtDesk(tenant, id, userId)) return stale();
+      if (!await notifyConfirmed(tenant.id, id)) return stale();
+      break;
+    case 'resend':
+      if (!await notifyConfirmed(tenant.id, id, true)) return stale();
+      return redirect(`/admin/bookings/${id}?ok=sent`);
     default: throw new HttpError(400, 'Unknown action');
   }
   return redirect(`/admin/bookings/${id}?ok=updated`);
@@ -364,7 +374,9 @@ export async function bookingPay(ctx: Ctx): Promise<Reply> {
   const method = oneOf(body, 'method', ['cash', 'card_terminal', 'transfer'] as const, errs);
   const cents = euros(body, 'amount', errs);
   if (!errs.ok || cents <= 0) throw new HttpError(422, tr(ctx.locale, 'Valor inválido.', 'Invalid amount.'));
-  await recordManualPayment(tenant.id, ctx.params.id, method, cents, ctx.session!.userId);
+  const recorded = await settleAtDesk(tenant, ctx.params.id, ctx.session!.userId,
+    { method, amountCents: cents, expectedPaid: Number(body.expectedPaid) });
+  if (!recorded) return redirect(`/admin/bookings/${ctx.params.id}?ok=balance_changed`);
   return redirect(`/admin/bookings/${ctx.params.id}?ok=paid`);
 }
 
@@ -396,7 +408,7 @@ ${message ? html`<p class="flash flash-error" role="alert">${message}</p>` : ''}
       <label>${tr(l, 'Dia', 'Day')}<input type="date" name="date" value="${date}" required class="js-slot-input">${fieldError(errors, 'date', l)}</label>
       <label>${tr(l, 'Hora', 'Time')}<input type="time" name="time" value="${v('time')}" required step="300">${fieldError(errors, 'time', l)}</label>
     </div>
-    <div class="slot-suggest" aria-live="polite" data-empty="${tr(l, 'Sem horários livres neste dia.', 'No free times this day.')}" data-label="${tr(l, 'Horários livres:', 'Free times:')}"></div>
+    <div class="slot-suggest" aria-live="polite" data-loading="${t(l, 'book.loading')}" data-error="${t(l, 'book.slots_failed')}" data-retry="${t(l, 'book.retry')}" data-empty="${tr(l, 'Sem horários livres neste dia.', 'No free times this day.')}" data-label="${tr(l, 'Horários livres:', 'Free times:')}"></div>
     <label class="check"><input type="checkbox" name="override" ${values.override ? 'checked' : ''}> ${tr(l, 'Permitir fora do horário de trabalho', 'Allow outside working hours')}</label>
   </fieldset>
   <fieldset><legend>${tr(l, 'Cliente', 'Customer')}</legend>

@@ -126,6 +126,8 @@ const FLASH: Record<string, [string, string, 'ok' | 'error']> = {
   refund_pending: ['Devolução pedida à Stripe. Fica concluída quando a Stripe a confirmar.', 'Refund sent to Stripe. It completes once Stripe confirms it.', 'ok'],
   refund_failed: ['A devolução falhou. O motivo está em Pagamentos.', 'The refund failed. The reason is under Payments.', 'error'],
   refund_bad_amount: ['Indique um valor até ao que falta devolver.', 'Enter an amount up to what is left to refund.', 'error'],
+  booking_changed: ['A marcação mudou. Verifique os dados antes de tentar novamente.', 'This booking changed. Check its details before trying again.', 'error'],
+  balance_changed: ['Pagamento não registado. Verifique o estado da marcação e o valor em falta.', 'Payment not recorded. Check the booking status and outstanding amount.', 'error'],
   updated: ['Marcação atualizada.', 'Booking updated.', 'ok'],
   paid: ['Pagamento registado.', 'Payment recorded.', 'ok'],
   deleted: ['Removido.', 'Removed.', 'ok'],

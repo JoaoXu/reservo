@@ -1,12 +1,13 @@
 // What happens after state changes: messages to customers and owners, and
 // turning a checkout's state into booking changes. Kept apart from the core
 // logic so a slow email API never holds a database transaction open.
+import { shortCode } from '../lib/crypto.ts';
 import { sql } from '../db.ts';
 import { log } from '../lib/log.ts';
 import { notifyCancelled, notifyConfirmed, notifyLatePayment } from './notify.ts';
 import { applyPaymentOutcome, closeCheckout, stripeState, type OutcomeResult, type PaymentRow } from './payments/index.ts';
 import { refundBooking, syncRefunds } from './payments/refunds.ts';
-import { methodFromStripe, type CheckoutState, type StripeEvent } from './payments/stripe.ts';
+import { expireCheckoutSession, methodFromStripe, type CheckoutState, type StripeEvent } from './payments/stripe.ts';
 import { cancelBooking, releaseUnpaid } from './bookings.ts';
 import { invalidateTenantCache, tenantById, type Tenant } from './tenants.ts';
 import type { CreatedBooking } from './bookings.ts';
@@ -145,4 +146,55 @@ export async function handleStripeEvent(e: StripeEvent): Promise<string> {
     return 'refunds synced';
   }
   return 'ignored';
+}
+
+/** Confirm without a deposit, or record money received in person. Lock in the
+ * same order as applyPaymentOutcome. A checkout-expired webhook must wait
+ * until the booking is confirmed before it can try to release the slot. */
+export async function settleAtDesk(tenant: Tenant, bookingId: string, userId: string,
+  payment?: { method: 'cash' | 'card_terminal' | 'transfer'; amountCents: number; expectedPaid: number }): Promise<boolean> {
+  const tenantId = tenant.id;
+  const result = await sql.begin(async (tx) => {
+    const [pending] = await tx<PaymentRow[]>`select * from payments where booking_id = ${bookingId}
+      and tenant_id = ${tenantId} and status = 'pending' for update`;
+    const [b] = await tx<{ status: string; paid_cents: number; price_cents: number }[]>`
+      select status, paid_cents, price_cents from bookings where tenant_id = ${tenantId} and id = ${bookingId}
+      and (status in ('confirmed','completed') or (status = 'pending_payment' and (hold_expires_at is null or hold_expires_at > now())))
+      for update`;
+    if (!b || (!payment && b.status !== 'pending_payment')) return false;
+    if (payment && (b.paid_cents !== payment.expectedPaid || payment.amountCents <= 0 ||
+        payment.amountCents > b.price_cents - b.paid_cents)) return false;
+    if (b.status === 'pending_payment' && !pending) return false;
+    if (pending) {
+      if (pending.provider === 'stripe') {
+        if (!pending.provider_request_id || !tenant.stripe_account_id) return false;
+        try {
+          await expireCheckoutSession(tenant.stripe_account_id, pending.provider_request_id);
+        } catch {
+          // It may already be paid. Reconcile only after releasing both locks.
+          return pending;
+        }
+      }
+      await tx`update payments set status = 'expired', status_detail = 'closed by staff' where id = ${pending.id}`;
+    }
+    if (!payment) {
+      await tx`update bookings set status = 'confirmed', hold_expires_at = null, updated_at = now() where id = ${bookingId}`;
+      await tx`insert into audit_log (tenant_id, user_id, action, details) values
+        (${tenantId}, ${userId}, 'booking.status', ${tx.json({ booking: bookingId, status: 'confirmed' })})`;
+      return true;
+    }
+    const { method, amountCents } = payment;
+    await tx`insert into payments (tenant_id, booking_id, provider, method, order_id, amount_cents, status, paid_at)
+             values (${tenantId}, ${bookingId}, 'manual', ${method}, ${'M' + shortCode(11)}, ${amountCents}, 'paid', now())`;
+    await tx`update bookings set paid_cents = paid_cents + ${amountCents},
+               status = case when status = 'pending_payment' then 'confirmed' else status end,
+               hold_expires_at = case when status = 'pending_payment' then null else hold_expires_at end,
+               updated_at = now()
+             where id = ${bookingId}`;
+    await tx`insert into audit_log (tenant_id, user_id, action, details) values (${tenantId}, ${userId}, 'payment.manual', ${tx.json({ booking: bookingId, method, amount: amountCents })})`;
+    return true;
+  });
+  if (typeof result === 'boolean') return result;
+  await refreshPayment(tenant, result).catch(err => log.warn('checkout reconciliation failed', { bookingId, err }));
+  return false;
 }

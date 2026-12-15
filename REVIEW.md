@@ -1,5 +1,18 @@
 # Independent review
 
+## 2026-12-15 · Booking and dashboard audit
+
+Claude Opus 5.5 High reviewed the paths independently and reviewed the payment patch again. Reproduction and verification used fictional businesses.
+
+- **High** — A stale confirmation or resend after cancellation could send an invalid confirmation. Reject outdated actions and check current status when preparing the message. Resending no longer duplicates the owner's new booking alert.
+- **High** — Two tabs could both record the same partial payment. Recheck the displayed paid amount and balance under lock. A completed appointment with money due still accepts payment. With a simulated Stripe checkout, delivery of the expiry event during a cash payment kept the slot confirmed. An online payment already completed before its webhook prevented the manual charge.
+- **High** — In the dashboard an upcoming slot inside the public lead time could be offered then rejected. The walk-in test covers the same time accepted for staff and refused online. Eight simultaneous requests for one person sometimes waited over 20 seconds for database deadlock retries. Serializing inserts per business and local day preserves the single winner. Three additional concurrency runs passed.
+- **Medium** — Alphabetic searches returned unrelated people through an empty phone filter. Verified searches by name, formatted number and missing name. Delayed availability errors no longer erase a later answer. A failed request offers retry. Rescheduling retains date and staff choice on changing windows and retrying a taken time.
+
+Local Chromium completed booking, rescheduling and cancellation in Portuguese and English. Mobile owner checks covered the agenda, booking list, customer search, account, creating and cancelling a walk-in and the new email sign-in link. Integration checks covered publishing, founder sign-in, trial extension, suspension, reactivation and assisted access. No real payment or external email was required.
+
+Remaining work includes correcting mistaken attendance status, subscription billing and independent delivery testing with the external providers. Email links restore dashboard access. Changing an existing password still requires the current password.
+
 ## 2026-12-15 · Six-trade generation audit
 
 Five initial briefs lost text because “escolha a hora” triggered duration validation. The regression test distinguishes choosing a time from claiming a duration. Replayed six fictional briefs through GPT-6.3 Astra via Codex with the generation schema, then through local validation and rendering. All 18 proposals reached booking in Portuguese on mobile and English on desktop. Photos were present for three trades. No production API call was made.

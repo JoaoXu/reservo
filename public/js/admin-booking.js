@@ -10,10 +10,12 @@
 
   function load() {
     var service = form.service.value, date = form.date.value, staff = form.staff.value;
-    if (!service || !date) { box.replaceChildren(); return; }
     var mine = ++seq;
+    box.replaceChildren();
+    if (!service || !date) return;
+    box.textContent = box.dataset.loading;
     fetch('/admin/api/slots?service=' + encodeURIComponent(service) + '&date=' + encodeURIComponent(date) + (staff ? '&staff=' + encodeURIComponent(staff) : ''), { credentials: 'same-origin' })
-      .then(function (r) { return r.json(); })
+      .then(function (r) { if (!r.ok) throw Error('availability'); return r.json(); })
       .then(function (j) {
         if (mine !== seq) return;
         if (!j.slots.length) { box.textContent = box.getAttribute('data-empty'); return; }
@@ -27,8 +29,18 @@
         });
         box.replaceChildren.apply(box, [label].concat(items));
       })
-      .catch(function () { box.replaceChildren(); });
+      .catch(function () {
+        if (mine !== seq) return;
+        var retry = document.createElement('button');
+        retry.type = 'button'; retry.className = 'btn btn-small btn-quiet';
+        retry.textContent = box.dataset.retry;
+        retry.addEventListener('click', load);
+        box.replaceChildren(box.dataset.error, retry);
+      });
   }
-  form.querySelectorAll('.js-slot-input').forEach(function (i) { i.addEventListener('change', load); });
+  form.querySelectorAll('.js-slot-input').forEach(function (i) { i.addEventListener('change', function () {
+    timeInput.value = '';
+    load();
+  }); });
   load();
 })();

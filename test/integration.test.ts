@@ -202,6 +202,7 @@ test('Stripe: connecting the business, checkout on its own account, webhooks, ca
   // A small fake of the Stripe API: sessions and payment intents in memory.
   type S = { id: string; url: string; status: string; payment_status: string; amount_total: number; payment_intent: Record<string, unknown> | null };
   const sessions = new Map<string, S>();
+  let duringExpiry: ((id: string) => void) | undefined;
   const calls: { method: string; path: string; account: string | null; key: string | null; params: URLSearchParams; json?: Record<string, any> }[] = [];
   // Refunds: 'ok' succeeds at once, 'pending' waits, 'refuse' is a Stripe 400, 'down' a network failure.
   type R = { id: string; amount: number; status: string; payment_intent: string | null; failure_reason: string | null; metadata: Record<string, string>; key?: string };
@@ -246,6 +247,10 @@ test('Stripe: connecting the business, checkout on its own account, webhooks, ca
       if (m[2]) {
         if (s.status !== 'open') return json({ error: { message: 'Session is not open', code: 'checkout_session_not_open' } }, 400);
         s.status = 'expired';
+        if (duringExpiry) {
+          duringExpiry(s.id);
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
       }
       return json(s);
     }
@@ -370,6 +375,27 @@ test('Stripe: connecting the business, checkout on its own account, webhooks, ca
     const customerCancel = (c: { booking: { ref: string }; manageToken: string }) =>
       realFetch(`${base}/reserva/${c.booking.ref}/cancelar?t=${c.manageToken}`, { method: 'POST', redirect: 'manual', headers: { origin: base } });
     const ownerPost = async (path: string, form: Record<string, string>) => call('POST', path, { cookie, form: { _csrf: await csrf('localhost', cookie), ...form } });
+
+    // A manual payment closes an open checkout. An already paid session wins even without its webhook.
+    for (const alreadyPaid of [false, true]) {
+      const c = await createBooking(tenant, { serviceId, staffId: ines,
+        start: zonedToUtc(addDays(day, alreadyPaid ? 14 : 21), 12 * 60, 'Europe/Lisbon'),
+        customer: customer(alreadyPaid ? '+351913777051' : '+351913777052'), source: 'online', payment: 'online' });
+      const session = c.payment!.provider_request_id!;
+      const racing: Promise<Response>[] = [];
+      if (alreadyPaid) pay(session, 'card');
+      else duringExpiry = id => { racing.push(event('checkout.session.expired', { id })); };
+      const path = '/admin/bookings/' + c.booking.id;
+      const r = await ownerPost(path + '/pay', { amount: '5', expectedPaid: '0', method: 'cash' });
+      duringExpiry = undefined;
+      if (!alreadyPaid) assert.equal((await racing[0]).status, 200);
+      assert.equal((await bookingOf(c.booking.id)).status, 'confirmed');
+      assert.equal(r.headers.location, path + (alreadyPaid ? '?ok=balance_changed' : '?ok=paid'));
+      assert.equal((await bookingOf(c.booking.id)).paid_cents, alreadyPaid ? 1650 : 500);
+      if (!alreadyPaid) assert.equal(sessions.get(session)!.status, 'expired');
+      // Release the fixture's time for the refund and rescheduling scenarios.
+      await sql`update bookings set status='cancelled' where id=${c.booking.id}`;
+    }
 
     // A customer cancelling in time is refunded automatically, on the business's account, once.
     const self = await paidBooking('+351913777101');
@@ -519,6 +545,8 @@ const { makePng, makeJpeg } = await import('./helpers/images.ts');
   });
   assert.equal(status, 303);
 
+  const recovery = await (await realFetch(base + '/admin/login?lang=en')).text();
+  assert.match(recovery, /href="[^"]+\/entrar\?lang=en">Sign in with an email link/);
   const wrong = await realFetch(base + '/admin/login', {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: base },
     body: 'email=demo%40reservo.pt&password=nope',
@@ -2264,6 +2292,8 @@ test('rescheduling: customers move a booking inside the window (payment kept, me
   const confirm = await call('GET', `/reserva/${b.ref}/alterar?t=${token}&dia=${day}&hora=${encodeURIComponent(half)}`);
   assert.match(confirm.text, /Mudar de .* para .*\?/);
   assert.match(confirm.text, /O que já pagou \(20\s€\) fica nesta marcação/);
+  const anyConfirm = await call('GET', `/reserva/${b.ref}/alterar?t=${token}&dia=${day}&hora=${encodeURIComponent(half)}&qualquer=1&desde=${day}`);
+  assert.ok(anyConfirm.text.includes(`&amp;dia=${day}&amp;qualquer=1&amp;desde=${day}`));
   const moved = await call('POST', `/reserva/${b.ref}/alterar?t=${token}`, { form: { start: half } });
   assert.equal(moved.status, 303);
   assert.equal(moved.headers.location, `/reserva/${b.ref}?t=${token}&alterado=1`);
@@ -3989,4 +4019,42 @@ test('sign-up services and team: renames keep who does a service, removals and p
   assert.deepEqual(rows.map((r) => `${r.staff}:${r.service}`).sort(), [`${owner}:B`, 'Bruno:Corte', 'Carla:B'].sort());
   const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from services sv join tenants t on t.id = sv.tenant_id where t.slug = 'quem-faz' and not exists (select 1 from staff_services ss where ss.service_id = sv.id)`;
   assert.equal(n, 0, 'no published service without someone to do it');
+});
+
+test('dashboard search, stale confirmations and concurrent partial payments after completion', async () => {
+  const tenant = (await tenantById(tenantId))!;
+  const { serviceId, ines } = await ids();
+  const { getSlots } = await import('../src/domain/bookings.ts');
+  const day = addDays(nextThursday(), 28);
+  const slot = (await getSlots(tenant, serviceId, day, ines))!.slots[0];
+  const request = { serviceId, staffId: ines, start: slot.start, now: new Date(slot.start.getTime() - 300_000),
+    customer: { ...customer('+351918761234'), name: 'Fictícia Lírio' }, payment: 'studio' as const };
+  const walkIn = { ...tenant, min_lead_min: 60 };
+  await assert.rejects(createBooking(walkIn, { ...request, source: 'online' }), { code: 'slot_unavailable' });
+  const { booking: b } = await createBooking(walkIn, { ...request, source: 'admin' });
+  const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
+  const _csrf = await csrf('localhost', cookie);
+  const path = '/admin/bookings/' + b.id;
+  const post = (route: string, fields: Record<string, string>) => call('POST', path + route, { cookie, form: { _csrf, ...fields } });
+  for (const list of ['/admin/bookings', '/admin/customers']) {
+    const find = async (q: string) => (await call('GET', list + '?q=' + encodeURIComponent(q), { cookie })).text;
+    assert.doesNotMatch(await find('Nonexistent'), /Fictícia Lírio/);
+    for (const q of ['Lírio', '918 761 234']) assert.match(await find(q), /Fictícia Lírio/);
+  }
+  await sql`update bookings set status='cancelled' where id=${b.id}`;
+  for (const action of ['confirm', 'resend', 'complete', 'cancel']) {
+    assert.equal((await post('/action', { action })).headers.location, path + '?ok=booking_changed');
+  }
+  assert.equal((await sql`select id from notifications where booking_id=${b.id}`).length, 0);
+  const pay = (amount = '2') => post('/pay', { amount, method: 'cash', expectedPaid: '0' });
+  assert.equal((await pay()).headers.location, path + '?ok=balance_changed');
+  await sql`update bookings set status='confirmed', starts_at=now()-interval '10 years',
+    ends_at=now()-interval '10 years'+interval '1 hour', blocked_until=now()-interval '10 years'+interval '1 hour' where id=${b.id}`;
+  assert.equal((await post('/action', { action: 'complete' })).headers.location, path + '?ok=updated');
+  assert.match((await call('GET', path, { cookie })).text, /name="expectedPaid" value="0"/);
+  assert.equal((await pay('999')).headers.location, path + '?ok=balance_changed');
+  const results = await Promise.all([pay(), pay()]);
+  assert.deepEqual(results.map(r => r.headers.location).sort(), [path + '?ok=balance_changed', path + '?ok=paid']);
+  const [row] = await sql`select paid_cents,status from bookings where id=${b.id}`;
+  assert.deepEqual([row.paid_cents, row.status], [200, 'completed']);
 });

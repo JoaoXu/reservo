@@ -151,7 +151,10 @@ export interface BookingRow {
 export async function createBooking(tenant: Tenant, input: CreateBookingInput): Promise<CreatedBooking> {
   const now = input.now ?? new Date();
   const date = localDateStr(input.start, tenant.timezone);
-  const result = await getSlots(tenant, input.serviceId, date, input.staffId, { now, ignoreRules: input.ignoreRules });
+  // The dashboard offers same-day walk-ins without the public booking lead
+  // time. Still require a scheduled, free slot unless staff explicitly override.
+  const result = await getSlots(tenant, input.serviceId, date, input.staffId,
+    { now, ignoreRules: input.source === 'admin' || input.ignoreRules });
   if (!result) throw new BookingError('service_not_found');
   const { service } = result;
 
@@ -189,6 +192,10 @@ export async function createBooking(tenant: Tenant, input: CreateBookingInput): 
 
   let swept: string[] = [];
   const booking = await sql.begin(async (tx) => {
+    // Keep competing inserts for this business and local day out of the
+    // exclusion constraint's deadlock retries. The constraint remains the
+    // final guard for overlapping dates and concurrent reschedules.
+    await tx`select pg_advisory_xact_lock(hashtext(${'book:' + tenant.id + ':' + date}))`;
     const c = input.customer;
     const [customer] = await tx<{ id: string }[]>`
       insert into customers (tenant_id, name, phone, email, locale, privacy_accepted_at, marketing_consent)
@@ -342,29 +349,13 @@ export async function releaseUnpaid(bookingId: string, reason: 'payment_cancelle
   return true;
 }
 
-export async function setBookingStatus(tenantId: string, bookingId: string, status: 'completed' | 'no_show' | 'confirmed', userId: string): Promise<boolean> {
+export async function setBookingStatus(tenantId: string, bookingId: string, status: 'completed' | 'no_show', userId: string): Promise<boolean> {
   const rows = await sql`
     update bookings set status = ${status}, hold_expires_at = null, updated_at = now()
-    where tenant_id = ${tenantId} and id = ${bookingId} and status in ('pending_payment','confirmed','completed','no_show')
+    where tenant_id = ${tenantId} and id = ${bookingId} and starts_at < now() and status = 'confirmed'
     returning id`;
   if (rows.length) await sql`insert into audit_log (tenant_id, user_id, action, details) values (${tenantId}, ${userId}, 'booking.status', ${sql.json({ booking: bookingId, status })})`;
   return rows.length > 0;
-}
-
-/** Owner records money taken in person (cash, card terminal, transfer). */
-export async function recordManualPayment(tenantId: string, bookingId: string, method: 'cash' | 'card_terminal' | 'transfer', amountCents: number, userId: string): Promise<void> {
-  await sql.begin(async (tx) => {
-    const [b] = await tx<{ status: string }[]>`select status from bookings where tenant_id = ${tenantId} and id = ${bookingId} for update`;
-    if (!b) throw new BookingError('not_found');
-    await tx`insert into payments (tenant_id, booking_id, provider, method, order_id, amount_cents, status, paid_at)
-             values (${tenantId}, ${bookingId}, 'manual', ${method}, ${'M' + shortCode(11)}, ${amountCents}, 'paid', now())`;
-    await tx`update bookings set paid_cents = paid_cents + ${amountCents},
-               status = case when status = 'pending_payment' then 'confirmed' else status end,
-               hold_expires_at = case when status = 'pending_payment' then null else hold_expires_at end,
-               updated_at = now()
-             where id = ${bookingId}`;
-    await tx`insert into audit_log (tenant_id, user_id, action, details) values (${tenantId}, ${userId}, 'payment.manual', ${tx.json({ booking: bookingId, method, amount: amountCents })})`;
-  });
 }
 
 /** Releases slots whose payment window has passed. Returns released booking ids. */

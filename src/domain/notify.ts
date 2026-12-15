@@ -206,18 +206,19 @@ function linkFor(tenant: Tenant, b: BookingView): string {
   return manageUrl(tenant, b.ref, manageTokenFor(b.id));
 }
 
-export async function notifyConfirmed(tenantId: string, bookingId: string): Promise<void> {
+export async function notifyConfirmed(tenantId: string, bookingId: string, resend = false): Promise<boolean> {
   const ctx = await load(tenantId, bookingId);
-  if (!ctx) return;
+  if (!ctx || ctx.b.status !== 'confirmed') return false;
   const { tenant, b } = ctx;
   const link = linkFor(tenant, b);
   const v = varsFor(tenant, b, link);
   await toCustomer(tenant, b, 'confirmed', 'msg.confirm_subject', 'msg.confirm_body', v,
     { template: config.notify.waTemplateConfirm, params: [v.name, v.service, v.when, v.ref, v.link] });
-  await toOwner(tenant, b, 'owner_new', 'msg.owner_new_subject', 'msg.owner_new_body', {
+  if (!resend) await toOwner(tenant, b, 'owner_new', 'msg.owner_new_subject', 'msg.owner_new_body', {
     ...v, name: b.customer_name, phone: b.customer_phone, paid: formatMoney(b.paid_cents, tenant.default_locale),
     admin: `${tenantBaseUrl(tenant)}/admin/bookings/${b.id}`,
   });
+  return true;
 }
 
 export async function notifyReminder(tenantId: string, bookingId: string): Promise<void> {

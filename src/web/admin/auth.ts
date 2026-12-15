@@ -4,7 +4,7 @@ import { burnPasswordCheck, hashPassword, verifyPassword } from '../../lib/crypt
 import { HttpError, checkSameOrigin, htmlReply, readBody, redirect, type Ctx, type Handler, type Reply } from '../../http/core.ts';
 import { checkCsrf, createSession, destroySession, rateLimit } from '../../http/guards.ts';
 import { adminPage, csrfField, flashFrom, tr } from './layout.ts';
-import { createToken, peekToken, useToken } from '../../domain/signup.ts';
+import { createToken, peekToken, platformBaseUrl, useToken } from '../../domain/signup.ts';
 import { IMPERSONATE_MIN, founderEmailById } from '../../domain/ops.ts';
 import { invalidateTenantCache } from '../../domain/tenants.ts';
 
@@ -41,6 +41,7 @@ function loginForm(ctx: Ctx, error = '', email = ''): Reply {
         <label>${tr(l, 'Palavra-passe', 'Password')}<input type="password" name="password" autocomplete="current-password" required></label>
         <button class="btn" type="submit">${tr(l, 'Entrar', 'Sign in')}</button>
       </form>
+      <p><a href="${platformBaseUrl()}/entrar?lang=${l}">${tr(l, 'Entrar com um link por email', 'Sign in with an email link')}</a></p>
     </section>`,
   }), error ? 401 : 200);
 }
@@ -142,7 +143,6 @@ export async function acceptLegal(ctx: Ctx): Promise<Reply> {
 /** Sends a new "confirm your email" link (from the dashboard's checklist). */
 export async function resendVerification(ctx: Ctx): Promise<Reply> {
   const { emailAccount } = await import('../../domain/notify.ts');
-  const { platformBaseUrl } = await import('../../domain/signup.ts');
   if (await rateLimit(`verify:${ctx.tenant!.id}`, 3, 3600)) {
     const link = `${platformBaseUrl()}/verificar/${await createToken(ctx.tenant!.id, ctx.session!.userId, 'verify', 30 * 86400)}`;
     await emailAccount(ctx.tenant!, ctx.session!.email, 'verify', `${ctx.tenant!.name}: confirme o seu email`,
