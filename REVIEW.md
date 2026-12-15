@@ -1,5 +1,12 @@
 # Independent review
 
+## 2026-12-15 · Notifications
+
+- **High** — The worker marked up to 200 reminders sent before attempting delivery. A rejected request or restart lost messages. Each attempt now has a record before dispatch. The booking timestamp is set only after provider acceptance for the same time. Explicit transient rejections have bounded retries. An uncertain outcome is left for review to avoid replaying a message that may have arrived.
+- **High** — Demo businesses and log-only channels must not report success. The booking panel now distinguishes accepted, unconfirmed and skipped attempts and omits recipient addresses, provider errors and message bodies. The old sent records are not presented as evidence of acceptance.
+- **Medium** — The reminder window includes today. Fixed both languages to state the date instead of assuming tomorrow. Checked app-generated action links, stale changes, simulated failures, recovery, cancellation and mobile resend feedback.
+- Live checks covered the scheduled trigger and a single platform test email. The provider accepted the request. The event report had no matching delivery record during the check. SMS and WhatsApp remained disabled. The tests used fake provider responses for booking content and retries. No real booking was needed.
+
 ## 2026-12-15 · Owner dashboard redesign
 
 - The older team calendar passed one-based months into a zero-based date constructor. Verified the new week strip and selected day use the same local date, including Monday-first week navigation. Existing appointments for inactive staff now have a column.

@@ -4094,3 +4094,68 @@ test('agenda and client directory connect the correct bookings and retain filter
   assert.doesNotMatch(await get('/admin/customers?client=' + other.id), /class="cl-item"/);
   assert.doesNotMatch(await get('/admin/bookings?v=all&client=' + other.id), /class="desk-bookings"/);
 });
+
+test('notifications distinguish simulated and accepted, recover from rejection and skip stale reminders', async () => {
+  const { config } = await import('../src/config.ts');
+  const { notifyConfirmed, notifyReminder, notifyMoved } = await import('../src/domain/notify.ts');
+  const { jobReminders } = await import('../src/domain/jobs.ts');
+  const tenant = (await tenantById(tenantId))!;
+  const { serviceId, ines } = await ids();
+  const { booking: b } = await createBooking(tenant, { serviceId, staffId: ines,
+    start: new Date(Date.now() + 21 * 3600000), ignoreRules: true, source: 'admin', payment: 'studio',
+    customer: { ...customer('+351913111909'), email: 'fictional@example.test', locale: 'en' } });
+  const saved = { ...config.notify };
+  const sent: { to: { email: string }[]; subject: string; textContent: string; htmlContent: string }[] = [];
+  let unavailable = true;
+  globalThis.fetch = (async (input, init) => {
+    if (String(input).startsWith(base)) return realFetch(input, init);
+    assert.equal(String(input), 'https://api.brevo.com/v3/smtp/email');
+    sent.push(JSON.parse(String(init!.body)));
+    return new Response('{}', { status: unavailable ? 503 : 201, headers: { 'retry-after': '0' } });
+  }) as typeof fetch;
+  try {
+    Object.assign(config.notify, { emailProvider: 'brevo', smsProvider: 'log', whatsappProvider: 'log', brevoApiKey: 'fake' });
+    await sql`update tenants set status='demo' where id=${tenantId}`;
+    assert.equal(await notifyConfirmed(tenantId, b.id, true), 'skipped');
+    assert.equal(sent.length, 0);
+    await sql`update tenants set status='active' where id=${tenantId}`;
+    await sql`update bookings set created_at=now()-interval '2 hours', updated_at=now()-interval '2 hours' where id=${b.id}`;
+    assert.equal(await notifyReminder(tenantId, b.id, new Date(0)), 'skipped');
+    assert.equal(sent.length, 0);
+    await jobReminders();
+    assert.equal(sent.length, 3);
+    const reminder = async () => (await sql`select reminder_sent_at from bookings where id=${b.id}`)[0].reminder_sent_at;
+    assert.equal(await reminder(), null);
+    await jobReminders();
+    assert.equal(sent.length, 3, 'no repeat on the next minute');
+    unavailable = false;
+    await sql`update notifications set created_at=now()-interval '16 minutes' where booking_id=${b.id} and template='reminder'`;
+    await jobReminders();
+    assert.ok(await reminder());
+    await jobReminders();
+    assert.equal(sent.length, 4);
+    assert.match(sent[3].subject, /Reminder/);
+    assert.ok(sent[3].htmlContent.includes('href="' + sent[3].textContent.split(' ').at(-1) + '">Manage booking</a>'));
+    assert.doesNotMatch(sent[3].subject + sent[3].textContent, /tomorrow/);
+    // Simulate a worker lost immediately after the provider accepted the email.
+    await sql`update bookings set reminder_sent_at=null where id=${b.id}`;
+    await sql`update notifications set status='unconfirmed' where booking_id=${b.id} and status='accepted'`;
+    await jobReminders();
+    assert.equal(sent.length, 4, 'ambiguous attempts are not replayed');
+    assert.equal(await notifyConfirmed(tenantId, b.id, true), 'accepted');
+    const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
+    const detail = await call('GET', '/admin/bookings/' + b.id, { cookie });
+    assert.match(detail.text, /Aceite pelo serviço de envio/);
+    assert.match(detail.text, /Não enviada/);
+    assert.doesNotMatch(detail.text, /HTTP 503/);
+    await sql`update bookings set status='cancelled' where id=${b.id}`;
+    assert.equal(await notifyReminder(tenantId, b.id, b.starts_at), 'skipped');
+    await notifyMoved(tenantId, b.id, b.starts_at, 'customer');
+    assert.equal(sent.length, 5);
+  } finally {
+    globalThis.fetch = realFetch;
+    Object.assign(config.notify, saved);
+    await sql`update tenants set status=${tenant.status} where id=${tenantId}`;
+    invalidateTenantCache();
+  }
+});

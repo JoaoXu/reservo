@@ -21,24 +21,46 @@ interface Outgoing {
   to: string;
   subject: string;
   text: string;
+  action?: { url: string; label: string };
+  reminderStart?: Date;
   // WhatsApp template parameters (body variables in order)
   waTemplate?: string;
   waParams?: string[];
 }
 
-async function deliver(m: Outgoing): Promise<void> {
-  let status = 'sent', error: string | null = null;
-  try {
-    if (m.channel === 'email') await sendEmail(m);
-    else if (m.channel === 'sms') await sendSms(m);
-    else await sendWhatsapp(m);
-  } catch (err) {
-    status = 'failed';
-    error = String((err as Error).message).slice(0, 300);
-    log.warn('notification failed', { tenant: m.tenant.slug, channel: m.channel, template: m.template, err });
+type Delivery = 'accepted' | 'failed' | 'skipped';
+
+async function deliver(m: Outgoing): Promise<Delivery> {
+  const offline = m.channel === 'email' ? config.notify.emailProvider === 'log'
+    : m.channel === 'sms' ? config.notify.smsProvider === 'log' : config.notify.whatsappProvider === 'log' || !m.waTemplate;
+  // Persist the attempt before dispatch. If the provider accepts and the
+  // worker stops before recording its reply, the next pass must not replay it.
+  const current = m.reminderStart ? sql`where exists (
+    select 1 from bookings where tenant_id = ${m.tenant.id} and id = ${m.bookingId}
+      and status = 'confirmed' and starts_at = ${m.reminderStart} and reminder_sent_at is null
+  )` : sql``;
+  const [attempt] = await sql<{ id: string }[]>`
+    insert into notifications (tenant_id, booking_id, channel, template, recipient, status)
+    select ${m.tenant.id}, ${m.bookingId}, ${m.channel}, ${m.template}, ${maskRecipient(m.to)}, 'unconfirmed'
+    ${current} returning id`;
+  if (!attempt) return 'skipped';
+  let status: Delivery = 'skipped', error: string | null = null;
+  if (!offline && m.tenant.status !== 'demo' && m.tenant.status !== 'suspended') {
+    try {
+      if (m.channel === 'email') await sendEmail(m);
+      else if (m.channel === 'sms') await sendSms(m);
+      else await sendWhatsapp(m);
+      status = 'accepted';
+    } catch (err) {
+      status = 'failed';
+      error = String((err as Error).message).slice(0, 300);
+      log.warn('notification failed', { tenant: m.tenant.slug, channel: m.channel, template: m.template, err });
+    }
+  } else if (!config.isProd && offline) {
+    log.info('notification (not sent)', { channel: m.channel, to: maskRecipient(m.to), text: m.text });
   }
-  await sql`insert into notifications (tenant_id, booking_id, channel, template, recipient, status, error)
-            values (${m.tenant.id}, ${m.bookingId}, ${m.channel}, ${m.template}, ${maskRecipient(m.to)}, ${status}, ${error})`;
+  await sql`update notifications set status = ${status}, error = ${error} where id = ${attempt.id}`;
+  return status;
 }
 
 /** The platform as a sender: its name, and replies go to CONTACT_EMAIL (the From address has no mailbox). */
@@ -92,13 +114,18 @@ function maskRecipient(to: string): string {
 }
 
 async function postJson(url: string, headers: Record<string, string>, body: unknown): Promise<void> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 10_000);
-  try {
-    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', ...headers }, body: JSON.stringify(body), signal: ctrl.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  } finally {
-    clearTimeout(timer);
+  // Retry explicit transient rejections only. A timeout may already have
+  // reached the provider, so replaying it risks a duplicate notification.
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', ...headers },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+    if (res.ok) return;
+    await res.body?.cancel();
+    const delay = res.headers.get('retry-after');
+    const ms = delay === null ? 300 * 2 ** attempt : Number(delay) * 1000;
+    if (attempt >= 2 || (res.status !== 429 && res.status < 500) || !Number.isFinite(ms) || ms > 2000 || ms < 0)
+      throw new Error(`HTTP ${res.status}`);
+    await new Promise(resolve => setTimeout(resolve, ms));
   }
 }
 
@@ -112,7 +139,16 @@ async function sendEmail(m: Outgoing): Promise<void> {
   // A malformed key (spaces, line breaks) would make fetch reject the header
   // with the key's value in the error, which ends up in logs: refuse it first.
   if (!/^[\x21-\x7e]+$/.test(config.notify.brevoApiKey)) throw new Error('BREVO_API_KEY is malformed (check the secret value)');
-  const htmlBody = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1e2b2a">${escapeHtml(m.text).replace(/\n/g, '<br>')}</div>`;
+  // The text alternative always keeps the complete link. Only a URL
+  // generated by the app can become the button in the HTML email.
+  const action = m.action && m.text.endsWith(m.action.url) && m.text.includes('\n') ? m.action : null;
+  const text = action ? m.text.slice(0, m.text.lastIndexOf('\n')) : m.text;
+  const body = escapeHtml(text).replace(/\n/g, '<br>');
+  const htmlBody = action ? `<div style="max-width:540px;margin:auto;padding:28px 20px;font:16px/1.6 system-ui,sans-serif;color:#1b2622">
+    <strong style="font-size:21px">${escapeHtml(m.tenant.name)}</strong>
+    <p style="border-top:1px solid #dedfd8;padding-top:20px">${body}</p>
+    <a style="display:inline-block;background:#194e40;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px" href="${escapeHtml(action.url)}">${escapeHtml(action.label)}</a>
+  </div>` : `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1e2b2a">${body}</div>`;
   await postJson('https://api.brevo.com/v3/smtp/email', { 'api-key': config.notify.brevoApiKey }, {
     sender: { name: m.tenant.name, email: config.notify.emailFrom },
     replyTo: m.tenant.content.email ? { email: m.tenant.content.email, name: m.tenant.name } : undefined,
@@ -147,15 +183,9 @@ async function sendWhatsapp(m: Outgoing): Promise<void> {
   });
 }
 
-/** Phone channel: WhatsApp when configured, otherwise SMS. */
-function phoneChannel(): Channel {
-  return config.notify.whatsappProvider !== 'log' ? 'whatsapp' : 'sms';
-}
-
 interface Vars extends Record<string, string> { name: string; service: string; staff: string; when: string; time: string; ref: string; studio: string; address: string; link: string; site: string }
 
-function varsFor(tenant: Tenant, b: BookingView, link: string): Vars {
-  const l = b.locale;
+function varsFor(tenant: Tenant, b: BookingView, link: string, l = b.locale): Vars {
   return {
     name: b.customer_name.split(' ')[0],
     service: l === 'en' && b.service_name_en ? b.service_name_en : b.service_name_pt,
@@ -170,21 +200,31 @@ function varsFor(tenant: Tenant, b: BookingView, link: string): Vars {
   };
 }
 
-async function toCustomer(tenant: Tenant, b: BookingView, template: string, subjectKey: MsgKey, bodyKey: MsgKey, vars: Record<string, string>, wa?: { template: string; params: string[] }): Promise<void> {
+async function toCustomer(tenant: Tenant, b: BookingView, template: string, subjectKey: MsgKey, bodyKey: MsgKey, vars: Record<string, string>, wa?: { template: string; params: string[] }): Promise<Delivery> {
   const l: Locale = b.locale;
   const subject = t(l, subjectKey, vars);
   const text = t(l, bodyKey, vars);
-  const jobs: Promise<void>[] = [];
-  const ch = phoneChannel();
-  jobs.push(deliver({ tenant, bookingId: b.id, template, channel: ch, to: b.customer_phone, subject, text, waTemplate: wa?.template, waParams: wa?.params }));
-  if (b.customer_email) jobs.push(deliver({ tenant, bookingId: b.id, template, channel: 'email', to: b.customer_email, subject, text }));
-  await Promise.all(jobs);
+  const jobs: Promise<Delivery>[] = [];
+  const reminderStart = template === 'reminder' ? b.starts_at : undefined;
+  const ch = config.notify.whatsappProvider !== 'log' && wa?.template ? 'whatsapp' : 'sms';
+  if (ch === 'whatsapp' || config.notify.smsProvider !== 'log' || !b.customer_email)
+    jobs.push(deliver({ tenant, bookingId: b.id, reminderStart, template, channel: ch, to: b.customer_phone, subject, text, waTemplate: wa?.template, waParams: wa?.params }));
+  if (b.customer_email) {
+    const action = template === 'cancelled'
+      ? { url: vars.site, label: l === 'en' ? 'Book again' : 'Marcar de novo' }
+      : { url: vars.link, label: l === 'en' ? 'Manage booking' : 'Gerir marcação' };
+    jobs.push(deliver({ tenant, bookingId: b.id, reminderStart, template, channel: 'email', to: b.customer_email, subject, text, action }));
+  }
+  const outcomes = await Promise.all(jobs);
+  return outcomes.includes('accepted') ? 'accepted' : outcomes.includes('failed') ? 'failed' : 'skipped';
 }
 
 async function toOwner(tenant: Tenant, b: BookingView, template: string, subjectKey: MsgKey, bodyKey: MsgKey, vars: Record<string, string>): Promise<void> {
   const l = tenant.default_locale;
+  // Format the service and appointment in the owner's language too.
+  vars = { ...vars, ...varsFor(tenant, b, vars.link ?? '', l), name: b.customer_name };
   // On the owner's phones first (best effort), then the email.
-  if (PUSHED.has(template)) {
+  if (PUSHED.has(template) && tenant.status !== 'suspended' && !(tenant.status === 'demo' && config.isProd)) {
     const { pushToBusiness } = await import('./push.ts');
     await pushToBusiness(tenant.id, { title: t(l, subjectKey, vars), body: `${b.customer_name}, ${vars.service}, ${vars.when}`, url: `/admin/bookings/${b.id}`, tag: `booking-${b.id}` })
       .catch((err) => log.warn('push failed', { tenant: tenant.slug, err }));
@@ -206,28 +246,28 @@ function linkFor(tenant: Tenant, b: BookingView): string {
   return manageUrl(tenant, b.ref, manageTokenFor(b.id));
 }
 
-export async function notifyConfirmed(tenantId: string, bookingId: string, resend = false): Promise<boolean> {
+export async function notifyConfirmed(tenantId: string, bookingId: string, resend = false): Promise<Delivery | false> {
   const ctx = await load(tenantId, bookingId);
   if (!ctx || ctx.b.status !== 'confirmed') return false;
   const { tenant, b } = ctx;
   const link = linkFor(tenant, b);
   const v = varsFor(tenant, b, link);
-  await toCustomer(tenant, b, 'confirmed', 'msg.confirm_subject', 'msg.confirm_body', v,
+  const outcome = await toCustomer(tenant, b, 'confirmed', 'msg.confirm_subject', 'msg.confirm_body', v,
     { template: config.notify.waTemplateConfirm, params: [v.name, v.service, v.when, v.ref, v.link] });
   if (!resend) await toOwner(tenant, b, 'owner_new', 'msg.owner_new_subject', 'msg.owner_new_body', {
     ...v, name: b.customer_name, phone: b.customer_phone, paid: formatMoney(b.paid_cents, tenant.default_locale),
     admin: `${tenantBaseUrl(tenant)}/admin/bookings/${b.id}`,
   });
-  return true;
+  return outcome;
 }
 
-export async function notifyReminder(tenantId: string, bookingId: string): Promise<void> {
+export async function notifyReminder(tenantId: string, bookingId: string, start: Date): Promise<Delivery> {
   const ctx = await load(tenantId, bookingId);
-  if (!ctx) return;
+  if (!ctx || ctx.b.status !== 'confirmed' || ctx.b.starts_at.getTime() !== start.getTime()) return 'skipped';
   const { tenant, b } = ctx;
   const link = linkFor(tenant, b);
   const v = varsFor(tenant, b, link);
-  await toCustomer(tenant, b, 'reminder', 'msg.reminder_subject', 'msg.reminder_body', v,
+  return toCustomer(tenant, b, 'reminder', 'msg.reminder_subject', 'msg.reminder_body', v,
     { template: config.notify.waTemplateReminder, params: [v.name, v.service, v.when, v.link] });
 }
 
@@ -237,7 +277,7 @@ export async function notifyReminder(tenantId: string, bookingId: string): Promi
  */
 export async function notifyCancelled(tenantId: string, bookingId: string, by: 'customer' | 'owner'): Promise<void> {
   const ctx = await load(tenantId, bookingId);
-  if (!ctx) return;
+  if (!ctx || ctx.b.status !== 'cancelled') return;
   const { tenant, b } = ctx;
   const refunded = (await refundsForBooking(b.id))
     .filter((r) => (r.reason === 'customer_cancelled' || r.reason === 'owner_cancelled') && r.status !== 'failed' && r.status !== 'canceled')
@@ -258,7 +298,7 @@ export async function notifyCancelled(tenantId: string, bookingId: string, by: '
  */
 export async function notifyMoved(tenantId: string, bookingId: string, from: Date, by: 'customer' | 'owner'): Promise<void> {
   const ctx = await load(tenantId, bookingId);
-  if (!ctx) return;
+  if (!ctx || ctx.b.status !== 'confirmed') return;
   const { tenant, b } = ctx;
   const v = varsFor(tenant, b, linkFor(tenant, b));
   const before = `${formatDateLong(from, tenant.timezone, b.locale)}, ${formatTime(from, tenant.timezone, b.locale)}`;

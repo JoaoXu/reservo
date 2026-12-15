@@ -1,5 +1,9 @@
 # Implementation handoff
 
+## 2026-12-15 · Notification reliability
+
+Claude Fable 5.2 Medium audited the existing sends and the proposed patch. Codex updated reminder handling, Portuguese and English email content, customer message status and provider failure tests. No schema or provider configuration changes. Previous release 54cd485. Follow up on end-to-end inbox delivery and delivery event tracking.
+
 ## 2026-12-15 · Schedule, bookings and clients
 
 Claude Fable 5.2 Medium implemented the expandable client directory and reviewed the dashboard diff. Codex updated the calendar, appointment list, navigation and responsive layout, connected client profiles and added role and tenant isolation tests. No database migration. Previous release 265b53f.

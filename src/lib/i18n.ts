@@ -149,8 +149,8 @@ const pt = {
   // Messages (WhatsApp / SMS / email)
   'msg.confirm_subject': 'Marcação confirmada: {service}, {when}',
   'msg.confirm_body': 'Olá {name}, a sua marcação de {service} com {staff} está confirmada para {when}.\n{studio}, {address}\nCódigo: {ref}\nGerir ou cancelar: {link}',
-  'msg.reminder_subject': 'Lembrete: {service} amanhã às {time}',
-  'msg.reminder_body': 'Olá {name}, lembramos a sua marcação de {service} amanhã, {when}, no {studio}.\nPara mudar a hora ou cancelar: {link}',
+  'msg.reminder_subject': 'Lembrete: {service}, {when}',
+  'msg.reminder_body': 'Olá {name}, lembramos a sua marcação de {service} para {when}, no {studio}.\nPara mudar a hora ou cancelar: {link}',
   'msg.cancel_subject': 'Marcação cancelada: {service}, {when}',
   'msg.cancel_body': 'Olá {name}, a sua marcação de {service} em {when} foi cancelada.{refund}\nPara marcar de novo: {site}',
   'msg.refund_line': ' Devolvemos {amount} pelo meio de pagamento que usou; pode demorar alguns dias úteis a aparecer na sua conta.',
@@ -354,8 +354,8 @@ const en: Record<MsgKey, string> = {
 
   'msg.confirm_subject': 'Booking confirmed: {service}, {when}',
   'msg.confirm_body': 'Hi {name}, your {service} with {staff} is confirmed for {when}.\n{studio}, {address}\nCode: {ref}\nManage or cancel: {link}',
-  'msg.reminder_subject': 'Reminder: {service} tomorrow at {time}',
-  'msg.reminder_body': 'Hi {name}, a reminder of your {service} tomorrow, {when}, at {studio}.\nTo change the time or cancel: {link}',
+  'msg.reminder_subject': 'Reminder: {service}, {when}',
+  'msg.reminder_body': 'Hi {name}, a reminder of your {service} on {when}, at {studio}.\nTo change the time or cancel: {link}',
   'msg.cancel_subject': 'Booking cancelled: {service}, {when}',
   'msg.cancel_body': 'Hi {name}, your {service} on {when} was cancelled.{refund}\nTo book again: {site}',
   'msg.refund_line': ' We’re refunding {amount} to the payment method you used; it can take a few working days to show in your account.',

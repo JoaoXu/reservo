@@ -248,6 +248,16 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
   if (!isUuid(ctx.params.id)) throw new HttpError(404, 'Not found');
   const b = await bookingView(tenant.id, { id: ctx.params.id });
   if (!b) throw new HttpError(404, tr(l, 'Marcação não encontrada.', 'Booking not found.'));
+  const messages = await sql<{ template: string; channel: string; status: string; created_at: Date }[]>`
+    select template, channel, status, created_at from notifications
+    where tenant_id = ${tenant.id} and booking_id = ${b.id}
+      and template in ('confirmed', 'reminder', 'moved', 'cancelled')
+      and status in ('accepted','failed','skipped','unconfirmed')
+    order by created_at desc limit 8`;
+  const messageLabels: Record<string, string> = {
+    confirmed: tr(l, 'Confirmação', 'Confirmation'), reminder: tr(l, 'Lembrete', 'Reminder'),
+    moved: tr(l, 'Alteração', 'Reschedule'), cancelled: tr(l, 'Cancelamento', 'Cancellation'),
+  };
   const payments = await paymentsForBooking(b.id);
   const refunds = await refundsForBooking(b.id);
   // Refunds move the business's money: the owner only, never the platform team logged in as them.
@@ -334,6 +344,15 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
       </form>` : ''}
     </li>`)}</ul>` : html`<p class="muted">${tr(l, 'Ainda sem pagamentos.', 'No payments yet.')}</p>`}
   </section>
+  ${messages.length ? html`<section class="panel">
+    <h2>${tr(l, 'Mensagens ao cliente', 'Customer messages')}</h2>
+    <dl class="facts">${messages.map(m => html`<div>
+      <dt>${messageLabels[m.template]} · ${m.channel === 'email' ? 'Email' : m.channel === 'sms' ? 'SMS' : 'WhatsApp'}</dt>
+      <dd>${m.status === 'accepted' ? tr(l, 'Aceite pelo serviço de envio', 'Accepted by provider')
+        : m.status === 'skipped' ? tr(l, 'Não enviada', 'Not sent') : tr(l, 'Envio não confirmado', 'Send unconfirmed')}
+      <br><small class="muted">${formatDayMonth(m.created_at, tz, l)}, ${formatTime(m.created_at, tz, l)}</small></dd>
+    </div>`)}</dl>
+  </section>` : ''}
 </div>`;
   return htmlReply(adminPage(ctx, { title: b.customer_name, body, flash: flashFrom(ctx) }));
 }
@@ -410,9 +429,12 @@ export async function bookingAction(ctx: Ctx): Promise<Reply> {
       if (!await settleAtDesk(tenant, id, userId)) return stale();
       if (!await notifyConfirmed(tenant.id, id)) return stale();
       break;
-    case 'resend':
-      if (!await notifyConfirmed(tenant.id, id, true)) return stale();
-      return redirect(`/admin/bookings/${id}?ok=sent`);
+    case 'resend': {
+      const result = await notifyConfirmed(tenant.id, id, true);
+      if (!result) return stale();
+      const code = result === 'accepted' ? 'sent' : 'message_' + result;
+      return redirect(`/admin/bookings/${id}?ok=${code}`);
+    }
     default: throw new HttpError(400, 'Unknown action');
   }
   return redirect(`/admin/bookings/${id}?ok=updated`);

@@ -29,22 +29,37 @@ export async function jobReleaseHolds(): Promise<number> {
   return ids.length;
 }
 
-/** 24 h reminders. Each booking is claimed with an UPDATE so it's sent once. */
+/**
+ * The advisory lock in runJobs serializes passes. Never mark a whole batch
+ * sent upfront. An interrupted worker leaves later bookings available.
+ * Retry explicit provider rejections at most three failed deliveries across passes, 15 minutes apart.
+ * A move resets the reminder and starts a fresh window.
+ */
 export async function jobReminders(): Promise<number> {
-  const due = await sql<{ id: string; tenant_id: string }[]>`
-    update bookings set reminder_sent_at = now()
-    where id in (
-      select id from bookings
-      where status = 'confirmed' and reminder_sent_at is null
-        and starts_at between now() + interval '2 hours' and now() + interval '26 hours'
-        and created_at < now() - interval '1 hour'
-      order by starts_at limit 200
-      for update skip locked)
-    returning id, tenant_id`;
+  const due = await sql<{ id: string; tenant_id: string; starts_at: Date }[]>`
+    select b.id, b.tenant_id, b.starts_at from bookings b
+    where b.status = 'confirmed' and b.reminder_sent_at is null
+      and b.starts_at between now() + interval '2 hours' and now() + interval '26 hours'
+      and b.created_at < now() - interval '1 hour'
+      and not exists (
+        select 1 from notifications n
+        where n.tenant_id = b.tenant_id and n.booking_id = b.id and n.template = 'reminder'
+          and n.created_at >= b.updated_at
+        having bool_and(n.status = 'skipped') or bool_or(n.status in ('accepted','unconfirmed'))
+          or count(*) filter (where n.status = 'failed') >= 3
+          or bool_or(n.status = 'failed' and (n.created_at > now() - interval '15 minutes'
+            or n.error is null or n.error !~ '^HTTP (429|5[0-9]{2})$')))
+    order by b.starts_at limit 200`;
+  let sent = 0;
   for (const b of due) {
-    try { await notifyReminder(b.tenant_id, b.id); } catch (err) { log.warn('reminder failed', { booking: b.id, err }); }
+    try {
+      if (await notifyReminder(b.tenant_id, b.id, b.starts_at) !== 'accepted') continue;
+      await sql`update bookings set reminder_sent_at = now()
+        where id = ${b.id} and status = 'confirmed' and starts_at = ${b.starts_at}`;
+      sent++;
+    } catch (err) { log.warn('reminder failed', { booking: b.id, err }); }
   }
-  return due.length;
+  return sent;
 }
 
 /**
