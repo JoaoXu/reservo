@@ -7,7 +7,6 @@ import { NAV, adminPage, csrfField, tr } from './layout.ts';
 
 const icon = (d: string) => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const EXTRA = {
-  customers: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3 3-5 6-5s6 2 6 5',
   share: 'M12 3v12M8 7l4-4 4 4M5 13v6h14v-6',
   phone: 'M8 3h8v18H8zM11 18h2',
   account: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6',
@@ -23,7 +22,6 @@ export function morePage(ctx: Ctx): Reply {
   const body = html`<h1>${tr(l, 'Mais', 'More')}</h1>
   <ul class="more-list">
     ${desk.map((n) => html`<li><a href="${n.href}">${icon(n.icon)}${n.href === '/admin/services' ? tb(l, t.business_type, 'nav.services') : tr(l, n.pt, n.en)}</a></li>`)}
-    ${owner ? html`<li><a href="/admin/customers">${icon(EXTRA.customers)}${tr(l, 'Clientes', 'Customers')}</a></li>` : ''}
   </ul>
   <ul class="more-list">
     <li><a href="/admin/partilhar">${icon(EXTRA.share)}${tr(l, 'Partilhar o site', 'Share the site')}</a></li>

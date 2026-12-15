@@ -1,7 +1,7 @@
 import { sql } from '../../db.ts';
 import { html, raw, type SafeHtml } from '../../lib/html.ts';
 import { loc, t, refundFailureText, tb, type Locale } from '../../lib/i18n.ts';
-import { addDays, formatDateLong, formatDayMonth, formatMoney, formatTime, hhmmToMinutes, isDateStr, localDateStr, minutesToHHMM, toLocalParts, zonedToUtc } from '../../lib/time.ts';
+import { addDays, formatDateLong, formatDayMonth, formatMoney, formatTime, hhmmToMinutes, isDateStr, localDateStr, minutesToHHMM, toLocalParts, weekdayOf, zonedToUtc } from '../../lib/time.ts';
 import { FieldErrors, bool, email as emailField, euros, isUuid, oneOf, phone as phoneField, str, uuid } from '../../lib/validate.ts';
 import { HttpError, htmlReply, jsonReply, readBody, redirect, type Ctx, type Reply } from '../../http/core.ts';
 import {
@@ -51,7 +51,11 @@ export async function agenda(ctx: Ctx): Promise<Reply> {
   const today = localDateStr(new Date(), tz);
   const date = isDateStr(ctx.query.get('date')) ? ctx.query.get('date')! : today;
   const from = zonedToUtc(date, 0, tz), to = zonedToUtc(date, 1440, tz);
-  const [staff, rows, hours] = await Promise.all([
+  const wd = weekdayOf(date);
+  const monday = addDays(date, -((wd + 6) % 7));
+  const grid = ctx.query.get('view') === 'grid';
+  const dateLink = (day: string) => `/admin?date=${day}${grid ? '&view=grid' : ''}`;
+  const [staff, rows, hours, counts] = await Promise.all([
     listStaff(tenant.id),
     sql<BookingView[]>`
       select b.*, c.name as customer_name, c.phone as customer_phone, c.email as customer_email, st.name as staff_name,
@@ -61,10 +65,23 @@ export async function agenda(ctx: Ctx): Promise<Reply> {
         and b.status in ('pending_payment','confirmed','completed','no_show')
       order by b.starts_at`,
     studioHours(tenant.id),
+    sql<{ day: string; n: number }[]>`
+      select (starts_at at time zone ${tz})::date::text as day, count(*)::int as n
+      from bookings where tenant_id = ${tenant.id} and status <> 'cancelled'
+      and starts_at >= ${zonedToUtc(monday, 0, tz)} and starts_at < ${zonedToUtc(addDays(monday, 7), 0, tz)}
+      group by 1`,
   ]);
 
   // Visible range: studio hours for the day, stretched to fit any booking.
-  const wd = new Date(Date.UTC(...(date.split('-').map(Number) as [number, number, number]))).getUTCDay();
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const day = addDays(monday, i);
+    const n = counts.find(c => c.day === day)?.n ?? 0;
+    const label = formatDateLong(zonedToUtc(day, 12 * 60, tz), tz, l);
+    const count = tr(l, n === 1 ? 'marcação' : 'marcações', n === 1 ? 'booking' : 'bookings');
+    return html`<a href="${dateLink(day)}" aria-label="${label}, ${n} ${count}" ${day === date ? html`aria-current="date"` : ''}
+      class="${day === today ? 'is-today' : ''}"><span>${label.slice(0, 3)}</span><strong>${Number(day.slice(-2))}</strong>
+      <small>${n || '–'}</small></a>`;
+  });
   const h = hours.get(wd) ?? { start: 9 * 60, end: 20 * 60 };
   let startMin = Math.floor(h.start / 60) * 60, endMin = Math.ceil(h.end / 60) * 60;
   const minuteOf = (d: Date) => { const p = toLocalParts(d, tz); return p.hour * 60 + p.minute; };
@@ -74,9 +91,12 @@ export async function agenda(ctx: Ctx): Promise<Reply> {
   }
   const span = Math.max(60, endMin - startMin);
   const pxPerMin = 1.4;
+  // Include inactive professionals with existing appointments.
+  const columns = new Map(staff.map(s => [s.id, s.name]));
+  for (const b of rows) columns.set(b.staff_id, b.staff_name);
 
   // Positions go in a nonce'd style block, since the CSP forbids inline style attributes.
-  const rules: string[] = [`.agenda-col .agenda-track{height:${Math.round(span * pxPerMin)}px}`];
+  const rules: string[] = [`.desk-grid .agenda{grid-template-columns:48px repeat(${columns.size || 1},minmax(166px,1fr))}`,`.agenda-col .agenda-track{height:${Math.round(span * pxPerMin)}px}`];
   rows.forEach((b, i) => {
     rules.push(`#ag-${i}{top:${Math.round((minuteOf(b.starts_at) - startMin) * pxPerMin)}px;height:${Math.max(28, Math.round(b.duration_min * pxPerMin) - 2)}px}`);
   });
@@ -95,15 +115,15 @@ export async function agenda(ctx: Ctx): Promise<Reply> {
       from bookings b join customers c on c.id = b.customer_id join services sv on sv.id = b.service_id
       where b.tenant_id = ${tenant.id} and b.starts_at >= ${to} and b.status in ('pending_payment','confirmed') order by b.starts_at limit 1`]);
   const now = new Date();
-  const upcoming = date === today ? rows.find((b) => b.ends_at > now && b.status !== 'no_show') : undefined;
+  const upcoming = date === today ? rows.find((b) => b.ends_at > now && b.status === 'confirmed') : undefined;
   const digits = (p: string) => p.replace(/\D/g, '');
   // Phones: the day as a list in time order, with a call or a WhatsApp message one tap away.
   const dayList = html`<ol class="day-list" aria-label="${tr(l, 'Marcações do dia', 'The day’s bookings')}">${rows.length ? rows.map((b) => html`<li class="${b === upcoming ? 'is-next' : b.ends_at <= now ? 'is-past' : ''}">
       <span class="day-time"><strong>${formatTime(b.starts_at, tz, l)}</strong><span>${b.duration_min} min</span></span>
       <span class="day-main">
         <a class="day-who" href="/admin/bookings/${b.id}">${b.customer_name}</a>
-        <span class="day-what">${serviceName(b, l)}${staff.length > 1 ? `, ${b.staff_name}` : ''}</span>
-        ${b.status !== 'confirmed' ? html`<span>${statusBadge(b.status, l)}</span>` : ''}
+        <span class="day-what">${serviceName(b, l)}${columns.size > 1 ? `, ${b.staff_name}` : ''}</span>
+        <span class="day-meta">${statusBadge(b.status, l)} <strong>${formatMoney(b.price_cents, l)}</strong></span>
         <span class="day-actions"><a href="tel:${b.customer_phone}">${tr(l, 'Ligar', 'Call')}</a><a href="https://wa.me/${digits(b.customer_phone)}" rel="noopener" target="_blank">WhatsApp</a><a href="/admin/bookings/${b.id}">${tr(l, 'Abrir', 'Open')}</a></span>
       </span></li>`)
     : html`<li class="day-empty"><span class="day-main">
@@ -112,24 +132,36 @@ export async function agenda(ctx: Ctx): Promise<Reply> {
       </span></li>`}</ol>`;
   const body = html`${reminder}${checklist}
 <header class="adm-head">
-  <h1>${date === today ? html`${tr(l, 'Hoje', 'Today')}<span class="day-sub">${formatDateLong(from, tz, l)}</span>` : formatDateLong(from, tz, l)}</h1>
-  <form class="day-nav" method="get" action="/admin">
-    <a class="btn btn-quiet btn-small" href="/admin?date=${addDays(date, -1)}" aria-label="${tr(l, 'Dia anterior', 'Previous day')}">‹</a>
-    <input type="date" name="date" value="${date}" aria-label="${tr(l, 'Escolher dia', 'Pick a day')}" class="js-autosubmit">
-    <a class="btn btn-quiet btn-small" href="/admin?date=${addDays(date, 1)}" aria-label="${tr(l, 'Dia seguinte', 'Next day')}">›</a>
-    ${date !== today ? html`<a class="btn btn-quiet btn-small" href="/admin">${tr(l, 'Hoje', 'Today')}</a>` : ''}
-  </form>
-  <a class="btn" href="/admin/bookings/new?date=${date}">${tr(l, 'Nova marcação', 'New booking')}</a>
+  <h1>${tr(l, 'Agenda', 'Schedule')}</h1>
+  <a class="btn" href="/admin/bookings/new?date=${date}"><span aria-hidden="true">＋</span> ${tr(l, 'Nova marcação', 'New booking')}</a>
 </header>
-<p class="muted">${rows.length} ${tr(l, rows.length === 1 ? 'marcação' : 'marcações', rows.length === 1 ? 'booking' : 'bookings')}, ${formatMoney(dayTotal, l)}</p>
+<section class="desk-week">
+  <form class="day-nav" method="get" action="/admin">
+    ${grid ? html`<input type="hidden" name="view" value="grid">` : ''}
+    <a class="week-arrow" href="${dateLink(addDays(date, -7))}" aria-label="${tr(l, 'Semana anterior', 'Previous week')}">‹</a>
+    <a class="week-arrow" href="${dateLink(addDays(date, 7))}" aria-label="${tr(l, 'Semana seguinte', 'Next week')}">›</a>
+    <a class="week-today" href="${dateLink(today)}">${tr(l, 'Hoje', 'Today')}</a>
+    <input type="date" name="date" value="${date}" aria-label="${tr(l, 'Escolher dia', 'Pick a day')}" class="js-autosubmit">
+    <noscript><button type="submit">${tr(l, 'Ir', 'Go')}</button></noscript>
+  </form>
+  <nav class="week-days" aria-label="${tr(l, 'Semana', 'Week')}">${week}</nav>
+</section>
+<div class="desk-line">
+  <div><h2>${formatDateLong(from, tz, l)}</h2>
+  <p>${rows.length} ${tr(l, rows.length === 1 ? 'marcação' : 'marcações', rows.length === 1 ? 'booking' : 'bookings')} · ${tr(l, 'Valor previsto', 'Expected value')} ${formatMoney(dayTotal, l)}</p></div>
+  <nav class="desk-switch" aria-label="${tr(l, 'Vista', 'View')}">
+    <a href="/admin?date=${date}" ${!grid ? html`aria-current="page"` : ''}>${tr(l, 'Lista', 'List')}</a>
+    <a href="/admin?date=${date}&view=grid" ${grid ? html`aria-current="page"` : ''}>${tr(l, 'Equipa', 'Team')}</a>
+  </nav>
+</div>
 ${raw(`<style nonce="${ctx.nonce}">${rules.join('')}</style>`)}
-${staff.length ? dayList : ''}
-${staff.length ? html`<div class="agenda has-list">
+${columns.size && (!grid || !rows.length) ? dayList : ''}
+${columns.size ? grid && rows.length ? html`<div class="desk-grid"><div class="agenda">
   <div class="agenda-hours" aria-hidden="true"><div class="agenda-track">${hourMarks}</div></div>
-  ${staff.map((s) => html`<section class="agenda-col" aria-label="${s.name}">
-    <h2>${s.name}</h2>
+  ${[...columns].map(([id, name]) => html`<section class="agenda-col" aria-label="${name}">
+    <h2>${name}</h2>
     <div class="agenda-track">
-      ${rows.map((b, i) => b.staff_id !== s.id ? '' : html`<a class="agenda-item status-${b.status}" id="ag-${i}" href="/admin/bookings/${b.id}">
+      ${rows.map((b, i) => b.staff_id !== id ? '' : html`<a class="agenda-item status-${b.status}" id="ag-${i}" href="/admin/bookings/${b.id}">
         <span class="agenda-time">${formatTime(b.starts_at, tz, l)}–${formatTime(b.ends_at, tz, l)}</span>
         <span class="agenda-who">${b.customer_name}</span>
         <span class="agenda-what">${serviceName(b, l)}</span>
@@ -137,7 +169,7 @@ ${staff.length ? html`<div class="agenda has-list">
       </a>`)}
     </div>
   </section>`)}
-</div>` : html`<p class="empty">${tr(l, 'Adicione a equipa e o horário de trabalho para começar a receber marcações.', 'Add your team and their working hours to start taking bookings.')} <a href="/admin/team/new">${tr(l, 'Adicionar', 'Add')} ${staffWord(ctx).toLowerCase()}</a></p>`}`;
+</div></div>` : '' : html`<p class="empty">${tr(l, 'Adicione a equipa e o horário de trabalho para começar a receber marcações.', 'Add your team and their working hours to start taking bookings.')} <a href="/admin/team/new">${tr(l, 'Adicionar', 'Add')} ${staffWord(ctx).toLowerCase()}</a></p>`}`;
   return htmlReply(adminPage(ctx, { title: tr(l, 'Agenda', 'Agenda'), body, flash: flashFrom(ctx) }));
 }
 
@@ -146,9 +178,20 @@ export async function bookingList(ctx: Ctx): Promise<Reply> {
   const tenant = ctx.tenant!;
   const l = ctx.locale;
   const tz = tenant.timezone;
-  const view = oneOf({ v: ctx.query.get('v') ?? '' }, 'v', ['upcoming', 'pending', 'past', 'cancelled'] as const, new FieldErrors(), 'upcoming');
+  const view = oneOf({ v: ctx.query.get('v') ?? '' }, 'v', ['upcoming', 'pending', 'past', 'cancelled', 'all'] as const, new FieldErrors(), 'upcoming');
   const q = (ctx.query.get('q') ?? '').trim().slice(0, 60);
+  const client = ctx.session!.role === 'owner' ? ctx.query.get('client') : null;
+  const byClient = isUuid(client) ? sql`and b.customer_id = ${client}` : sql``;
+  const page = Math.max(1, Math.min(100000, parseInt(ctx.query.get('p') ?? '', 10) || 1));
+  const listUrl = (v: string, p = 1) => {
+    const params = new URLSearchParams({ v });
+    if (q) params.set('q', q);
+    if (isUuid(client)) params.set('client', client);
+    if (p > 1) params.set('p', String(p));
+    return '/admin/bookings?' + params;
+  };
   const filter = {
+    all: sql`true`,
     upcoming: sql`b.starts_at >= now() and b.status = 'confirmed'`,
     pending: sql`b.status = 'pending_payment'`,
     past: sql`b.starts_at < now() and b.status in ('confirmed','completed','no_show')`,
@@ -162,31 +205,38 @@ export async function bookingList(ctx: Ctx): Promise<Reply> {
     select b.*, c.name as customer_name, c.phone as customer_phone, c.email as customer_email, st.name as staff_name,
            sv.name_pt as service_name_pt, sv.name_en as service_name_en, sv.duration_min
     from bookings b join customers c on c.id = b.customer_id join staff st on st.id = b.staff_id join services sv on sv.id = b.service_id
-    where b.tenant_id = ${tenant.id} and ${filter} ${search}
-    order by ${order} limit 200`;
+    where b.tenant_id = ${tenant.id} and ${filter} ${byClient} ${search}
+    order by ${order}, b.id limit 51 offset ${(page - 1) * 50}`;
 
   const tabs: [typeof view, string, string][] = [
-    ['upcoming', 'Próximas', 'Upcoming'], ['pending', 'A aguardar pagamento', 'Awaiting payment'],
-    ['past', 'Passadas', 'Past'], ['cancelled', 'Canceladas', 'Cancelled'],
+    ['upcoming', 'Próximas', 'Upcoming'], ['pending', 'Pendentes', 'Pending'],
+    ['past', 'Passadas', 'Past'], ['cancelled', 'Canceladas', 'Cancelled'], ['all', 'Todas', 'All'],
   ];
   const body = html`
 <header class="adm-head"><h1>${tr(l, 'Marcações', 'Bookings')}</h1>
   <a class="btn" href="/admin/bookings/new">${tr(l, 'Nova marcação', 'New booking')}</a></header>
-<nav class="tabs" aria-label="${tr(l, 'Filtro', 'Filter')}">
-  ${tabs.map(([k, pt, en]) => html`<a href="/admin/bookings?v=${k}" ${view === k ? html`aria-current="page"` : ''}>${tr(l, pt, en)}</a>`)}
+<nav class="tabs booking-tabs" aria-label="${tr(l, 'Filtro', 'Filter')}">
+  ${tabs.map(([k, pt, en]) => html`<a href="${listUrl(k)}" ${view === k ? html`aria-current="page"` : ''}>${tr(l, pt, en)}</a>`)}
 </nav>
 <form class="search" method="get" action="/admin/bookings">
   <input type="hidden" name="v" value="${view}">
+  ${isUuid(client) ? html`<input type="hidden" name="client" value="${client}">` : ''}
   <input type="search" name="q" value="${q}" placeholder="${tr(l, 'Nome, telemóvel ou código', 'Name, phone or code')}" aria-label="${tr(l, 'Procurar', 'Search')}">
   <button class="btn btn-quiet" type="submit">${tr(l, 'Procurar', 'Search')}</button>
 </form>
-${rows.length ? html`<table class="table">
-  <thead><tr><th>${tr(l, 'Quando', 'When')}</th><th>${tr(l, 'Cliente', 'Customer')}</th><th>${tb(l, ctx.tenant!.business_type, 'book.step_service')}</th><th>${staffWord(ctx)}</th><th>${tr(l, 'Estado', 'Status')}</th></tr></thead>
-  <tbody>${rows.map((b) => html`<tr>
-    <td><a href="/admin/bookings/${b.id}">${formatDateLong(b.starts_at, tz, l)}, ${formatTime(b.starts_at, tz, l)}</a></td>
-    <td>${b.customer_name}<br><span class="muted">${b.customer_phone}</span></td>
-    <td>${serviceName(b, l)}</td><td>${b.staff_name}</td><td>${statusBadge(b.status, l)}</td></tr>`)}
-  </tbody></table>` : html`<p class="empty">${q ? tr(l, 'Nenhuma marcação encontrada.', 'No bookings found.') : tr(l, 'Ainda não há marcações aqui.', 'No bookings here yet.')}</p>`}`;
+${isUuid(client) ? html`<p><a href="/admin/customers?client=${client}">${tr(l, 'Perfil do cliente', 'Client profile')}</a> · <a href="/admin/bookings?v=${view}">${tr(l, 'Todos os clientes', 'All clients')}</a></p>` : ''}
+${rows.length ? html`<ol class="desk-bookings">${rows.slice(0, 50).map(b => html`<li>
+    <a href="/admin/bookings/${b.id}">
+      <span><strong>${formatTime(b.starts_at, tz, l)}</strong><small>${formatDayMonth(b.starts_at, tz, l)} ${toLocalParts(b.starts_at, tz).year}</small></span>
+      <span><strong>${b.customer_name}</strong><small>${b.customer_phone}</small></span>
+      <span>${serviceName(b, l)}<small>${b.staff_name}</small></span>
+      ${statusBadge(b.status, l)}
+      <strong>${formatMoney(b.price_cents, l)}</strong>
+    </a></li>`)}</ol>` : html`<p class="empty">${q ? tr(l, 'Nenhuma marcação encontrada.', 'No bookings found.') : tr(l, 'Ainda não há marcações aqui.', 'No bookings here yet.')}</p>`}
+${page > 1 || rows.length > 50 ? html`<p class="actions-row">
+  ${page > 1 ? html`<a class="btn btn-quiet" href="${listUrl(view, page - 1)}" rel="prev">${tr(l,'Anterior','Previous')}</a>` : ''}
+  ${rows.length > 50 ? html`<a class="btn btn-quiet" href="${listUrl(view, page + 1)}" rel="next">${tr(l,'Seguinte','Next')}</a>` : ''}
+</p>` : ''}`;
   return htmlReply(adminPage(ctx, { title: tr(l, 'Marcações', 'Bookings'), body, flash: flashFrom(ctx) }));
 }
 
@@ -214,6 +264,8 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
   const active = b.status === 'confirmed' || b.status === 'pending_payment';
 
   const body = html`
+<p class="detail-links"><a href="/admin?date=${localDateStr(b.starts_at, tz)}">‹ ${tr(l, 'Agenda do dia', 'Day schedule')}</a>
+  ${ctx.session!.role === 'owner' && !b.customer_phone.startsWith('anon-') ? html`<a href="/admin/customers?client=${b.customer_id}">${tr(l, 'Perfil do cliente', 'Client profile')} ›</a>` : ''}</p>
 <header class="adm-head"><h1>${b.customer_name}</h1>${statusBadge(b.status, l)}</header>
 <div class="detail-grid">
   <section class="panel">

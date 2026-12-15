@@ -1,5 +1,12 @@
 # Independent review
 
+## 2026-12-15 · Owner dashboard redesign
+
+- The older team calendar passed one-based months into a zero-based date constructor. Verified the new week strip and selected day use the same local date, including Monday-first week navigation. Existing appointments for inactive staff now have a column.
+- Followed a booking into the client profile and back to the appointment. The first directory draft linked all appointments to the past tab. The new link filters all statuses by customer ID, with paging. The customer directory and profile links are restricted to owners.
+- Corrected clipped controls on narrow phones and reduced wrapping on booking detail pages. Tested a fictional five-appointment day and an empty week at 320, 390, 768, 840 and 1366 pixels in Chromium (PT) and WebKit (EN). Checked team/list switching, week navigation, opening a booking, profile history, search, filters, sorting and the new-booking form. No page-level horizontal overflow observed.
+- Scope limits include drag-and-drop rescheduling and attendance corrections. This release keeps the existing appointment actions.
+
 ## 2026-12-15 · Booking and dashboard audit
 
 Claude Opus 5.5 High reviewed the paths independently and reviewed the payment patch again. Reproduction and verification used fictional businesses.

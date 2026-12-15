@@ -754,6 +754,9 @@ test('only the owner can change the website', async () => {
   assert.equal((await call('GET', '/admin/site', { cookie })).status, 403);
   // Staff can still preview a draft (they can sign in), but not publish it.
   const agenda = await call('GET', '/admin', { cookie });
+  assert.doesNotMatch((await call('GET', '/admin/bookings?v=all&client=' + tenantId, { cookie })).text, /href="\/admin\/customers/);
+  assert.doesNotMatch(agenda.text, /href="\/admin\/customers"/);
+  assert.equal((await call('GET', '/admin/customers', { cookie })).status, 403);
   const token = /name="_csrf" value="([^"]+)"/.exec(agenda.text)![1];
   assert.equal((await call('POST', '/admin/site/publish', { cookie, form: { _csrf: token } })).status, 403);
 });
@@ -4057,4 +4060,37 @@ test('dashboard search, stale confirmations and concurrent partial payments afte
   assert.deepEqual(results.map(r => r.headers.location).sort(), [path + '?ok=balance_changed', path + '?ok=paid']);
   const [row] = await sql`select paid_cents,status from bookings where id=${b.id}`;
   assert.deepEqual([row.paid_cents, row.status], [200, 'completed']);
+});
+
+test('agenda and client directory connect the correct bookings and retain filters', async () => {
+  const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
+  const get = async (path: string) => {
+    const reply = await call('GET', path, { cookie });
+    assert.equal(reply.status, 200);
+    return reply.text;
+  };
+  const tenant = (await tenantById(tenantId))!;
+  const { serviceId, ines } = await ids();
+  const { booking: b } = await createBooking(tenant, {
+    serviceId, staffId: ines, start: zonedToUtc(nextThursday(), 13 * 60, tenant.timezone),
+    customer: customer('+351914005432'), source: 'admin', payment: 'studio', ignoreRules: true,
+  });
+  const day = localDateStr(b.starts_at, 'Europe/Lisbon');
+  const agenda = await get('/admin?date=' + day);
+  assert.match(agenda, /class="week-days"/);
+  assert.equal((agenda.match(/aria-current="date"/g) ?? []).length, 1);
+  assert.ok(agenda.includes('/admin/bookings/' + b.id));
+  const grid = await get('/admin?view=grid&date=' + day);
+  assert.ok(grid.includes('class="desk-grid"') && grid.includes('/admin/bookings/' + b.id));
+  const profile = await get('/admin/customers?client=' + b.customer_id);
+  assert.match(profile, /class="cl-item" open/);
+  assert.equal((profile.match(/class="cl-item"/g) ?? []).length, 1);
+  assert.ok(profile.includes('/admin/bookings/' + b.id));
+  const list = await get('/admin/bookings?v=all&client=' + b.customer_id);
+  assert.ok(list.includes('/admin/bookings/' + b.id));
+  assert.ok(list.includes('v=cancelled&amp;client=' + b.customer_id));
+  const [other] = await sql`insert into customers (tenant_id, name, phone)
+    select id, 'Other studio', '+351917001234' from tenants where id <> ${tenantId} limit 1 returning id`;
+  assert.doesNotMatch(await get('/admin/customers?client=' + other.id), /class="cl-item"/);
+  assert.doesNotMatch(await get('/admin/bookings?v=all&client=' + other.id), /class="desk-bookings"/);
 });

@@ -1,5 +1,9 @@
 # Implementation handoff
 
+## 2026-12-15 · Schedule, bookings and clients
+
+Claude Fable 5.2 Medium implemented the expandable client directory and reviewed the dashboard diff. Codex updated the calendar, appointment list, navigation and responsive layout, connected client profiles and added role and tenant isolation tests. No database migration. Previous release 265b53f.
+
 ## 2026-12-15 · Booking and dashboard reliability
 
 Implemented the booking audit fixes and added coverage for stale actions, the Stripe checkout handoff, competing payments, search, staff lead time and availability retries. Added email sign-in to the dashboard login page. No schema changes. The preceding release is f4199de. See REVIEW.md for scenarios and outstanding work.

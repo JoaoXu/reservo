@@ -27,6 +27,7 @@ export const NAV: { href: string; pt: string; en: string; icon: string; desk?: b
   { href: '/admin', pt: 'Agenda', en: 'Agenda', icon: 'M4 5h16v15H4zM4 9h16M9 3v4M15 3v4' },
   { href: '/admin/bookings', pt: 'Marcações', en: 'Bookings', icon: 'M5 4h14v16H5zM8 9h8M8 13h8M8 17h5' },
   { href: '/admin/bookings/new', pt: 'Nova', en: 'New', icon: 'M12 5v14M5 12h14' },
+  { href: '/admin/customers', pt: 'Clientes', en: 'Clients', icon: 'M6 4h13v16H6zM4 8h3M4 16h3M10 15q2.5-4 5 0M14 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0', desk: true },
   { href: '/admin/services', pt: 'Tratamentos', en: 'Treatments', icon: 'M6 4h12v16H6zM9 8h6M9 12h6', desk: true },
   { href: '/admin/team', pt: 'Equipa', en: 'Team', icon: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 15c2 .5 3 2.5 3 5', desk: true },
   { href: '/admin/site/editor', pt: 'Site', en: 'Website', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18' },
@@ -65,6 +66,7 @@ export function adminPage(ctx: Ctx, opts: AdminPageOpts): SafeHtml {
 <link rel="stylesheet" href="/static/css/admin.css?v=${ASSET_VERSION}">
 <link rel="stylesheet" href="/static/css/platform.css?v=${ASSET_VERSION}">
 <link rel="stylesheet" href="/static/css/dashboard.css?v=${ASSET_VERSION}">
+${ctx.path === '/admin/customers' ? html`<link rel="stylesheet" href="/static/css/clients.css?v=${ASSET_VERSION}">` : ''}
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/admin/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/admin/icon/180">
@@ -72,11 +74,11 @@ export function adminPage(ctx: Ctx, opts: AdminPageOpts): SafeHtml {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="${tenant.name.slice(0, 24)}">
 </head>
-<body class="admin">
+<body class="admin${s ? ' signed-in' : ''}">
 ${s ? html`<nav class="adm-nav" aria-label="${tr(l, 'Painel', 'Dashboard')}">
   <a class="adm-brand" href="/admin">${mark()}<span>${tenant.name}</span></a>
   <ul>
-    ${NAV.map((n) => html`<li class="${n.desk ? 'nav-desk' : n.href === '/admin/mais' ? 'nav-more' : ''}"><a href="${n.href}" ${isActive(ctx, n.href) ? html`aria-current="page"` : ''}>
+    ${NAV.filter(n => s.role === 'owner' || !['/admin/customers','/admin/settings','/admin/media','/admin/site/editor'].includes(n.href)).map((n) => html`<li class="${n.desk ? 'nav-desk' : n.href === '/admin/mais' ? 'nav-more' : ''}"><a href="${n.href}" ${isActive(ctx, n.href) ? html`aria-current="page"` : ''}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${n.icon}"/></svg><span>${n.href === '/admin/services' ? tb(l, tenant.business_type, 'nav.services') : tr(l, n.pt, n.en)}</span></a></li>`)}
   </ul>
   <div class="adm-user">
