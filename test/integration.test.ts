@@ -1243,7 +1243,7 @@ test('sign-up: a manual family proposal previews and publishes its own business 
   const draft = (await findDraft(w.cookie.slice('signup='.length)))!;
   await sql`update signup_drafts set data = data #- '{look,family}' where id = ${draft.id}`;
   const list = (await w.get('/criar/3')).text;
-  assert.equal([...list.matchAll(/class="creator-option /g)].length, 8);
+  assert.equal([...list.matchAll(/class="creator-option /g)].length, FAMILIES.length);
   assert.doesNotMatch(list, /name="theme"/);
   assert.equal((await findDraft(w.cookie.slice('signup='.length)))!.data.look!.family, undefined);
   const selected = (await w.get('/criar/3?familia=noir')).text;
@@ -1288,6 +1288,8 @@ test('sign-up with the family rollout off: email, business details, three propos
   const expected: Record<string, { type: string; theme: string; services: number; open: number[] }> = {
     barbearia: { type: 'barber', theme: 'dark', services: 7, open: [2, 3, 4, 5, 6] },
     cabeleireiro: { type: 'salon', theme: 'soft', services: 7, open: [2, 3, 4, 5, 6] },
+    depilacao: { type: 'beauty', theme: 'soft', services: 7, open: [1, 2, 3, 4, 5, 6] },
+    rosto: { type: 'beauty', theme: 'organic', services: 6, open: [2, 3, 4, 5, 6] },
     unhas: { type: 'nails', theme: 'soft', services: 7, open: [1, 2, 3, 4, 5, 6] },
     massagem: { type: 'massage', theme: 'organic', services: 6, open: [1, 2, 3, 4, 5, 6] },
   };
@@ -1411,7 +1413,7 @@ test('sign-up with the family rollout off: email, business details, three propos
 
 test('sign-up: publishing with the trade’s default services untouched works for every trade (two presets can share a name)', async () => {
   await sql`delete from rate_limits`;
-  for (const trade of ['massagem', 'unhas', 'barbearia', 'cabeleireiro']) {
+  for (const trade of ['massagem', 'unhas', 'barbearia', 'cabeleireiro', 'depilacao', 'rosto']) {
     const w = wizard();
     await w.post('/criar/1', { email: `defaults-${trade}@signup.example` });
     await w.post('/criar/2', businessForm(trade, `Defaults ${trade}`));
@@ -2520,8 +2522,8 @@ const { checkSite, saveDraft, stepDraft, draftSteps, draftVersion, discardDraft,
 const contentOf = (site: { pages: { id: string; slug: string; sections: { id: string; type: string; visible: boolean; data: unknown }[] }[] }) =>
   JSON.stringify(site.pages.map((p) => [p.id, p.slug, p.sections.map((x) => [x.id, x.type, x.visible, x.data])]));
 
-test('design families: one business renders in all eight themes, valid and with the same content', async () => {
-  assert.equal(FAMILIES.length, 8);
+test('design families: one business renders in all themes, valid and with the same content', async () => {
+  assert.equal(FAMILIES.length, 10);
   for (const f of FAMILIES) for (const k of FAMILY_INFO[f].palettes) assert.deepEqual(tokenProblems(FAMILY_PALETTES[k]), [], `${f}/${k} passes the contrast rules`);
   const tenant = (await tenantById(tenantId))!;
   const base = siteOf(tenant);
@@ -2589,7 +2591,7 @@ test('draft history: a theme change and back keeps content, service references a
   assert.ok(withRefs.includes(person.id) && withRefs.includes(JSON.stringify(cat.category)));
   const legacy = JSON.stringify(await draftSite());
 
-  // Through all eight themes and round again, by the editor's own endpoint.
+  // Through all themes and round again, by the editor's own endpoint.
   for (const family of [...FAMILIES, ...FAMILIES.slice(0, 2)]) {
     const r = await post('/admin/site/family', { family });
     assert.equal(r.status, 303); assert.match(String(r.headers.location), /ok=theme/);
@@ -2601,8 +2603,8 @@ test('draft history: a theme change and back keeps content, service references a
   // The public site has not changed: nothing is published by a theme change.
   assert.equal(JSON.stringify(siteOf((await tenantById(tenantId))!)), startJson);
 
-  // Undo all ten theme changes: exactly the older design again, variants included.
-  for (let i = 0; i < 10; i++) assert.match(String((await post('/admin/site/undo')).headers.location), /ok=step_back/);
+  // Undo all theme changes: exactly the older design again, variants included.
+  for (let i = 0; i < FAMILIES.length + 2; i++) assert.match(String((await post('/admin/site/undo')).headers.location), /ok=step_back/);
   assert.equal(JSON.stringify(await draftSite()), legacy, 'undo returns the draft to the older design, byte for byte');
   assert.equal((await draftSite()).design.family, undefined);
   // One more undo removes the references edit; another has nothing to undo.
@@ -2625,6 +2627,20 @@ test('draft history: a theme change and back keeps content, service references a
   assert.equal(d.fontPair, FAMILY_INFO[FAMILIES[1]].fontPairs[0]);
   assert.equal((await draftSteps(tenantId)).redo, false, 'a new edit after undo drops the redo branch');
   assert.equal((await post('/admin/site/family', { family: 'not-a-theme' })).status, 400);
+
+  const palettePreview = await call('GET', '/admin/site/accent-preview?scheme=veludo&accent=%23000000', { cookie });
+  assert.equal(palettePreview.status, 200);
+  assert.notEqual(JSON.parse(palettePreview.text).applied, '#000000', 'contrast adjustment in the preview');
+  assert.equal((await call('GET', '/admin/site/accent-preview?scheme=constructor&accent=%23ffffff', {cookie})).status, 400);
+  assert.equal((await post('/admin/site/family', { family: FAMILIES[1], logo_file: 'missing.webp' })).status, 400);
+  const [logo] = await sql<{ file: string }[]>`select file from media where tenant_id = ${tenantId} limit 1`;
+  assert.equal((await post('/admin/site/family', { family: FAMILIES[1], scheme: 'agua', fontPair: 'jost-inter', buttons: 'round', corners: 'soft', logo_file: logo.file })).status, 303);
+  const styled = await draftSite();
+  assert.deepEqual([styled.design.scheme,styled.design.fontPair,styled.design.buttons,styled.design.corners,styled.design.accent], ['agua','jost-inter','round','soft',undefined]);
+  assert.equal((await draftVersion(tenantId))!.theme.logo_file, logo.file);
+  assert.equal(contentOf(styled), withRefs);
+  await post('/admin/site/undo');
+  assert.deepEqual((await draftSite()).design,d);
 
   // The older designs' colour form can no longer overwrite a theme.
   assert.equal((await post('/admin/site?s=look', { theme: 'organic', palette: 'salvia', font: 'newsreader' })).status, 409);
@@ -2926,6 +2942,27 @@ test('AI: off by default, and with it on every request goes through checks; noth
   assert.equal(r7.status, 'cancelled'); assert.equal(r7.result, null);
   assert.match(String((await post(`/admin/site/ai/jobs/${a.id}/apply`, { n: '0' })).headers.location), /ok=ai_gone/);
 
+  // Saving during a running generation must allow the next request to use
+  // its new prompt, even if the old response has not yet arrived.
+  let started!: () => void;
+  const waiting = new Promise<void>(resolve => { started = resolve; });
+  next = [() => new Promise(resolve => { release = () => resolve(good); started(); }), async () => good];
+  const beforeSave = await draftTokenOf();
+  const firstJob = json(await post('/admin/site/ai/generate', {request_id:'gen-before-save', ...beforeSave}));
+  assert.ok(firstJob.id);
+  await waiting;
+  await saveDraft(tenantId, cur => ({ ...cur }), 'test');
+  const secondJob = json(await post('/admin/site/ai/generate', {request_id:'gen-after-save', request:'Mais natural', ...(await draftTokenOf())}));
+  const staleRetry = await post('/admin/site/ai/generate', {request_id:'gen-old-tab', ...beforeSave});
+  release();
+  await drain();
+  assert.equal(staleRetry.status,409);
+  assert.notEqual(firstJob.id, secondJob.id);
+  assert.equal((await getJob(tenantId, firstJob.id))!.status,'cancelled');
+  assert.equal((await getJob(tenantId, secondJob.id))!.status,'done');
+  assert.match(sent.at(-1)!.input,/Mais natural/);
+  await sql`delete from rate_limits where key = ${'ai:' + tenantId}`;
+
   // 8. The draft changed while the job waited: it fails as stale and costs nothing.
   const calls = sent.length;
   next = [async () => good];
@@ -3158,7 +3195,7 @@ test('sign-up AI: off by default; with it on, proposals for the draft only, prev
   assert.equal(ai.enabled, false);
   const w = await start();
   const off = (await w.get('/criar/3')).text;
-  assert.equal([...off.matchAll(/class="creator-option /g)].length, 8, 'manual proposals, at once');
+  assert.equal([...off.matchAll(/class="creator-option /g)].length, FAMILIES.length, 'manual proposals, at once');
   assert.doesNotMatch(off, /data-ai-signup|signup-ai\.js/);
   for (const [m, path] of [['POST', '/criar/ia/gerar'], ['GET', '/criar/ia/11111111-1111-4111-8111-111111111111'], ['POST', '/criar/ia/11111111-1111-4111-8111-111111111111/escolher']] as const) {
     assert.equal((await (m === 'POST' ? w.post(path, { request_id: 'off-00000001' }) : w.get(path))).status, 404, `${m} ${path} is off`);
@@ -3175,7 +3212,7 @@ test('sign-up AI: off by default; with it on, proposals for the draft only, prev
   // 2. On: the manual proposals stay, the AI section is added. A draft with no business yet gets no AI.
   await w.multi('/criar/fotos', formValues((await (async () => { await w.post('/criar/3', { family: 'future', palette: 'cobalto' }); return w.get('/criar/fotos'); })()).text, '/criar/fotos'), [{ field: 'cover', data: makePng(40, 30) }]);
   const on = (await w.get('/criar/3')).text;
-  assert.equal([...on.matchAll(/class="creator-option /g)].length, 8);
+  assert.equal([...on.matchAll(/class="creator-option /g)].length, FAMILIES.length);
   assert.match(on, /data-ai-signup/); assert.match(on, /signup-ai\.js/);
   assert.match(on, /Os campos de contacto, morada e preços e os ficheiros das fotografias ficam de fora/);
   const fresh = wizard(); await fresh.post('/criar/1', { email: 'early@signup.example' });

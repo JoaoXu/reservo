@@ -24,7 +24,7 @@ import { readMultipart } from '../http/multipart.ts';
 import { IMAGE_ACCEPT, ImageError, looksHeic } from '../lib/images.ts';
 import { MediaError, addMedia, deleteDraftMedia, draftMedia, mediaThumbUrl } from '../domain/media.ts';
 import { DIRECTIONS, DIRECTION_INFO, LEGACY_THEME, NUDGES, PALETTES, directionOf, proposals, type Direction, type Nudge } from '../domain/design.ts';
-import { FAMILIES, FAMILY_INFO, FAMILY_PALETTES, isFamily, recommendFamilies, starterScheme, type Family } from '../domain/families.ts';
+import { SCHEMES, FAMILIES, FAMILY_INFO, FAMILY_PALETTES, isFamily, recommendFamilies, starterScheme, type Family } from '../domain/families.ts';
 import { luminance } from '../domain/design.ts';
 import { PRESETS, TRADES, uniqueNames, type Trade } from '../domain/presets.ts';
 import { parsePriceList } from '../domain/price-list.ts';
@@ -258,7 +258,7 @@ export async function signupSave(ctx: Ctx): Promise<Reply> {
     const palette = DIRECTION_INFO[theme].palettes.includes(String(body.palette)) ? String(body.palette) : DIRECTION_INFO[theme].palettes[0];
     const before = d!.data.look ?? presetLook(d!.data.business!.trade);
     if (body.family !== undefined) {
-      if (!config.siteFamiliesEnabled || !isFamily(body.family) || !FAMILY_INFO[body.family].palettes.includes(String(body.palette))) throw new HttpError(400, tr(ctx.locale, 'Escolha um dos temas apresentados.', 'Choose one of the themes shown.'));
+      if (!config.siteFamiliesEnabled || !isFamily(body.family) || !SCHEMES.includes(String(body.palette))) throw new HttpError(400, tr(ctx.locale, 'Escolha um dos temas apresentados.', 'Choose one of the themes shown.'));
       await saveDraftStep(d!, { look: { ...before, family: body.family, scheme: String(body.palette) }, ai: undefined }, 4);
     } else {
       await saveDraftStep(d!, { look: { ...before, family: undefined, scheme: undefined, theme, palette }, ai: undefined }, 4);
@@ -358,7 +358,7 @@ const NUDGE_LABELS: Record<Nudge, [string, string]> = {
 function signupFamilyProposals(d: Draft, nudges: Nudge[]) {
   const b = d.data.business!, look = d.data.look ?? presetLook(b.trade);
   const picks = recommendFamilies({ type: PRESETS[b.trade].business_type, photos: new Set([look.cover, ...look.photos].filter(Boolean)).size, services: d.data.services?.length ?? 0, staff: d.data.team?.people.length ?? 1 });
-  const strength: Record<Family, number> = { aura: 0, sereno: 0, studio: 1, linha: 1, editorial: 2, noir: 3, tipo: 1, future: 3 };
+  const strength: Record<Family, number> = { aura: 0, sereno: 0, studio: 1, linha: 1, editorial: 2, noir: 3, tipo: 1, future: 3, muse: 2, forma: 1 };
   const count = (n: Nudge) => nudges.filter((v) => v === n).length;
   const bold = count('forte') - count('calmo'), dark = count('escuro') - count('claro');
   const choices = FAMILIES.map((family) => {
@@ -379,11 +379,18 @@ async function familyCreator(ctx: Ctx, d: Draft): Promise<Reply> {
   const family = isFamily(asked) ? asked : d.step >= 4 && saved?.family ? saved.family : choices[0].family;
   const info = FAMILY_INFO[family];
   const preferred = ctx.query.get('cores') ?? (saved?.family === family ? saved.scheme : undefined);
-  const palette = preferred && info.palettes.includes(preferred) ? preferred : choices.find((item) => item.family === family)?.palette ?? info.palettes[0];
+  const palette = preferred && SCHEMES.includes(preferred) ? preferred : choices.find((item) => item.family === family)?.palette ?? info.palettes[0];
   const preview = `/criar/previa?familia=${family}&cores=${palette}`;
   function option(f: Family) {
     const item = FAMILY_INFO[f];
     return html`<a class="creator-option option-${f}" href="/criar/3?familia=${f}" ${f === family ? html`aria-current="true"` : ''}>${tr(l, item.pt, item.en)}</a>`;
+  }
+  const featured = [...new Set([...info.palettes, palette])];
+  function paletteLink(key: string) {
+    const colours = FAMILY_PALETTES[key];
+    return html`<a href="/criar/3?familia=${family}&amp;cores=${key}" ${key === palette ? html`aria-current="true"` : ''}>
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="${colours.bg}"/><path d="M8 0a8 8 0 0 1 0 16Z" fill="${colours.accent}"/></svg>
+      ${tr(l, colours.pt, colours.en)}</a>`;
   }
   const body = html`${progress(ctx, 3, d.step)}
   <section class="creator">
@@ -391,19 +398,19 @@ async function familyCreator(ctx: Ctx, d: Draft): Promise<Reply> {
     <div class="creator-workbench"><aside class="creator-picker">
       <h2>${tr(l, 'Sugestões para si', 'Suggested for you')}</h2>
       <nav class="creator-options" aria-label="${tr(l,'Temas sugeridos','Suggested themes')}">${choices.map(({family: f}) => option(f))}</nav>
-      <details class="creator-more" ${choices.some(c => c.family === family) ? '' : 'open'}><summary>${tr(l, 'Mais cinco estilos', 'Five more styles')}</summary>
+      <details class="creator-more"><summary>${tr(l, 'Mais estilos', 'More styles')}${choices.some(c => c.family === family) ? '' : ' · ' + tr(l,info.pt,info.en)}</summary>
         <div class="creator-options">${FAMILIES.filter(f => !choices.some(c => c.family === f)).map(option)}</div></details>
-      <h2 class="creator-palette-label">${tr(l,'Paleta','Palette')}</h2>
-      <nav class="creator-palettes" aria-label="${tr(l,'Paleta','Palette')}">${info.palettes.map(key => {
-        const colours = FAMILY_PALETTES[key];
-        return html`<a href="/criar/3?familia=${family}&amp;cores=${key}" ${key === palette ? html`aria-current="true"` : ''}>
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="${colours.bg}"/><path d="M8 0a8 8 0 0 1 0 16Z" fill="${colours.accent}"/></svg>
-          ${tr(l, colours.pt, colours.en)}</a>`;
-      })}</nav>
-      <a class="creator-photos" href="/criar/fotos?familia=${family}&amp;cores=${palette}">${tr(l,'Fotografias do negócio','Business photos')} ↗</a>
     </aside>
     <div class="creator-stage"><header><strong>${tr(l,info.pt,info.en)}</strong><a href="${preview}">${tr(l,'Ver em grande','Full preview')} ↗</a></header>
       <div class="creator-canvas"><iframe src="${preview}&amp;moldura=1" title="${tr(l,'Pré-visualização de','Preview of')} ${name}"></iframe></div>
+      <div class="creator-settings">
+      <h2 class="creator-palette-label">${tr(l,'Paleta','Palette')}</h2>
+      <nav class="creator-palettes" aria-label="${tr(l,'Paleta','Palette')}">${featured.map(paletteLink)}</nav>
+      <details class="creator-extra"><summary>${tr(l,'Mais cores','More colours')}</summary>
+        <div class="creator-colours">${SCHEMES.filter(k => !featured.includes(k)).map(paletteLink)}</div>
+      </details>
+      <a class="creator-photos" href="/criar/fotos?familia=${family}&amp;cores=${palette}">${tr(l,'Fotografias do negócio','Business photos')} ↗</a>
+      </div>
       <footer><span>${tr(l, info.hint_pt, info.hint_en)}</span><form method="post" action="/criar/3"><input type="hidden" name="family" value="${family}"><input type="hidden" name="palette" value="${palette}"><button type="submit">${tr(l,'Usar este estilo','Use this style')} →</button></form></footer>
     </div></div>
   </section>${await aiSection(ctx,d)}<p class="wizard-aside"><a href="/criar/2">${tr(l,'Voltar','Back')}</a></p>`;
@@ -856,7 +863,7 @@ function photoStyleQuery(ctx: Ctx): string {
   const family = ctx.query.get('familia');
   if (!config.siteFamiliesEnabled || !isFamily(family)) return '';
   const palette = ctx.query.get('cores') ?? '';
-  return '?familia=' + family + (FAMILY_INFO[family].palettes.includes(palette) ? '&cores=' + palette : '');
+  return '?familia=' + family + (SCHEMES.includes(palette) ? '&cores=' + palette : '');
 }
 
 async function stepPhotos(ctx: Ctx, d: Draft, errors: Record<string, string>): Promise<Reply> {
@@ -938,7 +945,7 @@ export async function signupPreview(ctx: Ctx): Promise<Reply> {
   const look: DraftLook = { ...base, theme, palette };
   if (config.siteFamiliesEnabled && isFamily(family)) {
     look.family = family;
-    look.scheme = FAMILY_INFO[family].palettes.includes(askedPalette) ? askedPalette : FAMILY_INFO[family].palettes[0];
+    look.scheme = SCHEMES.includes(askedPalette) ? askedPalette : FAMILY_INFO[family].palettes[0];
   } else if (asked) {
     delete look.family;
     delete look.scheme;

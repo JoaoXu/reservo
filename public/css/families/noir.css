@@ -21,7 +21,7 @@
 .nr-hero { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; min-height: 100svh; background: var(--bg); }
 .nr-hero-media { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
 .nr-hero-media img { width: 100%; height: 100%; object-fit: cover; }
-.nr-hero-media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(0 0 0 / 0.6) 0%, rgb(0 0 0 / 0.16) 24%, rgb(0 0 0 / 0.5) 50%, rgb(0 0 0 / 0.84) 76%, var(--bg) 100%); }
+.nr-hero-media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 60%, transparent) 0%, color-mix(in srgb, var(--bg) 16%, transparent) 24%, color-mix(in srgb, var(--bg) 50%, transparent) 50%, color-mix(in srgb, var(--bg) 84%, transparent) 76%, var(--bg) 100%); }
 .nr-hero-inner { align-self: end; display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 380px); gap: clamp(24px, 5vw, 72px); align-items: end; padding-block: 132px clamp(28px, 4.5vw, 60px); }
 .nr-hero-title { font: 500 clamp(3rem, 9.4vw, 9.25rem)/0.9 var(--display); letter-spacing: -0.05em; text-wrap: balance; max-width: 11ch; overflow-wrap: break-word; }
 .nr-hero-intro { color: var(--text2); font-size: 1.0625rem; line-height: 1.55; max-width: 40ch; margin-bottom: 24px; }
@@ -135,7 +135,7 @@
      whole tall screen) and the words stand on solid black beneath it. */
   .nr-hero { min-height: 0; grid-template-rows: auto auto auto; }
   .nr-hero-media { position: relative; z-index: 0; height: min(56svh, 480px); }
-  .nr-hero-media::after { background: linear-gradient(180deg, rgb(0 0 0 / 0.62) 0%, rgb(0 0 0 / 0.1) 30%, rgb(0 0 0 / 0.12) 55%, var(--bg) 100%); }
+  .nr-hero-media::after { background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 62%, transparent) 0%, color-mix(in srgb, var(--bg) 10%, transparent) 30%, color-mix(in srgb, var(--bg) 12%, transparent) 55%, var(--bg) 100%); }
   .nr-hero-inner { position: relative; z-index: 1; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: -64px; padding-block: 0 28px; }
   .nr-hero:not(.has-photo) .nr-hero-inner { margin-top: 84px; }
   .nr-hero-title { font-size: clamp(2.75rem, 13.5vw, 4.5rem); }

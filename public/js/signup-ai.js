@@ -67,7 +67,7 @@
       screen.setAttribute('aria-label', box.dataset.big + ' — ' + p.name);
       f.src = '/criar/previa?' + q + '&moldura=1'; f.title = box.getAttribute('data-proposal') + ' ' + (p.n + 1); f.setAttribute('loading', 'lazy'); f.tabIndex = -1; f.setAttribute('aria-hidden', 'true');
       screen.appendChild(f); li.appendChild(screen);
-      var text = el('div', 'proposal-text'); text.appendChild(el('h2', 'mc-h3', p.name)); if (p.why) text.appendChild(el('p', 'mc-hint', p.why));
+      var text = el('div', 'proposal-text'); text.appendChild(el('h2', 'mc-h3', p.palette ? p.name + ' · ' + p.palette : p.name)); if (p.why) text.appendChild(el('p', 'mc-hint', p.why));
       li.appendChild(text);
       var actions = el('form', 'proposal-actions'); actions.method = 'post'; actions.action = '/criar/ia/' + j.id + '/escolher';
       var n = document.createElement('input'); n.type = 'hidden'; n.name = 'n'; n.value = String(p.n); actions.appendChild(n);

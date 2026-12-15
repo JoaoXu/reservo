@@ -7,7 +7,7 @@ import type { BusinessType } from './tenants.ts';
 import type { Direction } from './design.ts';
 import { inTown } from '../lib/i18n.ts';
 
-export const TRADES = ['massagem', 'cabeleireiro', 'barbearia', 'unhas'] as const;
+export const TRADES = ['massagem', 'cabeleireiro', 'barbearia', 'unhas', 'depilacao', 'rosto'] as const;
 export type Trade = (typeof TRADES)[number];
 
 export interface PresetService { category: string; category_en: string; name_pt: string; name_en: string; duration_min: number; price_eur: number; buffer_min: number }
@@ -32,6 +32,8 @@ const svc = (category: string, category_en: string, buffer_min: number) =>
 const cortes = svc('Cortes', 'Cuts', 5), barba = svc('Barba', 'Beard', 5);
 const sCortes = svc('Cortes', 'Cuts', 10), sCor = svc('Cor', 'Colour', 10), sTrat = svc('Tratamentos', 'Treatments', 10);
 const maos = svc('Mãos', 'Hands', 10), pes = svc('Pés', 'Feet', 10);
+const depRosto = svc('Rosto', 'Face', 5), depCorpo = svc('Corpo', 'Body', 10);
+const faciais = svc('Tratamentos de rosto', 'Facials', 15), olhar = svc('Sobrancelhas', 'Eyebrows', 5);
 const massagens = svc('Massagens', 'Massages', 15), terapias = svc('Terapias', 'Therapies', 15);
 
 export const PRESETS: Record<Trade, Preset> = {
@@ -67,6 +69,28 @@ export const PRESETS: Record<Trade, Preset> = {
     ],
     headline: { pt: 'Estúdio de unhas em {town}.', en: 'Nail studio in {town}.' },
     intro: { pt: 'Veja os serviços de {name}, os preços e a duração de cada sessão.', en: 'Explore services at {name}, with prices and appointment lengths.' },
+  },
+  depilacao: {
+    pt: 'Depilação', en: 'Waxing studio', business_type: 'beauty', direction: 'soft',
+    hours: days(1, 6, '10:00', '19:00'),
+    services: [
+      depRosto('Buço', 'Upper lip wax', 10, 5), depRosto('Sobrancelhas', 'Eyebrow wax', 15, 8),
+      depCorpo('Axilas', 'Underarm wax', 15, 8), depCorpo('Meia perna', 'Half leg wax', 30, 15), depCorpo('Perna completa', 'Full leg wax', 45, 25),
+      depCorpo('Virilha', 'Bikini line wax', 20, 12), depCorpo('Virilha completa', 'Full bikini wax', 30, 20),
+    ],
+    headline: { pt: 'Depilação em {town}.', en: 'Waxing studio in {town}.' },
+    intro: { pt: 'Escolha a zona, veja o preço e marque a hora que lhe convém.', en: 'Choose an area, check the price and book a time at {name}.' },
+  },
+  rosto: {
+    pt: 'Cuidados de rosto', en: 'Facial studio', business_type: 'beauty', direction: 'organic',
+    hours: days(2, 6, '10:00', '19:00'),
+    services: [
+      faciais('Limpeza de pele', 'Deep cleansing facial', 60, 40), faciais('Limpeza de pele expresso', 'Express facial', 30, 25),
+      faciais('Facial hidratante', 'Hydrating facial', 60, 45), faciais('Facial luminosidade', 'Radiance facial', 60, 50),
+      faciais('Massagem facial', 'Facial massage', 30, 25), olhar('Design de sobrancelhas', 'Eyebrow shaping', 20, 12),
+    ],
+    headline: { pt: 'Cuidados de rosto em {town}.', en: 'Facials in {town}.' },
+    intro: { pt: 'Conheça os cuidados de rosto de {name} e escolha a hora da sua sessão.', en: 'Explore facials at {name} and choose a time for your appointment.' },
   },
   massagem: {
     pt: 'Massagem', en: 'Massage', business_type: 'massage', direction: 'organic',

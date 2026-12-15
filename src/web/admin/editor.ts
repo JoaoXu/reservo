@@ -186,7 +186,7 @@ export async function editorPage(ctx: Ctx): Promise<Reply> {
 </header>
 <div class="ed-body">
   <aside class="ed-panel" aria-label="${tr(l, 'Editor', 'Editor')}">
-    <div class="ed-grip" aria-hidden="true"><span class="mc-sheet-handle"></span></div>
+    <button type="button" class="ed-grip" aria-expanded="false" aria-label="${tr(l,'Mostrar ou ocultar o painel','Show or hide editing panel')}"><span class="mc-sheet-handle"></span></button>
     <nav class="mc-tabs ed-tabs" role="tablist">
       <button type="button" role="tab" data-tab="sections" aria-selected="${tab === 'sections'}">${tr(l, 'Secções', 'Sections')}</button>
       <button type="button" role="tab" data-tab="style" aria-selected="${tab === 'style'}">${tr(l, 'Estilo', 'Style')}</button>
@@ -202,8 +202,9 @@ export async function editorPage(ctx: Ctx): Promise<Reply> {
       ${addPanel(ctx, state.site, page)}
     </div>
     <div class="ed-pane" data-pane="style" hidden>
-      ${config.siteFamiliesEnabled ? aiBox(ctx, 'generate') : ''}
-      ${config.siteFamiliesEnabled ? themesTab(ctx, state.site, steps, facts, trying) : ''}
+      ${config.siteFamiliesEnabled && aiAvailable() && !trying ? html`<details class="ed-assistant"><summary>${tr(l,'Explorar estilos com IA','Explore styles with AI')}</summary>${aiBox(ctx, 'generate')}</details>` : ''}
+      ${aiAvailable() ? html`<button type="button" class="mc-btn mc-btn-secondary" data-end-preview>${tr(l,'Voltar ao rascunho','Return to draft')}</button>` : ''}
+      ${config.siteFamiliesEnabled ? themesTab(ctx, state.site, facts, trying, t, src.media) : ''}
       ${onFamily ? '' : html`<details class="th-legacy"><summary>${tr(l, 'Cores e letras do design atual', 'Colours and letters of the current design')}</summary><div class="ed-pane-form">${paneError}${look}</div></details>`}
     </div>
     <div class="ed-pane ed-pane-form" data-pane="business" hidden>
@@ -233,6 +234,7 @@ ${flash ? html`<p class="mc-toast ed-toast" role="status">${flash.text}</p>` : '
 <script src="/static/js/admin.js?v=${ASSET_VERSION}" defer></script>
 <script src="/static/js/admin-media.js?v=${ASSET_VERSION}" defer></script>
 <script src="/static/js/editor.js?v=${ASSET_VERSION}" defer></script>
+${config.siteFamiliesEnabled ? html`<script src="/static/js/designer.js?v=${ASSET_VERSION}" defer></script>` : ''}
 ${aiAvailable() ? html`<script src="/static/js/editor-ai.js?v=${ASSET_VERSION}" defer></script>` : ''}
 </body>
 </html>`;

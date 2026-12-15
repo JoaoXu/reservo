@@ -26,7 +26,7 @@ import {
   dpaPage, signInPage, signInSubmit, signupPreview, signupResume, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
 } from './web/signup.ts';
 import { devDirection, devFamily } from './web/site.ts';
-import { draftStep, familyApply } from './web/admin/themes.ts';
+import { draftStep, familyApply, accentPreview } from './web/admin/themes.ts';
 import { aiApply, aiCancel, aiEdit, aiGenerate, aiJob } from './web/admin/ai.ts';
 import { aiSignupCancel, aiSignupChoose, aiSignupGenerate, aiSignupJob } from './web/signup-ai.ts';
 import { stopAi } from './ai/jobs.ts';
@@ -182,6 +182,7 @@ const site = new Router()
   .get('/admin/site', o((ctx) => siteAdminPage(ctx)))
   .post('/admin/site', o(siteSave))
   .post('/admin/site/publish', o(sitePublish))
+  .get('/admin/site/accent-preview', o(accentPreview))
   .post('/admin/site/family', o(familyApply))
   .post('/admin/site/ai/generate', o(aiGenerate))
   .post('/admin/site/ai/edit', o(aiEdit))

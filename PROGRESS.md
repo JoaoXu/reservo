@@ -1,5 +1,23 @@
 # Implementation handoff
 
+## 2026-12-15 · Designer release candidate
+
+Added waxing and facial studios to signup, with local integration coverage through publication. Refined the AI brief to honour explicit preferences across all three designs and avoid offering services outside the menu. Corrected Portuguese time validation. Type checking and 119 tests passed on a disposable database after the final wording adjustment. No migration needed. Previous release was 203de3b.
+
+## 2026-12-15 · Editor reliability follow-up
+
+Style, content and business edits now share a save queue. The mobile panel has a persistent, keyboard-accessible handle and unsaved tabs are marked. AI preview controls respect pending edits, stale drafts and cancellation. The latest local verification passed type checking and all 118 tests. No release or paid API calls.
+
+## 2026-12-15 · Website designer, local
+
+The approved baseline is commit `203de3b`, tagged locally as `marca-me-pre-designer-203de3b`. Changes since that baseline are in the working tree.
+
+Claude Opus 5.5 implemented Muse and Forma, design context in the AI prompts, proposal diversity, edit safeguards and offline tests. Codex integrated both families, organized the gallery, updated signup, implemented the Style controls and previews, and added a content-preserving proposal mode for the editor.
+
+The editor and signup share 26 colour schemes. The editor offers 11 font pairs, six quick combinations, spacing and shape controls, and a logo picker with local accent sampling. Saved websites keep their previous identifiers. A template switch uses the incoming theme’s curated palette and type pair. Custom accents, spacing and explicit shape choices carry over.
+
+See [the reference collection](docs/designer-references.md) and [independent review](REVIEW.md). The last run passed type checking and all 111 tests. AI was exercised with a mock provider. No production release or paid provider evaluation was performed.
+
 ## 2026-12-14 · Local redesign
 
 Claude has implemented all eight registered family renderers, shared styling, schema support and booking availability changes. These are local changes. See AI_REDESIGN_PLAN.md for implementation details.

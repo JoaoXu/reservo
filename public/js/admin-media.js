@@ -97,6 +97,7 @@
         label.appendChild(radio);
         label.appendChild(img);
         up.closest('.pick').after(label);
+        if (picker.dataset.field === 'logo_file') radio.dispatchEvent(new Event('change', { bubbles: true }));
         note.textContent = f.name + ': ' + up.dataset.msgDone;
       }, function (e) {
         note.textContent = f.name + ': ' + up.dataset.msgFailed + '. ' + e.message;

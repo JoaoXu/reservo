@@ -15,6 +15,8 @@ body.ed { margin: 0; display: flex; flex-direction: column; overflow: hidden; ba
 .ed-grip { display: none; }
 .ed-tabs { position: sticky; top: 0; z-index: 2; background: var(--mc-paper); padding: 0 var(--mc-s-4); flex: none; }
 .ed-tabs button { flex: 1; }
+.ed-tabs [data-unsaved]::after { content: ' •'; color: var(--mc-accent); }
+.th-form[inert] { opacity: .7; }
 .ed-pane { padding: var(--mc-s-4); display: grid; gap: var(--mc-s-4); align-content: start; }
 .ed-pane[hidden] { display: none; }
 .ed-outline { display: grid; gap: var(--mc-s-3); }
@@ -102,7 +104,10 @@ body.ed { margin: 0; display: flex; flex-direction: column; overflow: hidden; ba
     border-radius: 16px 16px 0 0; box-shadow: var(--mc-shadow); z-index: 5;
     transform: translateY(calc(100% - 92px - env(safe-area-inset-bottom))); transition: transform var(--mc-slow) var(--mc-ease); }
   body[data-sheet="open"] .ed-panel { transform: none; }
-  .ed-grip { display: block; padding: 4px 0 2px; cursor: pointer; flex: none; }
+  .ed-grip { display: grid; place-items: center; position: sticky; top: 0; z-index: 4; height: 40px; border: 0; background: var(--mc-paper); padding: 0; cursor: pointer; flex: none; }
+  .ed-grip .mc-sheet-handle { margin: 0; }
+  .ed-tabs { top: 40px; z-index: 4; }
+  .ed-panel { scroll-padding-top: 92px; }
   .ed-pane { padding-bottom: calc(var(--mc-s-6) + env(safe-area-inset-bottom)); }
   .ed-stage { padding-bottom: 92px; }
 }

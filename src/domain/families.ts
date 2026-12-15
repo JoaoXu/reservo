@@ -10,8 +10,8 @@ import { contrast, type Direction } from './design.ts';
 import { accessibleAccent } from './colour.ts';
 import type { Obj, SectionType } from './sections.ts';
 
-/** The eight themes, in the order the gallery shows them. */
-export const FAMILIES = ['studio', 'editorial', 'noir', 'aura', 'linha', 'future', 'sereno', 'tipo'] as const;
+/** The themes, in the order the gallery shows them. */
+export const FAMILIES = ['studio', 'editorial', 'noir', 'aura', 'linha', 'future', 'sereno', 'tipo', 'muse', 'forma'] as const;
 export type Family = (typeof FAMILIES)[number];
 export const DENSITIES = ['compact', 'regular', 'spacious'] as const;
 export type Density = (typeof DENSITIES)[number];
@@ -25,6 +25,8 @@ export interface Tokens {
 export interface FamilyPalette extends Tokens { pt: string; en: string; dark: boolean }
 
 export const FAMILY_PALETTES: Record<string, FamilyPalette> = {
+  petala: { pt: 'Pétala', en: 'Petal', dark: false, bg: '#fff8f6', bg2: '#f5e5e3', surface: '#ffffff', text: '#321f26', text2: '#50353e', muted: '#73545f', accent: '#842f4b', onAccent: '#ffffff', border: '#ddc6ca' },
+  agua: { pt: 'Água', en: 'Sea glass', dark: false, bg: '#f5f9f8', bg2: '#e1eeec', surface: '#ffffff', text: '#142f2e', text2: '#2b4947', muted: '#486360', accent: '#195b57', onAccent: '#ffffff', border: '#bed5d2' },
   // Éditorial: paper and ink, with one deep colour at most.
   tinta: { pt: 'Tinta', en: 'Ink', dark: false, bg: '#f5f3ef', bg2: '#ebe7e0', surface: '#ffffff', text: '#151311', text2: '#4a4540', muted: '#6b655e', accent: '#151311', onAccent: '#f5f3ef', border: '#d6d0c6' },
   bordeus: { pt: 'Bordéus', en: 'Oxblood', dark: false, bg: '#f6f1ee', bg2: '#ece3de', surface: '#ffffff', text: '#211c1c', text2: '#4f4545', muted: '#6f6363', accent: '#681d31', onAccent: '#f6f1ee', border: '#dbcec8' },
@@ -87,6 +89,20 @@ interface FamilyInfo {
 }
 
 export const FAMILY_INFO: Record<Family, FamilyInfo> = {
+  muse: {
+    pt: 'Muse', en: 'Muse',
+    hint_pt: 'Uma montra assimétrica para unhas, cortes e cor.',
+    hint_en: 'An asymmetric showcase for nail art, cuts and colour.',
+    legacy: 'editorial', palettes: ['petala', 'bordeus', 'veludo'], fontPairs: ['serif-instrument', 'instrument'],
+    variants: { hero: ['photo', 'type'], services: ['cards'], gallery: ['bento'], banner: ['bar', 'block'] },
+  },
+  forma: {
+    pt: 'Forma', en: 'Forma',
+    hint_pt: 'Tratamentos fáceis de comparar, da depilação aos cuidados de rosto.',
+    hint_en: 'Easy-to-compare treatments, from waxing to facials.',
+    legacy: 'minimal', palettes: ['agua', 'linho', 'floresta'], fontPairs: ['instrument', 'newsreader-figtree'],
+    variants: { hero: ['photo', 'type'], services: ['cards'], gallery: ['bento'], banner: ['bar', 'block'] },
+  },
   studio: {
     pt: 'Studio', en: 'Studio',
     hint_pt: 'Moderno e claro: texto de um lado, fotografia do outro, cartões suaves. Serve a quase todos os negócios.',
@@ -158,9 +174,16 @@ export interface FamilyDesign {
   scheme: string;
   fontPair: string;
   density: Density;
+  buttons?: Shape;
+  corners?: Shape;
   /** The owner's own brand colour; shown as the accent once made accessible. */
   accent?: string;
 }
+
+export const SHAPES = ['default', 'straight', 'soft', 'round'] as const;
+export type Shape = typeof SHAPES[number];
+export const SCHEMES = Object.keys(FAMILY_PALETTES);
+export const PAIRS = Object.keys(FAMILY_FONTS);
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -183,10 +206,14 @@ export function familyDesignOf(d: Obj, problems?: string[]): FamilyDesign | null
   };
   const design: FamilyDesign = {
     family: d.family,
-    scheme: pick('scheme', info.palettes, info.palettes[0]),
-    fontPair: pick('fontPair', info.fontPairs, info.fontPairs[0]),
+    scheme: pick('scheme', SCHEMES, info.palettes[0]),
+    fontPair: pick('fontPair', PAIRS, info.fontPairs[0]),
     density: pick('density', DENSITIES, 'regular'),
   };
+  for (const key of ['buttons', 'corners'] as const) {
+    const shape = pick(key, SHAPES, 'default');
+    if (shape !== 'default') design[key] = shape;
+  }
   if (typeof d.accent === 'string' && d.accent) {
     if (HEX.test(d.accent)) design.accent = d.accent.toLowerCase();
     else problems?.push('design.accent: must be a colour like #2b4bff');
@@ -240,7 +267,7 @@ export interface BusinessFacts { type: string; photos: number; services: number;
 
 const BY_TYPE: Record<string, Family[]> = {
   barber: ['noir', 'tipo', 'studio'], salon: ['editorial', 'studio', 'aura'], massage: ['aura', 'sereno', 'studio'],
-  nails: ['future', 'studio', 'editorial'], beauty: ['studio', 'linha', 'aura'],
+  nails: ['muse', 'aura', 'future'], beauty: ['forma', 'linha', 'studio'],
 };
 const TYPE_WORD: Record<string, [string, string]> = {
   barber: ['barbearias', 'barbershops'], salon: ['cabeleireiros', 'hair salons'], massage: ['massagem e bem-estar', 'massage and wellness'],
@@ -260,6 +287,8 @@ export function recommendFamilies(f: BusinessFacts): { family: Family; pt: strin
     score.set(family, (score.get(family) ?? 0) + n);
     if (pt && en && n > 0 && !why.has(family)) why.set(family, [pt, en]);
   };
+  if (f.type === 'nails') add('muse', 3);
+  if (f.type === 'beauty' && f.services <= 25) add('forma', 4);
   if (f.photos === 0) {
     add('tipo', 6, 'Sem fotografias, o nome e os serviços ficam em destaque.', 'Without photos, the design puts your name and services first.');
     add('sereno', 3, 'Funciona bem sem fotografias: texto calmo e direto.', 'Works well without photos: calm, direct text.');

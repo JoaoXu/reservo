@@ -27,7 +27,7 @@
 .au-next a strong { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .au-next a:hover { border-color: var(--accent); }
 .au-arch { position: relative; width: min(520px, 84%); margin: clamp(36px, 6vw, 72px) auto 0; }
-.au-arch::before { content: ""; position: absolute; inset: 12% -22% -6% -22%; z-index: -1; background: var(--bg2); border-radius: 999px 999px 0 0; }
+.au-arch::before { content: ""; position: absolute; inset: 12% max(-22%, -9.5% - var(--gutter)) -6%; z-index: -1; background: var(--bg2); border-radius: 999px 999px 0 0; }
 .au-arch img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 999px 999px 0 0; }
 .au-hero:not(.has-photo) { padding-block: clamp(48px, 10vw, 140px) var(--sec); }
 @media (prefers-reduced-motion: no-preference) {

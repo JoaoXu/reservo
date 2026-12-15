@@ -17,7 +17,7 @@ function platformHome(): string {
   return `${local ? 'http' : 'https'}://app.${config.platformDomain}${local ? `:${config.port}` : ''}/criar`;
 }
 
-export const ASSET_VERSION = '37';
+export const ASSET_VERSION = '38';
 
 const DEFAULT_THEME = { ink: '#1d3a35', paper: '#eef2ee', accent: '#7a4e63', soft: '#dfe7e1' };
 
@@ -165,7 +165,7 @@ ${sections ? '' : html`<link rel="stylesheet" href="/static/css/site/base.css?v=
 <link rel="stylesheet" href="/static/css/families/${design.family}.css?v=${ASSET_VERSION}">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 ${opts.editing ? html`<link rel="stylesheet" href="/static/css/editor-frame.css?v=${ASSET_VERSION}">` : ''}
-${raw(`<style nonce="${ctx.nonce}">${familyTokensCss(design)}:root{--name-n:${Math.max(4, [...tenant.name].length)}}${opts.css ?? ''}</style>`)}
+${raw(`<style id="family-design" nonce="${ctx.nonce}">${familyTokensCss(design)}</style><style nonce="${ctx.nonce}">:root{--name-n:${Math.max(4, [...tenant.name].length)}}${opts.css ?? ''}</style>`)}
 </head>
 <body class="${opts.bodyClass ?? ''} fam fam-${design.family}${sections ? ' fam-page' : ''}">
 <a class="skip" href="#main">${l === 'en' ? 'Skip to content' : 'Saltar para o conteúdo'}</a>

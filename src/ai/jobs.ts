@@ -16,9 +16,10 @@ import { tenantById, type Tenant } from '../domain/tenants.ts';
 import { draftById, draftFields, draftInputsHash, type Draft } from '../domain/signup.ts';
 import { PRESETS } from '../domain/presets.ts';
 import { draftMedia } from '../domain/media.ts';
+import type { FamilyDesign } from '../domain/families.ts';
 import { SECTION_SPECS } from '../domain/sections.ts';
 import { siteVariants } from '../domain/site-edit.ts';
-import { StaleDraftError, saveDraft, workingFields, type DraftToken, type SiteFields, type SiteVersion } from '../domain/sites.ts';
+import { draftToken, draftVersion, StaleDraftError, saveDraft, workingFields, type DraftToken, type SiteFields, type SiteVersion } from '../domain/sites.ts';
 import { AiError, aiAvailable, aiProvider, estimateCostUsd, type AiErrorCode } from './provider.ts';
 import { EDIT_SCHEMA, GENERATION_SCHEMA, type EditResult, type GenerationResult } from './schemas.ts';
 import { editPrompt, generationPrompt } from './prompts.ts';
@@ -31,7 +32,7 @@ export interface AiJob {
   tenant_id: string | null; draft_id: string | null; kind: JobKind;
   status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
   stage: string; request_id: string;
-  input: { request: string; selected: string | null };
+  input: { request: string; selected: string | null; styleOnly?: boolean };
   base_draft: string; base_rev: number;
   result: { proposals?: Proposal[]; notes?: string[]; fields?: SiteFields; reply_pt?: string; reply_en?: string; declined?: string | null; ignored?: string[] } | null;
   error_code: string | null; attempts: number; model: string;
@@ -93,10 +94,14 @@ export async function factsForDraft(d: Draft, fields: SiteFields): Promise<Facts
   };
 }
 
-function scopeOf(fields: SiteFields, selected: string | null): EditScope {
+/** What an edit may touch and how the site looks now. Exported for tests. */
+export function scopeOf(fields: SiteFields, selected: string | null): EditScope {
   const page = fields.site.pages.find((p) => !selected || p.sections.some((s) => s.id === selected)) ?? fields.site.pages[0];
+  const { design } = fields.site;
   return {
-    selected, family: fields.site.design.family ?? null,
+    selected, family: design.family ?? null,
+    design: design.family ? (design as FamilyDesign) : null,
+    colours: { background: fields.theme.paper, accent: fields.theme.accent },
     sections: page.sections.filter((s) => !selected || s.id === selected).map((s) => ({
       id: s.id, type: s.type, variant: s.variant, visible: s.visible, variants: siteVariants(fields.site, s.type),
       fields: SECTION_SPECS[s.type].fields.filter((x) => x.kind === 'text').map((x) => ({ key: x.key, pt: String(s.data[`${x.key}_pt`] ?? s.data[x.key] ?? '') })),
@@ -114,18 +119,28 @@ const ownerIs = (o: Owner) => (o.tenantId ? sql`tenant_id = ${o.tenantId}` : sql
  * an owner has one job of each kind at a time (a second request returns the
  * one in progress). Throws AiRefused when AI is off or a limit is reached.
  */
-async function create(owner: Owner, kind: JobKind, input: { request: string; selected: string | null }, requestId: string, by: string, base: DraftToken): Promise<AiJob> {
+async function create(owner: Owner, kind: JobKind, input: { request: string; selected: string | null; styleOnly?: boolean }, requestId: string, by: string, base: DraftToken): Promise<AiJob> {
   if (!aiAvailable()) throw new AiRefused('disabled');
   // Admission is serialised per owner: a business, or one visitor address (across all its drafts). Without it,
   // simultaneous requests would each count the same quota and all be let in.
   const lock = owner.tenantId ? `ai_jobs.admit:t:${owner.tenantId}` : `ai_jobs.admit:ip:${owner.ipHash}`;
+  let superseded = '';
   const job = await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext(${lock}))`;
     const where = owner.tenantId ? tx`tenant_id = ${owner.tenantId}` : tx`draft_id = ${owner.draftId!}`;
     const [same] = await tx<AiJob[]>`select * from ai_jobs where ${where} and request_id = ${requestId}`;
     if (same) return same;
     const [active] = await tx<AiJob[]>`select * from ai_jobs where ${where} and kind = ${kind} and status in ('queued', 'running')`;
-    if (active) return active;
+    if (active) {
+      if (!owner.tenantId || (active.base_draft === base.draftId && active.base_rev === base.rev)) return active;
+      // Only a request based on the current draft may displace older work.
+      // Keep its reservation until the previous worker settles the cost.
+      const latest = draftToken(await draftVersion(owner.tenantId, tx));
+      if (latest.draftId !== base.draftId || latest.rev !== base.rev) throw new StaleDraftError();
+      const stopped = await tx`update ai_jobs set status = 'cancelled', finished_at = now(), lease_until = null
+        where id = ${active.id} and status in ('queued','running')`;
+      if (stopped.count) superseded = active.id;
+    }
     const [day] = await tx<{ mine: number; ip: number; spent: string }[]>`
       select (select count(*)::int from ai_jobs where ${where} and kind = ${kind} and ${owner.tenantId ? tx`created_at > now() - interval '24 hours'` : tx`true`}) as mine,
              (select count(*)::int from ai_jobs where ${owner.ipHash ? tx`ip_hash = ${owner.ipHash}` : tx`false`} and created_at > now() - interval '24 hours') as ip,
@@ -133,18 +148,19 @@ async function create(owner: Owner, kind: JobKind, input: { request: string; sel
     const limit = owner.tenantId ? (kind === 'generate' ? config.ai.generationsPerDay : config.ai.editsPerDay) : config.ai.signupPerDraft;
     if (day.mine >= limit || (owner.ipHash && day.ip >= config.ai.signupPerIpPerDay)) throw new AiRefused('limit');
     if (Number(day.spent) >= config.ai.dailyBudgetUsd) throw new AiRefused('budget');
-    const clean = { request: input.request.slice(0, 600), selected: input.selected };
+    const clean = { request: input.request.slice(0, 600), selected: input.selected, styleOnly: kind === 'generate' && input.styleOnly === true };
     const [row] = await tx<AiJob[]>`
       insert into ai_jobs (tenant_id, draft_id, ip_hash, kind, request_id, input, base_draft, base_rev, created_by)
       values (${owner.tenantId ?? null}, ${owner.draftId ?? null}, ${owner.ipHash ?? null}, ${kind}, ${requestId}, ${tx.json(clean as never)}, ${base.draftId}, ${base.rev}, ${by})
       returning *`;
     return row;
   });
+  if (current?.id === superseded) current.abort.abort();
   kick();
   return job;
 }
 
-export const createJob = (tenant: Tenant, kind: JobKind, input: { request: string; selected: string | null }, requestId: string, by: string, base: DraftToken): Promise<AiJob> =>
+export const createJob = (tenant: Tenant, kind: JobKind, input: { request: string; selected: string | null; styleOnly?: boolean }, requestId: string, by: string, base: DraftToken): Promise<AiJob> =>
   create({ tenantId: tenant.id }, kind, input, requestId, by, base);
 
 /**
@@ -335,7 +351,7 @@ export async function runJob(job: AiJob): Promise<void> {
       if (token.draftId !== job.base_draft) throw new StaleDraftError();
       facts = await factsForDraft(d, fields);
     }
-    const prompt = job.kind === 'generate' ? generationPrompt(facts, job.input.request) : editPrompt(facts, scopeOf(fields, job.input.selected), job.input.request);
+    const prompt = job.kind === 'generate' ? generationPrompt(facts, job.input.request, job.input.styleOnly ? scopeOf(fields, null) : undefined) : editPrompt(facts, scopeOf(fields, job.input.selected), job.input.request);
     const provider = aiProvider();
     // One repair: an answer that fails our checks is asked for once more, then the job fails.
     for (let attempt = 0; ; attempt++) {
@@ -362,10 +378,10 @@ export async function runJob(job: AiJob): Promise<void> {
       await settle(job.id, usd, model, r.inputTokens, r.outputTokens, known ? estimateCostUsd(model, r.inputTokens, r.outputTokens) : usd);
       if (!(await renew(job.id, claim, 'finishing'))) throw new LostClaim();
       try {
-        if (job.kind === 'generate') result = buildProposals(fields, r.json as GenerationResult, facts);
+        if (job.kind === 'generate') result = buildProposals(fields, r.json as GenerationResult, facts, job.input.request, job.input.styleOnly);
         else {
           const e = r.json as EditResult;
-          const done = applyEdit(fields, e, facts, job.input.selected);
+          const done = applyEdit(fields, e, facts, job.input.selected, job.input.request);
           result = { fields: done.fields, reply_pt: String(e.reply_pt ?? '').slice(0, 300), reply_en: String(e.reply_en ?? '').slice(0, 300), declined: e.declined ? String(e.declined).slice(0, 300) : null, ignored: done.ignored };
         }
         break;

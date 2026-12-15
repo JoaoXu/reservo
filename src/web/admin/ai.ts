@@ -5,8 +5,9 @@
 import { html, type SafeHtml } from '../../lib/html.ts';
 import { HttpError, jsonReply, readBody, redirect, type Ctx, type Reply } from '../../http/core.ts';
 import { enforceRateLimit } from '../../http/guards.ts';
-import { FAMILY_INFO } from '../../domain/families.ts';
+import { FAMILY_INFO, FAMILY_PALETTES } from '../../domain/families.ts';
 import { StaleDraftError } from '../../domain/sites.ts';
+import { styleOps } from '../../ai/validate.ts';
 import { aiAvailable } from '../../ai/provider.ts';
 import { AiRefused, applyJob, cancelJob, createJob, getJob, type AiJob, type JobKind } from '../../ai/jobs.ts';
 import { csrfField, tr } from './layout.ts';
@@ -46,7 +47,7 @@ export function view(ctx: Ctx, j: AiJob): Record<string, unknown> {
   if (j.status === 'cancelled') out.message = tr(l, 'Pedido cancelado.', 'Request cancelled.');
   if (j.status === 'done' && j.result) {
     if (j.kind === 'generate') {
-      out.proposals = (j.result.proposals ?? []).map((p, n) => ({ n, name: FAMILY_INFO[p.family][l === 'en' ? 'en' : 'pt'], why: l === 'en' ? p.why_en : p.why_pt }));
+      out.proposals = (j.result.proposals ?? []).map((p, n) => ({ n, name: FAMILY_INFO[p.family][l === 'en' ? 'en' : 'pt'], palette: FAMILY_PALETTES[p.fields.site.design.scheme ?? '']?.[l === 'en' ? 'en' : 'pt'], why: l === 'en' ? p.why_en : p.why_pt }));
     } else {
       out.message = (l === 'en' ? j.result.reply_en : j.result.reply_pt) || tr(l, 'Alteração preparada.', 'Change prepared.');
       out.declined = j.result.declined ?? null;
@@ -65,10 +66,14 @@ async function start(ctx: Ctx, kind: JobKind): Promise<Reply> {
   const request = String(body.request ?? '').trim();
   if (kind === 'edit' && !request) throw new HttpError(400, tr(ctx.locale, 'Escreva o que quer mudar.', 'Write what you want to change.'));
   const selected = /^[a-z0-9-]{1,24}$/.test(String(body.selected ?? '')) ? String(body.selected) : null;
+  if (kind === 'edit' && selected && styleOps(request)) {
+    return jsonReply({ status: 'refused', message: tr(ctx.locale, 'Para mudar o estilo do site, abra Estilo. Este pedido não usou IA.', 'Open Style to change the whole site. This request did not use AI.') }, 400);
+  }
   try {
-    const job = await createJob(ctx.tenant!, kind, { request, selected }, requestId, ctx.session!.name, await draftExpect(ctx));
+    const job = await createJob(ctx.tenant!, kind, { request, selected, styleOnly: body.style_only === '1' }, requestId, ctx.session!.name, await draftExpect(ctx));
     return jsonReply(view(ctx, job), 202, { 'cache-control': 'no-store' });
   } catch (err) {
+    if (err instanceof StaleDraftError) return jsonReply({ status: 'failed', message: failedText(ctx.locale, 'stale') }, 409);
     if (err instanceof AiRefused) return jsonReply({ status: 'refused', message: tr(ctx.locale, ...REFUSED[err.code]) }, err.code === 'disabled' ? 404 : 429);
     throw err;
   }
@@ -118,8 +123,9 @@ export function aiBox(ctx: Ctx, kind: JobKind): SafeHtml | '' {
   data-discard="${tr(l, 'Não usar', 'Don’t use')}" data-cancel="${tr(l, 'Cancelar', 'Cancel')}" data-failed="${failedText(l, null)}">
   <h3 id="ai-${kind}-h" class="mc-label">${gen ? tr(l, 'Criar três propostas com IA', 'Create three proposals with AI') : tr(l, 'Pedir uma alteração à IA', 'Ask the AI for a change')}</h3>
   <form class="ed-ai-form" method="post" action="/admin/site/ai/${gen ? 'generate' : 'edit'}">${csrfField(ctx)}
+    ${gen ? html`<input type="hidden" name="style_only" value="1">` : ''}
     <label class="mc-field"><span class="ed-ai-hint">${gen
-      ? tr(l, 'Opcional: descreva o estilo que procura. Os seus serviços, preços e fotos não são alterados.', 'Optional: describe the style you want. Your services, prices and photos are not changed.')
+      ? tr(l, 'Descreva o estilo que procura. Mantemos os seus textos, fotos e serviços.', 'Describe the style you want. Your text, photos and services stay the same.')
       : tr(l, 'Diga o que quer mudar. Com uma secção aberta, só essa secção muda.', 'Say what you want to change. With a section open, only that section changes.')}</span>
       <textarea name="request" rows="2" maxlength="600" ${gen ? '' : 'required'} placeholder="${gen ? tr(l, 'Ex.: elegante e calmo, com tons escuros', 'E.g. elegant and calm, in dark tones') : tr(l, 'Ex.: torna o título mais curto', 'E.g. make the headline shorter')}"></textarea></label>
     <button type="submit" class="mc-btn mc-btn-block">${gen ? tr(l, 'Criar propostas', 'Create proposals') : tr(l, 'Pedir', 'Ask')}</button>

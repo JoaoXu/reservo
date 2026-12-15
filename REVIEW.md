@@ -1,5 +1,33 @@
 # Independent review
 
+## 2026-12-15 · Six-trade generation audit
+
+Five initial briefs lost text because “escolha a hora” triggered duration validation. The regression test distinguishes choosing a time from claiming a duration. Replayed six fictional briefs through GPT-6.3 Astra via Codex with the generation schema, then through local validation and rendering. All 18 proposals reached booking in Portuguese on mobile and English on desktop. Photos were present for three trades. No production API call was made.
+
+Claude Opus 5.5 High reviewed the outputs. The final prompt adds guidance on service translation, specialisms, solo practitioners and price visibility after this sample run. Generated copy still merits owner review.
+
+## 2026-12-15 · Concurrent saves and AI previews
+
+Reproduced on a fictional business by changing an unsaved headline, switching to Style and saving a new palette. The previous native submission interrupted the text edit. The queued save now preserves the text and updates the revision used for its later save. Cancel restores the most recently saved style. An out-of-date second tab receives an error and keeps its unsaved choices, even when the server redirects to a page with valid form tokens.
+
+Claude Opus 5.5 High reviewed the AI preview changes and identified two further issues. Saving during generation could cause the next prompt to attach to the older job, and a single failed poll could end tracking. Verified a new request on the current draft supersedes the obsolete job while an old tab cannot cancel the new one. Verified temporary network failure recovers by polling the same job. Cancellation, switching tabs and late results are covered by offline tests.
+
+Type checking and 118 tests passed. WebKit phone and Chromium desktop and tablet editor checks passed. Rechecked logo upload, removal and undo, tab indicators and a two-tab stale save locally. AI tests used a mock provider.
+
+## 2026-12-15 · Style editor and signup
+
+Reviewed the [50 site references](docs/designer-references.md) and the two new renderers. Reproduced the following issues and verified fixes.
+
+- Open a photo-led Aura site at 320, 390 or 430 pixels. The backing arch used to extend past the viewport. The inset now respects the page gutter.
+- Choose a light palette on Noir. The original black photo overlay obscured dark lettering. Its tint now follows the palette background.
+- Apply an AI proposal with a font or palette outside the theme’s short list. Signup previously fell back to the starter combination. The full registry now survives validation and provisioning.
+- Open Style on a family site. Logo management used to be available only in the older style form. Verified upload, colour sampling, save, removal, undo and restoration with a fictional tenant.
+- Preview a style with generated headline text and an alternate photo. The editor keeps the original section data. The separate signup generator can still create starting content.
+
+Local checks passed with a disposable Postgres database. TypeScript, 111 automated tests, 8,580 combinations of theme, palette, font pair and density. Chromium and WebKit each passed 240 layout checks across ten themes, PT and EN, with and without photos at 320, 390, 430, 768, 1024 and 1440 pixels. These checks cover overflow and booking links, not a visual sign-off on every possible combination. Exercised service booking links at 320 and 1440 for each family and completed phone and desktop signup checks through the unpublished final step.
+
+The mock AI browser flow covered three proposals, switching between previews, returning to the draft, applying a proposal, preserving copy and undo. Real provider output quality, production CDN logo sampling and deployment remain unverified. When the browser cannot sample a logo, direct colour entry remains available.
+
 ## 2026-12-14 · Tipo salon redesign
 
 Compared [W Hair Experience](https://www.whairexperience.com/) and [Cut & Shout](https://cutandshout.pt/) on desktop and phone layouts. The new Tipo uses an original photographic cover or a centred type-only introduction. All three palette keys and existing font choices remain valid. New designs default to Bodoni Moda and Instrument Sans. The previous colours change on existing Tipo pages, too.

@@ -35,9 +35,16 @@
   function q(sel, root) { return (root || document).querySelector(sel); }
   function all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
-  function sheet(state) { body.setAttribute('data-sheet', state); }
+  function sheet(state) {
+    body.setAttribute('data-sheet', state);
+    if (grip) grip.setAttribute('aria-expanded', String(state === 'open'));
+  }
 
   function showTab(name) {
+    if (body.dataset.tab !== name) {
+      document.dispatchEvent(new Event('exit-ai-preview'));
+      panel.scrollTop = 0;
+    }
     body.setAttribute('data-tab', name);
     updateSave();
     all('[data-tab][role="tab"]').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-tab') === name ? 'true' : 'false'); });
@@ -66,12 +73,32 @@
   var canPublish = !publish.disabled;
   var unsavedLabel = document.documentElement.lang === 'en' ? 'Unsaved changes' : 'Alterações por guardar';
   function activeForm() { return q('.ed-section:not([hidden]) .ed-form'); }
+  var previewPending = false;
+  var aiPreview = false;
+  document.addEventListener('ai-preview', function (e) {
+    aiPreview = e.detail;
+    body.toggleAttribute('data-ai-preview', aiPreview);
+    updateSave();
+  });
+  document.addEventListener('style-preview', function (e) {
+    previewPending = e.detail;
+    body.toggleAttribute('data-style-pending', previewPending);
+    updateSave();
+  });
   function updateSave() {
+    body.toggleAttribute('data-editor-dirty', dirty.size > 0);
+    all('[role=tab][data-tab]').forEach(function (tab) {
+      var pane = q('.ed-pane[data-pane="' + tab.dataset.tab + '"]');
+      var changed = (tab.dataset.tab === 'style' && previewPending) ||
+        (pane && Array.from(dirty.keys()).some(function (form) { return pane.contains(form); }));
+      tab.toggleAttribute('data-unsaved', Boolean(changed));
+    });
     var pending = body.dataset.tab === 'sections' && dirty.has(activeForm());
     quickSave.hidden = !pending;
     publish.hidden = pending;
-    publish.disabled = !canPublish || dirty.size > 0;
-    var message = dirty.size ? unsavedLabel : savedStatus;
+    publish.disabled = !canPublish || dirty.size > 0 || previewPending || aiPreview;
+    var message = dirty.size || previewPending ? unsavedLabel : aiPreview ?
+      (document.documentElement.lang.startsWith('en') ? 'AI preview' : 'Pré-visualização da IA') : savedStatus;
     if (status.textContent !== message) say(message);
   }
   quickSave.addEventListener('click', function () {
@@ -317,6 +344,8 @@
   function saveInPlace(form, id) {
     var err = q('.ed-error', form) || q('.ed-error', form.closest('.ed-section, .ed-pane') || document);
     var btn = q('button[type="submit"]', form);
+    var style = form.matches('.th-form');
+    if (style && form.inert) return;
     var version = dirty.get(form);
     // The values as they are now: later typing stays unsaved.
     var data = new URLSearchParams(new FormData(form));
@@ -326,6 +355,10 @@
     var key = version + '&' + values;
     if (queued.get(form) === key) return;
     queued.set(form, key);
+    if (style) {
+      form.inert = true;
+      if (err) err.hidden = true;
+    }
     say(body.getAttribute('data-saving'));
     if (btn) btn.setAttribute('aria-busy', 'true');
     queue = queue.then(function () { return send(); }).catch(function (e) { console.error(e); });
@@ -340,11 +373,18 @@
       return fetch(form.action, { method: 'POST', body: data, credentials: 'same-origin' })
       .then(function (r) {
         return r.text().then(function (text) {
-          var doc = new DOMParser().parseFromString(text, 'text/html');
-          if (r.status === 409) { showStale(err); throw new Error('stale'); }
+          // Only read the returned form values. Keep its styles, images and
+          // scripts inert, since the response has its own CSP nonce.
+          var template = document.createElement('template');
+          template.innerHTML = text;
+          var doc = template.content;
+          // Native form handlers redirect stale submissions to an editor page
+          // with a valid token. That page must never acknowledge a failed save.
+          var outcome = new URL(r.url).searchParams.get('ok');
+          if (r.status === 409 || outcome === 'stale') { showStale(err); throw new Error('stale'); }
           if (!r.ok) { showProblems(err, doc); throw new Error('HTTP ' + r.status); }
           // A login redirect can also end in HTTP 200. Only acknowledge a draft response.
-          if (!q('input[name="draft"]', doc) || !q('input[name="rev"]', doc)) {
+          if ((style && outcome !== 'look') || !q('input[name="draft"]', doc) || !q('input[name="rev"]', doc)) {
             showStale(err);
             throw new Error('missing draft revision');
           }
@@ -355,13 +395,15 @@
             dirty.delete(form);
             all('[data-edited]', form).forEach(function (input) { delete input.dataset.edited; });
           }
+          if (style) form.dispatchEvent(new CustomEvent('style-saved', {detail: data}));
+          document.dispatchEvent(new Event('editor-draft-saved'));
           syncFrom(doc);
           reloadFrame(id);
         });
       })
       .catch(function () {
         if (err) err.hidden = false;
-        if (form === activeForm() && err) {
+        if ((form === activeForm() || style) && err && form.getClientRects().length) {
           if (phone.matches) sheet('open');
           err.scrollIntoView({ block: 'center' });
         }
@@ -370,6 +412,7 @@
       .then(function () {
         if (queued.get(form) !== key) return; // a newer save of this form is waiting
         queued.delete(form);
+        if (style) form.inert = false;
         if (btn) btn.removeAttribute('aria-busy');
       });
     }
@@ -412,6 +455,11 @@
     var id = form.closest('.ed-section').getAttribute('data-for');
     form.addEventListener('focalchange', function () { saveInPlace(form, id); });
     form.addEventListener('submit', function (e) { e.preventDefault(); saveInPlace(form, id); });
+  });
+  var styleForm = q('.th-form');
+  if (styleForm) styleForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    saveInPlace(styleForm, '');
   });
   all('.ed-pane-form form').forEach(function (form) {
     form.addEventListener('input', function () { dirty.set(form, ++edits); updateSave(); });

@@ -5,7 +5,7 @@
 import { sql, type Tx } from '../db.ts';
 import type { Page, SiteConfig } from './tenants.ts';
 import { MAX_SECTIONS, SiteError, saveDraft, slugProblem, type DraftToken, type SiteFields } from './sites.ts';
-import { FAMILY_INFO, familyVariants, type Family, type FamilyDesign } from './families.ts';
+import { SCHEMES, PAIRS, FAMILY_INFO, familyVariants, type Family, type FamilyDesign } from './families.ts';
 import { fontPairFor } from './design.ts';
 import { SECTION_SPECS, blankSection, checkSection, newSectionId, type Obj, type Section, type SectionType } from './sections.ts';
 
@@ -187,10 +187,14 @@ export function switchFamily(site: SiteConfig, family: Family, pick: Partial<Omi
   const old = site.design;
   const design: FamilyDesign = {
     family,
-    scheme: pick.scheme && info.palettes.includes(pick.scheme) ? pick.scheme : old.family === family && old.scheme ? old.scheme : info.palettes[0],
-    fontPair: pick.fontPair && info.fontPairs.includes(pick.fontPair) ? pick.fontPair : old.family === family && old.fontPair ? old.fontPair : info.fontPairs[0],
+    scheme: pick.scheme && SCHEMES.includes(pick.scheme) ? pick.scheme : old.family === family && old.scheme ? old.scheme : info.palettes[0],
+    fontPair: pick.fontPair && PAIRS.includes(pick.fontPair) ? pick.fontPair : old.family === family && old.fontPair ? old.fontPair : info.fontPairs[0],
     density: pick.density ?? old.density ?? 'regular',
   };
+  for (const key of ['buttons', 'corners'] as const) {
+    const shape = pick[key] ?? old[key];
+    if (shape && shape !== 'default') design[key] = shape;
+  }
   const accent = pick.accent ?? old.accent;
   if (accent) design.accent = accent;
   const variantFor = (s: Section): string => {

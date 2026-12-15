@@ -10,7 +10,7 @@ import { log } from '../lib/log.ts';
 import { randomToken, sha256 } from '../lib/crypto.ts';
 import { applyClient, type ClientSpec } from './provision.ts';
 import { DIRECTION_INFO, PALETTES, directionOf, type Direction } from './design.ts';
-import { DENSITIES, FAMILY_INFO, familyTheme, isFamily, recommendFamilies, starterScheme, type Density, type Family, type FamilyDesign } from './families.ts';
+import { DENSITIES, PAIRS, SCHEMES, familyTheme, isFamily, recommendFamilies, starterScheme, type Density, type Family, type FamilyDesign } from './families.ts';
 import { siteVariants, switchFamily } from './site-edit.ts';
 import { textProblem } from '../ai/validate.ts';
 import { PRESETS, STARTER, fill, uniqueNames, type Trade } from './presets.ts';
@@ -358,10 +358,9 @@ export function pickOf(site: SiteConfig): AiPick | null {
  */
 export function applyPick(site: SiteConfig, pick: AiPick, photos: string[]): SiteConfig {
   if (!isFamily(pick.family)) return site;
-  const info = FAMILY_INFO[pick.family];
   let out = switchFamily(site, pick.family, {
-    scheme: info.palettes.includes(pick.scheme) ? pick.scheme : undefined,
-    fontPair: info.fontPairs.includes(pick.fontPair) ? pick.fontPair : undefined,
+    scheme: SCHEMES.includes(pick.scheme) ? pick.scheme : undefined,
+    fontPair: PAIRS.includes(pick.fontPair) ? pick.fontPair : undefined,
     density: (DENSITIES as readonly string[]).includes(pick.density) ? pick.density : undefined,
   });
   const t = pick.texts ?? {};
