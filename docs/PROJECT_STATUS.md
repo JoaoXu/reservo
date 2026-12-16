@@ -1,5 +1,9 @@
 # Project status
 
+## 16 December 2026 · Product and billing readiness
+
+See the [product review](product-review-2026-12.md) for the updated release checklist and evidence. Earlier snapshots below are historical. The manual salon queue requires migration 026. Keep paid checkout and fiscal issuance off pending identity and fiscal verification.
+
 Snapshot: **2 Nov 2026**. Update this file when a phase ships or a known
 issue is fixed. Prioritised work is in [NEXT_STEPS.md](NEXT_STEPS.md); design
 detail in [ARCHITECTURE.md](ARCHITECTURE.md).

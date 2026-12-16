@@ -8,6 +8,7 @@ import { html, paragraphs, type SafeHtml } from '../../lib/html.ts';
 import { t, tb } from '../../lib/i18n.ts';
 import type { Renderer } from '../sections.ts';
 import { a, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, list, nameOf, people, phoneNav, price, serviceGroups, title, tx } from './shared.ts';
+import { categoryIndex } from './category-index.ts';
 import type { FamilyModule, Shell } from './index.ts';
 
 function nav(sh: Shell): SafeHtml {
@@ -56,12 +57,13 @@ const hero: Renderer = (s, rc) => {
 const services: Renderer = (s, rc, ids) => {
   const groups = serviceGroups(s, rc);
   if (!groups.length) return '';
+  const index = categoryIndex(s, rc, groups);
   const note = tx(s.data, 'note', rc.l);
   const en = rc.l === 'en';
   return html`<section class="f-sec ln-services" id="${ids.anchor}" aria-labelledby="${ids.title}"><div class="wrap ln-split">
   <header class="ln-side">${title(s, rc, ids, tb(rc.l, rc.tenant.business_type, 'services.title'))}${note ? html`<p data-mc-field="note">${note}</p>` : ''}</header>
-  <div>${groups.map((g) => html`<table class="ln-table">
-    ${g.name ? html`<caption>${g.name}</caption>` : ''}
+  <div>${index.nav}${groups.map((g, i) => html`<table class="ln-table">
+    ${g.name ? html`<caption${index.target(i)}>${g.name}</caption>` : ''}
     <thead><tr><th scope="col">${en ? 'Service' : 'Serviço'}</th><th scope="col">${en ? 'Time' : 'Duração'}</th><th scope="col">${en ? 'Price' : 'Preço'}</th><th scope="col"><span class="ln-sr">${t(rc.l, 'services.book')}</span></th></tr></thead>
     <tbody>${g.items.map((sv) => {
       const desc = tx(sv as never, 'description', rc.l);

@@ -2020,8 +2020,25 @@ test('site editor: only the signed-in edit preview may be framed, by its own ori
   assert.match(String(pubEd.headers.location), /^\/admin\/site\/editor\?ok=published$/);
 });
 
-test('sharing and search: canonical, link preview, business data, robots and sitemap; unverified sites hidden', async () => {
+test('sharing and search: canonical, link preview, business data, robots and sitemap; unverified sites and demos hidden', async (tc) => {
+  const [original] = await sql<{ status: string; email_verified_at: Date | null }[]>`select status, email_verified_at from tenants where id = ${tenantId}`;
+  tc.after(async () => {
+    await sql`update tenants set status = ${original.status}, email_verified_at = ${original.email_verified_at} where id = ${tenantId}`;
+    invalidateTenantCache();
+  });
+
+  // A real business in its trial, verified: indexed like a paying one, and never labelled a demo.
+  await sql`update tenants set status = 'trial', email_verified_at = coalesce(email_verified_at, now()) where id = ${tenantId}`;
+  invalidateTenantCache();
+  const trial = await call('GET', '/');
+  assert.doesNotMatch(trial.text, /name="robots"|demo-strip|demo\.css/);
+  assert.match(trial.text, /application\/ld\+json/);
+  assert.match((await call('GET', '/sitemap.xml')).text, /<loc>/);
+
+  await sql`update tenants set status = 'active' where id = ${tenantId}`;
+  invalidateTenantCache();
   const home = await call('GET', '/');
+  assert.doesNotMatch(home.text, /name="robots"|demo-strip|demo\.css/);
   assert.match(home.text, /<link rel="canonical" href="http:\/\/[^"]+\/">/);
   assert.match(home.text, /<meta property="og:title" content="[^"]+">/);
   assert.match(home.text, /<meta property="og:locale" content="pt_PT">/);
@@ -2033,10 +2050,9 @@ test('sharing and search: canonical, link preview, business data, robots and sit
   const booking = await call('GET', '/marcar');
   assert.match(booking.text, /<link rel="canonical" href="[^"]+\/marcar">/);
   assert.doesNotMatch(booking.text, /application\/ld\+json/, 'business data on the home page only');
+  assert.doesNotMatch(booking.text, /name="robots"|demo-strip|demo\.css/);
 
   // Verified: pages offered to search engines; never the dashboard or bookings.
-  await sql`update tenants set email_verified_at = coalesce(email_verified_at, now()) where id = ${tenantId}`;
-  invalidateTenantCache();
   const robots = await call('GET', '/robots.txt');
   assert.match(robots.text, /Disallow: \/admin/);
   assert.match(robots.text, /Sitemap: http:\/\/[^\n]+\/sitemap\.xml/);
@@ -2051,12 +2067,65 @@ test('sharing and search: canonical, link preview, business data, robots and sit
   assert.match((await call('GET', '/robots.txt')).text, /^User-agent: \*\nDisallow: \/\n$/);
   assert.doesNotMatch((await call('GET', '/sitemap.xml')).text, /<loc>/);
   assert.match((await call('GET', '/')).text, /<meta name="robots" content="noindex">/);
-  await sql`update tenants set email_verified_at = now() where id = ${tenantId}`;
-  invalidateTenantCache();
 
-  // The draft preview never carries a canonical or preview card.
+  // A demo, even verified: crawlable so its noindex is seen, with no business data and nothing in its sitemap.
+  await sql`update tenants set status = 'demo', email_verified_at = now() where id = ${tenantId}`;
+  invalidateTenantCache();
+  const { platformHomeUrl } = await import('../src/domain/legal.ts');
+  for (const path of ['/', '/marcar']) {
+    // The earlier designs and the design families have their own page shells.
+    for (const design of ['_dir=organic', '_fam=noir']) {
+      const pt = await call('GET', `${path}?${design}`);
+      assert.equal(pt.status, 200);
+      assert.equal(/<body class="[^"]*\bfam-noir\b/.test(pt.text), design === '_fam=noir', `${path} ${design}`);
+      assert.match(pt.text, /<meta name="robots" content="noindex">/);
+      assert.doesNotMatch(pt.text, /application\/ld\+json/, 'a fictional business is not described as a real one');
+      assert.match(pt.text, /<link rel="canonical" href="http:\/\/[^"]+">/);
+      assert.match(pt.text, /<meta property="og:title" content="[^"]+">/, 'links to demos can still be shared');
+      assert.match(pt.text, /<meta property="og:image" content="[^"]+">/);
+      assert.match(pt.text, /href="\/static\/css\/demo\.css\?v=\d+"/);
+      assert.equal(pt.text.split('class="demo-strip"').length, 2, 'one strip');
+      assert.ok(pt.text.indexOf('class="demo-strip"') < pt.text.indexOf('<header'), 'above the header');
+      assert.match(pt.text, /Este negócio é fictício\. Use dados inventados\. Nenhum pagamento é real\./);
+      assert.ok(pt.text.includes(`<a href="${platformHomeUrl()}/?lang=pt">Voltar a `));
+      const en = await call('GET', `${path}?${design}&lang=en`);
+      assert.match(en.text, /This business is fictional\. Use made-up details\. No real payment is taken\./);
+      assert.ok(en.text.includes(`<a href="${platformHomeUrl()}/?lang=en">Back to `));
+    }
+  }
+  assert.equal((await call('GET', '/static/css/demo.css')).status, 200);
+  const demoRobots = (await call('GET', '/robots.txt')).text;
+  assert.match(demoRobots, /^Allow: \/$/m);
+  assert.doesNotMatch(demoRobots, /^Disallow: \/$/m);
+  for (const p of ['/admin', '/reserva', '/pay', '/api']) assert.ok(demoRobots.split('\n').includes(`Disallow: ${p}`), p);
+  assert.doesNotMatch(demoRobots, /Sitemap:/);
+  const demoMap = await call('GET', '/sitemap.xml');
+  assert.equal(demoMap.status, 200);
+  assert.doesNotMatch(demoMap.text, /<loc>/);
+
+  // The draft preview never carries a canonical or preview card, nor the demo strip (the editor's frame neither).
   const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
-  assert.doesNotMatch((await call('GET', '/?preview=1', { cookie })).text, /rel="canonical"|og:title/);
+  for (const path of ['/?preview=1', '/?preview=1&edit=1']) {
+    const draft = (await call('GET', path, { cookie })).text;
+    assert.doesNotMatch(draft, /rel="canonical"|og:title/);
+    assert.doesNotMatch(draft, /demo-strip|demo\.css/);
+  }
+
+  // The platform's own sitemap: the home page and the terms in both languages, nothing private.
+  const platformRobots = (await call('GET', '/robots.txt', { host: APP })).text;
+  assert.ok(platformRobots.split('\n').includes(`Sitemap: ${platformHomeUrl()}/sitemap.xml`));
+  for (const p of ['/criar', '/entrar', '/verificar', '/ops', '/dpa']) assert.ok(platformRobots.split('\n').includes(`Disallow: ${p}`), p);
+  const platformMap = await call('GET', '/sitemap.xml', { host: APP });
+  assert.equal(platformMap.status, 200);
+  assert.match(String(platformMap.headers['content-type']), /application\/xml/);
+  const locs = [...platformMap.text.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  assert.deepEqual(locs, ['/', '/?lang=en', '/termos', '/termos?lang=en'].map((p) => platformHomeUrl() + p));
+  for (const loc of locs) {
+    const listed = await call('GET', loc.slice(platformHomeUrl().length), { host: APP });
+    assert.equal(listed.status, 200, loc);
+    assert.doesNotMatch(listed.text, /name="robots"/, loc);
+    assert.match(listed.text, loc.endsWith('lang=en') ? /<html lang="en"/ : /<html lang="pt-PT"/, loc);
+  }
 });
 
 test('photo focal points: set by the owning business only, applied through the page style block', async () => {

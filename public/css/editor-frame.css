@@ -6,7 +6,12 @@
 @media (prefers-reduced-motion: reduce) { [data-mc-section] { transition: none; } }
 [data-mc-section] { position: relative; }
 .mc-chip { position: absolute; top: 10px; right: 10px; z-index: 6; padding: 8px 14px; min-height: 36px; border: 0; border-radius: 999px;
-  background: #15171a; color: #fbfbfa; font: 600 0.8125rem/1 system-ui, -apple-system, sans-serif; box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); }
+  background: #15171a; color: #fbfbfa; font: 600 0.8125rem/1 system-ui, -apple-system, sans-serif; white-space: nowrap; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5), 0 2px 8px rgb(0 0 0 / 0.25); }
+/* editor-frame.js moves a chip clear of the words. Only a section with no free
+   spot gets this strip above it (some bands clip their top edge: let it show). */
+[data-mc-section].mc-gutter { margin-top: 48px !important; }
+[data-mc-section].mc-gutter:is([data-bg], .sec-hero) { clip-path: inset(-48px -100vmax 0); }
+.mc-gutter > .mc-chip { top: -42px; }
 @media (hover: hover) {
   [data-mc-field]:hover, .hero-title:hover, .hero-intro:hover, .section-title:hover { outline: 1px dashed currentColor; outline-offset: 3px; cursor: text; }
 }

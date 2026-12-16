@@ -33,9 +33,10 @@ import { aiSignupCancel, aiSignupChoose, aiSignupGenerate, aiSignupJob } from '.
 import { stopAi } from './ai/jobs.ts';
 import { designGallery } from './web/design-gallery.ts';
 import { ogImage } from './web/og-image.ts';
-import { platformRobotsTxt, robotsTxt, sitemapXml } from './web/seo.ts';
+import { platformRobotsTxt, platformSitemapXml, robotsTxt, sitemapXml } from './web/seo.ts';
 import { editorPage } from './web/admin/editor.ts';
 import { adminSlots, agenda, bookingAction, bookingDetail, bookingList, bookingPay, bookingRefund, newBookingForm, newBookingSubmit } from './web/admin/bookings.ts';
+import { invoicingPage, invoicingSave } from './web/admin/salon-invoicing.ts';
 import { serviceForm, serviceSave, servicesPage, staffForm, staffSave, teamPage, timeOffAdd, timeOffDelete, timeOffPage } from './web/admin/catalog.ts';
 import { settingsPage, settingsSave, stripeOnboard, stripeReturn } from './web/admin/settings.ts';
 import { pageAdd, pageDelete, pageDeleteConfirm, pageMove, siteAdminPage, siteDiscard, sitePublish, siteRestore, siteSave } from './web/admin/site.ts';
@@ -85,6 +86,7 @@ const signup = new Router()
   .get('/verificar/:token', verifyEmail)
   .get('/termos', termsPage)
   .get('/robots.txt', platformRobotsTxt)
+  .get('/sitemap.xml', platformSitemapXml)
   .get('/_design', designGallery)
   .get('/dpa', dpaPage);
 
@@ -162,6 +164,8 @@ const site = new Router()
   .post('/admin/bookings/:id/action', a(bookingAction))
   .post('/admin/bookings/:id/pay', a(bookingPay))
   .post('/admin/bookings/:id/refund', o(bookingRefund))
+  .get('/admin/faturacao', o((ctx) => invoicingPage(ctx)))
+  .post('/admin/faturacao/:kind/:id', o(invoicingSave))
   .get('/admin/api/slots', a(adminSlots))
   .get('/admin/services', a(servicesPage))
   .get('/admin/services/new', o((ctx) => serviceForm(ctx)))

@@ -7,6 +7,7 @@ import { html, paragraphs, type SafeHtml } from '../../lib/html.ts';
 import { t, tb } from '../../lib/i18n.ts';
 import type { Renderer } from '../sections.ts';
 import { a, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, initials, list, nameOf, people, price, serviceGroups, title, tx, anyPortrait, phoneNav } from './shared.ts';
+import { categoryIndex } from './category-index.ts';
 import type { FamilyModule, Shell } from './index.ts';
 
 function nav(sh: Shell): SafeHtml {
@@ -56,10 +57,12 @@ const hero: Renderer = (s, rc) => {
 const services: Renderer = (s, rc, ids) => {
   const groups = serviceGroups(s, rc);
   if (!groups.length) return '';
+  const index = categoryIndex(s, rc, groups);
   const note = tx(s.data, 'note', rc.l);
   return html`<section class="f-sec et-services" id="${ids.anchor}" aria-labelledby="${ids.title}"><div class="wrap">
   <header class="et-head">${title(s, rc, ids, tb(rc.l, rc.tenant.business_type, 'services.title'))}${note ? html`<p data-mc-field="note">${note}</p>` : ''}</header>
-  <div class="et-index">${groups.map((g) => html`<section class="et-cat">
+  ${index.nav}
+  <div class="et-index">${groups.map((g, i) => html`<section class="et-cat"${index.target(i)}>
     ${g.name ? html`<h3>${g.name}</h3>` : ''}
     <ul>${g.items.map((sv) => {
       const desc = tx(sv as never, 'description', rc.l);

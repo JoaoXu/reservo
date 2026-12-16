@@ -8,6 +8,7 @@ import { t, tb } from '../../lib/i18n.ts';
 import type { Section } from '../../domain/sections.ts';
 import type { RenderCtx, Renderer } from '../sections.ts';
 import { a, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, initials, list, nameOf, people, phoneNav, price, serviceGroups, title, tx, type Ids } from './shared.ts';
+import { categoryIndex } from './category-index.ts';
 import type { FamilyModule, Shell } from './index.ts';
 
 function nav(sh: Shell): SafeHtml {
@@ -55,11 +56,12 @@ const hero: Renderer = (s, rc) => {
 const services: Renderer = (s, rc, ids) => {
   const groups = serviceGroups(s, rc);
   if (!groups.length) return '';
+  const index = categoryIndex(s, rc, groups);
   const note = tx(s.data, 'note', rc.l);
   return html`<section class="f-sec nr-services" id="${ids.anchor}" aria-labelledby="${ids.title}"><div class="wrap nr-split">
   <header class="nr-side">${title(s, rc, ids, tb(rc.l, rc.tenant.business_type, 'services.title'))}${note ? html`<p data-mc-field="note">${note}</p>` : ''}</header>
-  <div class="nr-menu">${groups.map((g) => html`
-    ${groups.length > 1 || g.name ? html`<h3 class="nr-cat">${g.name}</h3>` : ''}
+  <div class="nr-menu">${index.nav}${groups.map((g, i) => html`
+    ${groups.length > 1 || g.name ? html`<h3 class="nr-cat"${index.target(i)}>${g.name}</h3>` : ''}
     <ul>${g.items.map((sv) => {
       const desc = tx(sv as never, 'description', rc.l);
       return html`<li><a class="nr-row" href="${bookHref(sv.id)}" aria-label="${t(rc.l, 'services.book')}: ${nameOf(sv, rc.l)}">

@@ -1,0 +1,27 @@
+/* The strip at the top of a demo business's public pages (web/layout.ts).
+   Loaded last, on demo pages only. --ink, --paper and --line exist in every
+   direction and family, so the text always passes the contrast rules. It is
+   part of the page, never fixed: it scrolls away and covers nothing. */
+.demo-strip {
+  display: grid; align-content: center; box-sizing: border-box; min-height: 2.25rem;
+  padding: 7px max(var(--gutter), env(safe-area-inset-right)) 7px max(var(--gutter), env(safe-area-inset-left));
+  background: var(--paper); color: var(--ink); border-bottom: 1px solid var(--line);
+  /* Keep the notice from rewrapping when a tenant's webfont loads. */
+  font: 0.8125rem/1.5 system-ui, sans-serif; text-align: center;
+}
+.demo-strip p { margin: 0; text-wrap: balance; overflow-wrap: break-word; }
+.demo-strip strong { font-weight: 600; }
+/* The padding makes the link easier to tap without making the strip taller. */
+.demo-strip a { display: inline-block; margin-block: -6px; padding: 6px 4px; color: inherit; text-decoration: underline 1px; text-underline-offset: 3px; }
+.demo-strip a:hover { text-decoration-thickness: 2px; }
+.demo-strip a:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
+/* Noir lays its home header over the photograph, from the very top of the
+   page: start it where the strip (and any announcement) ends instead. */
+.demo-strip ~ .nr-nav { top: auto; }
+@media (min-width: 821px) {
+  /* Its booking button is fixed to the corner: keep it clear of the strip. */
+  .demo-strip ~ .nr-nav .nr-book { top: calc(2.25rem + 14px); }
+  /* The free times stay along the first screen's bottom edge. */
+  .demo-strip ~ main .nr-hero.has-photo { min-height: calc(100svh - 2.25rem); }
+}

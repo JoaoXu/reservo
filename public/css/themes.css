@@ -13,6 +13,9 @@
 
 .ed-themes { display: grid; gap: var(--mc-s-6); }
 .ed-themes section { display: grid; gap: var(--mc-s-3); }
+.th-look-head { display: flex; align-items: center; justify-content: space-between; gap: var(--mc-s-3); }
+.th-look-head h3 { margin: 0; min-width: 0; }
+.th-look-head .mc-btn { flex: none; min-height: 44px; }
 .th-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--mc-s-3); }
 .th-card { display: grid; grid-template-columns: 112px minmax(0, 1fr); border: 1px solid var(--mc-line); border-radius: var(--mc-r-md, 10px); overflow: hidden; background: var(--mc-paper); }
 .th-card.is-current { border-color: var(--mc-ink); box-shadow: inset 0 0 0 1px var(--mc-ink); }

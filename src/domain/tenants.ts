@@ -21,9 +21,9 @@ export interface TenantContent {
   address_private?: boolean;
 }
 
-/** The address the public site may show: none when it is given only to customers who book. */
+/** The address the public site may show: none for home visits or when it is given only to customers who book, even if one is saved. */
 export function publicAddress(c: TenantContent): { address: string; postal_code: string; map_url: string } {
-  return c.address_private ? { address: '', postal_code: '', map_url: '' } : { address: c.address ?? '', postal_code: c.postal_code ?? '', map_url: c.map_url ?? '' };
+  return c.address_private || c.mobile ? { address: '', postal_code: '', map_url: '' } : { address: c.address ?? '', postal_code: c.postal_code ?? '', map_url: c.map_url ?? '' };
 }
 
 export interface TenantTheme {

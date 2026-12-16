@@ -12,6 +12,7 @@ import {
   BookingError, bookingView, canCustomerCancel, checkManageToken, createBooking, getSlots,
   listServices, listStaff, paymentsForBooking, serviceStaffMap, type BookingView,
 } from '../domain/bookings.ts';
+import { homeVisitText } from '../domain/booking-location.ts';
 import { amountDue, onlinePaymentsOn, type PaymentRow } from '../domain/payments/index.ts';
 import { abandonCheckout, afterBookingCreated, cancelAndRefund, refreshPayment } from '../domain/events.ts';
 import { refundableCents, refundsForBooking, type RefundRow } from '../domain/payments/refunds.ts';
@@ -299,6 +300,7 @@ export async function manageBookingPage(ctx: Ctx): Promise<Reply> {
   if (b.status === 'pending_payment') return redirect(`/reserva/${b.ref}/pagamento?t=${encodeURIComponent(ctx.query.get('t') ?? '')}`);
   const token = ctx.query.get('t') ?? '';
   const c = tenant.content;
+  const where = homeVisitText(c, l) ?? (c.address ? `${tenant.name}, ${c.address}` : '');
   const titleKey: MsgKey = b.status === 'confirmed' ? 'booking.confirmed_title' : b.status === 'cancelled' ? 'booking.cancelled_title' : 'booking.completed_title';
   const canCancel = canCustomerCancel(tenant, b);
   const remaining = Math.max(0, b.price_cents - b.paid_cents);
@@ -321,7 +323,7 @@ export async function manageBookingPage(ctx: Ctx): Promise<Reply> {
         <div><dt>${tb(l, tenant.business_type, 'book.step_service')}</dt><dd>${lget({ name_pt: b.service_name_pt, name_en: b.service_name_en }, 'name', l)}, ${b.duration_min} ${t(l, 'services.min')}</dd></div>
         <div><dt>${t(l, 'booking.when')}</dt><dd>${whenLabel(ctx, b)}</dd></div>
         <div><dt>${t(l, 'booking.with')}</dt><dd>${b.staff_name}</dd></div>
-        ${c.address ? html`<div><dt>${t(l, 'booking.where')}</dt><dd>${tenant.name}, ${c.address}</dd></div>` : ''}
+        ${where ? html`<div><dt>${t(l, 'booking.where')}</dt><dd>${where}</dd></div>` : ''}
         ${b.paid_cents > 0 ? html`<div><dt>${t(l, 'booking.paid')}</dt><dd>${formatMoney(b.paid_cents, l)}</dd></div>` : ''}
         ${refunds.filter((r) => r.status !== 'canceled').map((r) => html`<div><dt>${t(l, 'booking.refund')}</dt><dd>${refundText(r)}</dd></div>`)}
         ${b.status === 'confirmed' && remaining > 0 ? html`<div><dt>${t(l, 'booking.due_on_day')}</dt><dd>${formatMoney(remaining, l)}</dd></div>` : ''}
@@ -359,6 +361,9 @@ export async function bookingIcs(ctx: Ctx): Promise<Reply> {
   const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const esc = (s: string) => s.replace(/[\\;,]/g, (m) => `\\${m}`).replace(/\n/g, '\\n');
   const title = `${lget({ name_pt: b.service_name_pt, name_en: b.service_name_en }, 'name', b.locale)} | ${tenant.name}`;
+  // Home visits have no LOCATION: calendar apps would offer directions to the
+  // business's address or the middle of the town. The description says it instead.
+  const visit = homeVisitText(tenant.content, b.locale);
   const ics = [
     'BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//${config.platformName}//PT`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     'BEGIN:VEVENT',
@@ -367,8 +372,8 @@ export async function bookingIcs(ctx: Ctx): Promise<Reply> {
     `DTSTART:${stamp(b.starts_at)}`,
     `DTEND:${stamp(b.ends_at)}`,
     `SUMMARY:${esc(title)}`,
-    `LOCATION:${esc([tenant.content.address, tenant.content.city].filter(Boolean).join(', '))}`,
-    `DESCRIPTION:${esc(`${b.staff_name}. ${b.ref}`)}`,
+    ...(visit ? [] : [`LOCATION:${esc([tenant.content.address, tenant.content.city].filter(Boolean).join(', '))}`]),
+    `DESCRIPTION:${esc(`${b.staff_name}. ${b.ref}${visit ? `\n${visit}` : ''}`)}`,
     'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', `DESCRIPTION:${esc(title)}`, 'END:VALARM',
     'END:VEVENT', 'END:VCALENDAR', '',
   ].join('\r\n');

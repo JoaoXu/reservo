@@ -126,6 +126,8 @@ async function sitePageFor(ctx: Ctx, slug: string): Promise<Reply> {
   // A page without a hero still needs a main heading.
   const main = page.slug && !hero ? html`<header class="section page-head"><h1 class="page-title">${pageTitle}</h1></header>${body}` : body;
 
+  // Revalidate HTML on every visit so reopening a site after publishing shows
+  // its new contact visibility and availability. Versioned assets stay cached.
   return htmlReply(sitePage(ctx, {
     title: page.slug ? `${pageTitle} | ${tenant.name}` : `${tenant.name}${where}`,
     description: intro || tagline,
@@ -141,7 +143,7 @@ async function sitePageFor(ctx: Ctx, slug: string): Promise<Reply> {
       imageFile: typeof hero?.data.photo === 'string' ? hero.data.photo : null,
       jsonLd: page.slug ? undefined : await businessJsonLd(tenant, typeof hero?.data.photo === 'string' ? hero.data.photo : null),
     },
-  }), 200, { 'cache-control': preview ? 'private, no-store' : 'private, max-age=60' });
+  }), 200, { 'cache-control': preview ? 'private, no-store' : 'private, no-cache' });
 }
 
 export function homePage(ctx: Ctx): Promise<Reply> {

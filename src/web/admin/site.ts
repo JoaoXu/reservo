@@ -13,6 +13,7 @@ import {
 import { PAGE_TEMPLATES, addPage, deletePage, movePage } from '../../domain/site-edit.ts';
 import { DIRECTIONS, DIRECTION_INFO, FONT_INFO, PALETTES, contrastProblems, directionOf, fontPairFor, type Direction } from '../../domain/design.ts';
 import { listMedia, ownFiles } from '../../domain/media.ts';
+import { instagramToSave } from '../contact.ts';
 import { mediaPicker } from './media.ts';
 import { adminPage, csrfField, fieldError, flashFrom, tr } from './layout.ts';
 
@@ -217,14 +218,15 @@ export function businessTab(ctx: Ctx, t: Tenant, errors: Record<string, string>,
       <label>${tr(l, 'Código postal', 'Postcode')}<input name="postal_code" value="${c.postal_code ?? ''}" maxlength="12"></label>
       <label>${tr(l, 'Localidade', 'Town')}<input name="city" value="${c.city ?? ''}" maxlength="60"></label>
     </div>
-    <label class="check"><input type="checkbox" name="address_private" ${c.address_private ? 'checked' : ''}> ${tr(l, 'Morada só para quem marca: não aparece no site, segue com a confirmação da marcação', 'Address only for customers who book: not on the site, sent with the booking confirmation')}</label>
-    <label class="check"><input type="checkbox" name="mobile" ${c.mobile ? 'checked' : ''}> ${tr(l, 'Atendo ao domicílio: sem morada, o site diz que vai a casa dos clientes', 'I work at customers’ homes: with no address, the site says you come to them')}</label>
-    <label>${tr(l, 'Link do Google Maps', 'Google Maps link')}<input name="map_url" type="url" value="${c.map_url ?? ''}">${fieldError(errors, 'map_url', l)}</label>
+    <label class="check"><input type="checkbox" name="address_private" ${c.address_private ? 'checked' : ''}> ${tr(l, 'Mostrar a morada só a quem marca. Não aparece no site, mas segue com a confirmação', 'Share the address only with customers who book. It’s not on the site, but comes with the confirmation')}</label>
+    <label class="check"><input type="checkbox" name="mobile" ${c.mobile ? 'checked' : ''}> ${tr(l, 'Atendo ao domicílio. O site diz que vai a casa dos clientes e não mostra a morada', 'I work at customers’ homes. The site says you come to them and doesn’t show the address')}</label>
+    <p class="muted">${tr(l, 'Com qualquer uma destas opções, o site mostra só a localidade, sem rua, código postal nem mapa.', 'With either option, the site shows only the town, with no street, postcode or map.')}</p>
+    <label>${tr(l, 'Link do Google Maps (opcional)', 'Google Maps link (optional)')}<input name="map_url" type="url" value="${c.map_url ?? ''}"><small>${tr(l, 'Se deixar vazio, o site usa a sua morada, desde que seja pública e esteja completa.', 'If you leave this empty, the site uses your address, as long as it’s public and complete.')}</small>${fieldError(errors, 'map_url', l)}</label>
     <div class="row">
       <label>${tr(l, 'Telefone', 'Phone')}<input name="phone" value="${c.phone ?? ''}" maxlength="30"></label>
       <label>WhatsApp<input name="whatsapp" value="${c.whatsapp ?? ''}" maxlength="30">${fieldError(errors, 'whatsapp', l)}</label>
       <label>Email<input name="email" type="email" value="${c.email ?? ''}">${fieldError(errors, 'email', l)}</label>
-      <label>Instagram<input name="instagram" value="${c.instagram ?? ''}" maxlength="40" placeholder="@"></label>
+      <label>Instagram<input name="instagram" value="${c.instagram ?? ''}" maxlength="200" placeholder="@" autocapitalize="off" spellcheck="false"><small>${tr(l, 'Escreva o seu @nome ou cole o link do perfil.', 'Type your @name or paste your profile link.')}</small>${fieldError(errors, 'instagram', l)}</label>
     </div>
     <div class="row">
       <label>${tr(l, 'Nome legal (para o rodapé e privacidade)', 'Legal name (footer and privacy)')}<input name="legal_name" value="${c.legal_name ?? ''}" maxlength="120"></label>
@@ -265,10 +267,15 @@ export async function siteSave(ctx: Ctx): Promise<Reply> {
   if (tab === 'business') {
     const name = str(body, 'name', errs, { max: 80 });
     const content: Record<string, string | boolean> = {};
-    for (const [k, max] of [['address', 120], ['postal_code', 12], ['city', 60], ['phone', 30], ['instagram', 40],
+    for (const [k, max] of [['address', 120], ['postal_code', 12], ['city', 60], ['phone', 30],
       ['legal_name', 120], ['nif', 12], ['policy_pt', 2000], ['policy_en', 2000]] as const) {
       content[k] = str(body, k, errs, { max, required: false });
     }
+    // Stored as «@nome», whatever form it was pasted in.
+    const instagram = str(body, 'instagram', errs, { max: 200, required: false });
+    const keep = instagramToSave(instagram, (await editorState(ctx)).t.content.instagram);
+    if (keep === null) errs.add('instagram', 'invalid');
+    content.instagram = keep ?? '';
     content.map_url = httpUrl(body, 'map_url', errs) ?? '';
     content.mobile = body.mobile === 'on';
     content.address_private = body.address_private === 'on';

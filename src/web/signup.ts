@@ -3,8 +3,9 @@
 // (confirm the email), /termos and /dpa.
 //
 // The sign-up asks for the email first, then the business in five fields, then
-// shows three proposals of the person's own site. A checklist follows
-// (services, team and hours, photos, where they work) and then publishing.
+// shows the person's own site in the styles to pick from. A checklist to review
+// follows (services, team and hours, photos, where they work), and then a page
+// of its own to choose the address, accept the terms and publish.
 // Every page is a plain form that works without JavaScript. Progress lives in
 // a server-side draft found through an HttpOnly cookie; the emailed link
 // /criar/continuar/<token> brings it back in any other browser, which is what
@@ -43,15 +44,18 @@ import { ASSET_VERSION } from './layout.ts';
 import { mark } from './brand.ts';
 
 const COOKIE = SIGNUP_COOKIE;
-/** The four stages shown at the top. The checklist's pages belong to the fourth. */
-const STAGES = [['Email', 'Email'], ['O negócio', 'Your business'], ['Estilo', 'Style'], ['Falta pouco', 'Almost there']] as const;
+/**
+ * The steps shown at the top, short enough for a phone. The checklist's pages belong to the fourth (review);
+ * the fifth is the publish page, where the site really goes online. A draft's own stages are still 1 to 4.
+ */
+const STEPS = [['Email', 'Email'], ['Negócio', 'Business'], ['Estilo', 'Style'], ['Rever', 'Review'], ['Publicar', 'Publish']] as const;
 type Page = 1 | 2 | 3 | 4 | ChecklistItem | 'publicar';
 const NAMED = [...CHECKLIST, 'publicar'] as const;
 const WEEKDAYS: [number, string, string][] = [[1, 'Segunda', 'Monday'], [2, 'Terça', 'Tuesday'], [3, 'Quarta', 'Wednesday'], [4, 'Quinta', 'Thursday'], [5, 'Sexta', 'Friday'], [6, 'Sábado', 'Saturday'], [0, 'Domingo', 'Sunday']];
 const MAX_PEOPLE = 8, MAX_SERVICES = 25, MAX_PHOTOS = 8;
 
 /** A page on the platform domain. `wizard` pages use the platform design system on top of the dashboard's forms. */
-export function platformPage(ctx: Ctx, o: { title: string; body: SafeHtml; status?: number; scripts?: string[]; headers?: Record<string, string>; nav?: SafeHtml; noindex?: boolean; home?: string; wizard?: boolean }): Reply {
+export function platformPage(ctx: Ctx, o: { title: string; body: SafeHtml; status?: number; scripts?: string[]; headers?: Record<string, string>; nav?: SafeHtml; noindex?: boolean; home?: string; wizard?: boolean; languageSwitch?: SafeHtml }): Reply {
   const l = ctx.locale;
   const other = l === 'pt' ? 'en' : 'pt';
   const languageQuery = new URLSearchParams(ctx.query);
@@ -71,7 +75,7 @@ ${o.wizard ? html`<link rel="preload" href="/static/fonts/instrument-sans.woff2"
 </head>
 <body class="admin platform${o.wizard ? ' wizard' : ''}">
 <header class="platform-bar"><a class="platform-name" href="${o.home ?? '/'}">${o.wizard ? html`${mark()} ` : ''}${config.platformName}</a>
-  <nav>${o.nav ?? html`<a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>`} <a href="?${languageQuery.toString()}" hreflang="${other}">${other === 'en' ? 'English' : 'Português'}</a></nav></header>
+  <nav>${o.nav ?? html`<a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>`} ${o.languageSwitch ?? html`<a href="?${languageQuery.toString()}" hreflang="${other}">${other === 'en' ? 'English' : 'Português'}</a>`}</nav></header>
 <main class="platform-main" id="main">${o.body}</main>
 ${(o.scripts ?? []).map((src) => html`<script src="${src}?v=${ASSET_VERSION}" defer></script>`)}
 </body>
@@ -85,8 +89,8 @@ function stage(page: Page): 1 | 2 | 3 | 4 {
 
 function progress(ctx: Ctx, page: Page, reached: number): SafeHtml {
   const l = ctx.locale;
-  const now = stage(page);
-  return html`<ol class="wizard-steps" aria-label="${tr(l, 'Passos', 'Steps')}">${STAGES.map(([pt, en], i) => {
+  const now = page === 'publicar' ? 5 : stage(page);
+  return html`<ol class="wizard-steps" aria-label="${tr(l, 'Passos', 'Steps')}">${STEPS.map(([pt, en], i) => {
     const n = i + 1;
     const label = html`<span class="n">${n}</span><span class="t">${tr(l, pt, en)}</span>`;
     return html`<li ${n === now ? html`aria-current="step"` : ''} class="${n < now || n <= reached ? 'done' : ''}">${n <= reached && n !== now ? html`<a href="/criar/${n}">${label}</a>` : label}</li>`;
@@ -116,12 +120,12 @@ const STAGE_TITLES: Record<1 | 2 | 3 | 4, [string, string]> = {
   1: ['Comece pelo seu email', 'Start with your email'],
   2: ['O seu negócio', 'Your business'],
   3: ['Escolha um começo', 'Pick a starting point'],
-  4: ['Falta pouco', 'Almost there'],
+  4: ['Reveja o seu site', 'Review your site'],
 };
 const titleOf = (page: Page): [string, string] => (typeof page === 'number' ? STAGE_TITLES[page] : PAGE_TITLES[page]);
 
 /** One page of the sign-up: progress, title, its form and the buttons. */
-function stepPage(ctx: Ctx, d: Draft | null, page: Page, inner: SafeHtml, opts: { errors?: Record<string, string>; multipart?: boolean; submit?: string; scripts?: string[]; intro?: SafeHtml | string; notice?: SafeHtml | ''; back?: string; status?: number; actionQuery?: string } = {}): Reply {
+function stepPage(ctx: Ctx, d: Draft | null, page: Page, inner: SafeHtml, opts: { errors?: Record<string, string>; multipart?: boolean; submit?: string; scripts?: string[]; intro?: SafeHtml | string; notice?: SafeHtml | ''; back?: string; status?: number; actionQuery?: string; languageSwitch?: SafeHtml } = {}): Reply {
   const l = ctx.locale;
   const errors = opts.errors ?? {};
   const [pt, en] = titleOf(page);
@@ -135,12 +139,12 @@ function stepPage(ctx: Ctx, d: Draft | null, page: Page, inner: SafeHtml, opts: 
   <form method="post" action="/criar/${page}${opts.actionQuery ?? ''}" class="form wizard-form" ${opts.multipart ? raw('enctype="multipart/form-data"') : ''}>
     ${inner}
     <p class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></p>
-    <div class="sticky-actions">
+    <div class="sticky-actions${page === 'publicar' ? ' is-static' : ''}">
       <button class="mc-btn mc-btn-lg" type="submit">${opts.submit ?? tr(l, 'Continuar', 'Continue')}</button>
       ${back ? html`<a class="mc-btn mc-btn-quiet" href="${back}">${tr(l, 'Voltar', 'Back')}</a>` : ''}
     </div>
   </form>`;
-  return platformPage(ctx, { title: tr(l, pt, en), body, status: opts.status ?? (Object.keys(errors).length ? 422 : 200), scripts: opts.scripts, wizard: true, noindex: true });
+  return platformPage(ctx, { title: tr(l, pt, en), body, status: opts.status ?? (Object.keys(errors).length ? 422 : 200), scripts: opts.scripts, wizard: true, noindex: true, languageSwitch: opts.languageSwitch });
 }
 
 // --- Entry points --------------------------------------------------------------------
@@ -176,6 +180,8 @@ function pageOf(v: string): Page | null {
 }
 
 export async function signupStep(ctx: Ctx, errors: Record<string, string> = {}, values?: Record<string, unknown>): Promise<Reply> {
+  // The home page posts here; opening the address again (a bookmark, the address bar) just starts or resumes.
+  if (ctx.params.step === 'inicio') return redirect('/criar', 302);
   const page = pageOf(ctx.params.step);
   if (!page) throw new HttpError(404, 'Not found');
   const d = await findDraft(ctx.cookies[COOKIE]);
@@ -297,14 +303,24 @@ const tick = (d: Draft, item: ChecklistItem): ChecklistItem[] => [...new Set([..
 function stepEmail(ctx: Ctx, d: Draft | null, errors: Record<string, string>, values?: Record<string, unknown>): Reply {
   const l = ctx.locale;
   const value = String(values?.email ?? d?.email ?? '');
+  const brief = String(values?.brief ?? d?.data.brief ?? '');
+  // The text written on the home page: shown, so nobody wonders whether to write it again. It is edited on the next page.
+  const showBrief = config.siteFamiliesEnabled && !!brief.trim();
+  // Until the email is in, that text lives only in this form: changing language posts it again instead of losing it.
+  const other = l === 'pt' ? 'en' : 'pt';
+  const languageSwitch = showBrief && brief !== d?.data.brief
+    ? html`<form class="language-switch" method="post" action="/criar/inicio?lang=${other}"><input type="hidden" name="brief" value="${brief}"><button class="linklike">${other === 'en' ? 'English' : 'Português'}</button></form>`
+    : undefined;
   const inner = html`
-    <input type="hidden" name="brief" value="${String(values?.brief ?? d?.data.brief ?? '')}">
+    <input type="hidden" name="brief" value="${brief}">
     <label>Email<input name="email" type="email" value="${value}" required autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false">${fieldErr(ctx, errors, 'email')}
       <small>${tr(l, 'Para entrar no painel e receber as marcações. Enviamos-lhe já um link para continuar noutro telemóvel ou computador.', 'To sign in to the dashboard and get bookings. We email you a link right away to carry on on another phone or computer.')}</small></label>`;
   return stepPage(ctx, d, 1, inner, {
-    errors,
+    errors, languageSwitch,
     intro: tr(l, 'Em poucos minutos tem um site com marcações online, feito com o que nos contar. Pode mudar tudo depois.', 'In a few minutes you’ll have a website with online booking, made from what you tell us. You can change everything later.'),
-    notice: html`<p class="mc-hint wizard-aside">${tr(l, 'Já tem um site connosco?', 'Already have a site with us?')} <a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a></p>`,
+    notice: html`${showBrief ? html`<div class="mc-notice brief-kept"><div>
+        <p><strong>${tr(l, 'Já temos o seu texto.', 'We have your text.')}</strong> ${tr(l, 'Não precisa de o escrever outra vez; pode alterá-lo no próximo passo.', 'No need to write it again; you can edit it in the next step.')}</p>
+        <blockquote>${brief}</blockquote></div></div>` : ''}<p class="mc-hint wizard-aside">${tr(l, 'Já tem um site connosco?', 'Already have a site with us?')} <a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a></p>`,
   });
 }
 
@@ -343,7 +359,9 @@ function stepBusiness(ctx: Ctx, d: Draft, errors: Record<string, string>, values
     <label>${tr(l, 'Telefone para os clientes', 'Phone for customers')}<input name="phone" value="${v('phone')}" type="tel" required autocomplete="tel">${fieldErr(ctx, errors, 'phone')}</label>
     <label class="check"><input type="checkbox" name="whatsapp_same" ${sameWa ? 'checked' : ''}> ${tr(l, 'Também é o meu WhatsApp', 'It’s my WhatsApp too')}</label>
     <label class="wa-other">${tr(l, 'WhatsApp, se for outro número', 'WhatsApp, if it’s another number')}<input name="whatsapp" value="${sameWa ? '' : v('whatsapp')}" type="tel" autocomplete="tel">${fieldErr(ctx, errors, 'whatsapp')}</label>`;
-  return stepPage(ctx, d, 2, inner, { errors, submit: tr(l, 'Ver o meu site', 'See my site'), intro: tr(l, 'Com isto fazemos três propostas do seu site. A morada e o resto vêm depois.', 'With this we make three proposals of your site. The address and the rest come later.') });
+  return stepPage(ctx, d, 2, inner, { errors, submit: tr(l, 'Ver o meu site', 'See my site'), intro: config.siteFamiliesEnabled
+    ? tr(l, 'A seguir vê o seu site já com estes dados e escolhe o estilo e as cores. A morada, os preços e a equipa vêm depois.', 'Next you see your site with these details and pick its style and colours. The address, prices and team come later.')
+    : tr(l, 'Com isto fazemos três propostas do seu site. A morada e o resto vêm depois.', 'With this we make three proposals of your site. The address and the rest come later.') });
 }
 
 // --- 3: three proposals -------------------------------------------------------------------
@@ -495,7 +513,7 @@ function stepChecklist(ctx: Ctx, d: Draft): Reply {
   const ok = ctx.query.get('ok');
   const body = html`${progress(ctx, 4, d.step)}
   <h1 class="mc-h1">${tr(l, STAGE_TITLES[4][0], STAGE_TITLES[4][1])}</h1>
-  <p class="wizard-intro">${tr(l, 'Preenchemos o que é habitual na sua área. Reveja o que quiser e publique: tudo continua a poder mudar no painel.', 'We filled in what’s usual in your trade. Review what you like and publish: everything can still change in the dashboard.')}</p>
+  <p class="wizard-intro">${tr(l, 'Preenchemos o que é habitual na sua área. Reveja o que quiser: tudo continua a poder mudar no painel.', 'We filled in what’s usual in your trade. Review what you like: everything can still change in the dashboard.')}</p>
   ${ok && (CHECKLIST as readonly string[]).includes(ok) ? html`<p class="mc-notice" role="status">${tr(l, `Guardado: ${PAGE_TITLES[ok as ChecklistItem][0].toLowerCase()}.`, `Saved: ${PAGE_TITLES[ok as ChecklistItem][1].toLowerCase()}.`)}</p>` : ''}
   ${blocked ? html`<p class="flash flash-error" role="alert">${gapText(l, gaps)} ${tr(l, 'Antes de publicar, diga quem faz cada serviço em', 'Before publishing, say who does each service under')} <a href="/criar/equipa">${tr(l, PAGE_TITLES.equipa[0], PAGE_TITLES.equipa[1])}</a>${gaps.unassigned.length ? html`, ${tr(l, 'ou tire o que já não faz em', 'or remove what you no longer offer under')} <a href="/criar/servicos">${tr(l, PAGE_TITLES.servicos[0], PAGE_TITLES.servicos[1])}</a>` : ''}.</p>` : ''}
   <ul class="signup-checklist">${items.map((it) => html`<li class="${done.has(it.key) ? 'is-done' : ''}">
@@ -510,8 +528,11 @@ function stepChecklist(ctx: Ctx, d: Draft): Reply {
       <span class="check-state">${tr(l, 'Mudar', 'Change')}</span>
     </a></li>
   </ul>
-  <div class="sticky-actions checklist-actions">
-    <a class="mc-btn mc-btn-lg" href="/criar/publicar">${tr(l, 'Publicar o meu site', 'Publish my site')}</a>
+  ${blocked ? '' : html`<p class="mc-hint checklist-next">${tr(l, 'O site ainda não fica online. No próximo passo escolhe o endereço e confirma a publicação.', 'Your site doesn’t go online yet. In the next step you choose its address and confirm.')}</p>`}
+  <div class="sticky-actions is-static checklist-actions">
+    ${blocked
+      ? html`<a class="mc-btn mc-btn-lg" href="/criar/equipa">${tr(l, 'Corrigir equipa e horário', 'Fix team and hours')}</a>`
+      : html`<a class="mc-btn mc-btn-lg" href="/criar/publicar">${tr(l, 'Escolher o endereço', 'Choose the address')}</a>`}
     <a class="mc-btn mc-btn-secondary" href="/criar/previa">${tr(l, 'Ver o meu site', 'See my site')}</a>
   </div>`;
   return platformPage(ctx, { title: tr(l, STAGE_TITLES[4][0], STAGE_TITLES[4][1]), body, wizard: true, noindex: true });

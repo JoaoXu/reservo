@@ -1,5 +1,9 @@
 # Next steps
 
+## 16 December 2026 · Product and billing readiness
+
+See the [product review](product-review-2026-12.md) for the updated release checklist and evidence. Earlier snapshots below are historical. The manual salon queue requires migration 026. Keep paid checkout and fiscal issuance off pending identity and fiscal verification.
+
 Prioritised 31 Oct 2026. Status and known issues are in
 [PROJECT_STATUS.md](PROJECT_STATUS.md). Items marked **founder** need the
 founder (an account, a decision or a click). The rest is code or Terraform

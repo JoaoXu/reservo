@@ -26,7 +26,7 @@ const STATUS: Record<string, [string, string]> = {
   completed: ['Concluída', 'Completed'],
   no_show: ['Faltou', 'No-show'],
 };
-const METHOD: Record<string, [string, string]> = {
+export const METHOD: Record<string, [string, string]> = {
   online: ['Pagamento online', 'Online payment'], mbway: ['MB WAY', 'MB WAY'], multibanco: ['Multibanco', 'Multibanco'], card: ['Cartão online', 'Card online'],
   cash: ['Numerário', 'Cash'], card_terminal: ['Terminal (TPA)', 'Card terminal'], transfer: ['Transferência', 'Bank transfer'],
 };
@@ -34,12 +34,12 @@ const PSTATUS: Record<string, [string, string]> = {
   pending: ['Pendente', 'Pending'], paid: ['Pago', 'Paid'], failed: ['Falhou', 'Failed'], expired: ['Expirou', 'Expired'], refunded: ['Devolvido', 'Refunded'],
 };
 
-function statusBadge(status: string, l: Locale): SafeHtml {
+export function statusBadge(status: string, l: Locale): SafeHtml {
   const s = STATUS[status] ?? [status, status];
   return html`<span class="badge badge-${status}">${tr(l, s[0], s[1])}</span>`;
 }
 
-function serviceName(b: { service_name_pt: string; service_name_en: string }, l: Locale): string {
+export function serviceName(b: { service_name_pt: string; service_name_en: string }, l: Locale): string {
   return loc({ name_pt: b.service_name_pt, name_en: b.service_name_en }, 'name', l);
 }
 
@@ -214,6 +214,7 @@ export async function bookingList(ctx: Ctx): Promise<Reply> {
   ];
   const body = html`
 <header class="adm-head"><h1>${tr(l, 'Marcações', 'Bookings')}</h1>
+  ${ctx.session!.role === 'owner' && !ctx.session!.impersonatedBy ? html`<a class="btn btn-quiet" href="/admin/faturacao">${tr(l, 'Faturação externa', 'External invoicing')}</a>` : ''}
   <a class="btn" href="/admin/bookings/new">${tr(l, 'Nova marcação', 'New booking')}</a></header>
 <nav class="tabs booking-tabs" aria-label="${tr(l, 'Filtro', 'Filter')}">
   ${tabs.map(([k, pt, en]) => html`<a href="${listUrl(k)}" ${view === k ? html`aria-current="page"` : ''}>${tr(l, pt, en)}</a>`)}
@@ -343,6 +344,7 @@ export async function bookingDetail(ctx: Ctx): Promise<Reply> {
         <button class="btn btn-quiet" type="submit">${tr(l, 'Devolver', 'Refund')}</button>
       </form>` : ''}
     </li>`)}</ul>` : html`<p class="muted">${tr(l, 'Ainda sem pagamentos.', 'No payments yet.')}</p>`}
+    ${ctx.session!.role === 'owner' && !ctx.session!.impersonatedBy ? html`<p class="actions-row"><a class="btn btn-quiet" href="/admin/faturacao?booking=${b.id}">${tr(l, 'Faturação externa desta marcação', 'External invoicing for this booking')}</a></p>` : ''}
   </section>
   ${messages.length ? html`<section class="panel">
     <h2>${tr(l, 'Mensagens ao cliente', 'Customer messages')}</h2>

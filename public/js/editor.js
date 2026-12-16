@@ -272,6 +272,15 @@
   all('[data-tab][role="tab"]').forEach(function (b) {
     b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); if (b.getAttribute('data-tab') === 'sections') select('', false); if (phone.matches) sheet('open'); });
   });
+  // «Ver temas»: bring the suggestions under the sticky tabs. Only the panel scrolls.
+  var browse = q('[data-browse-themes]'), picks = q('#th-pick-h');
+  if (browse && picks) browse.addEventListener('click', function () {
+    picks.focus({ preventScroll: true });
+    panel.scrollTo({
+      top: panel.scrollTop + picks.getBoundingClientRect().top - q('.ed-tabs').getBoundingClientRect().bottom - 12,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    });
+  });
   var grip = q('.ed-grip');
   if (grip) grip.addEventListener('click', function () { sheet(body.getAttribute('data-sheet') === 'open' ? 'peek' : 'open'); });
 

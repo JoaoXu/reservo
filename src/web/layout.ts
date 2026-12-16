@@ -7,6 +7,7 @@ import type { Ctx } from '../http/core.ts';
 import { publicAddress, type SiteConfig, type Tenant } from '../domain/tenants.ts';
 import { homeHas, siteOf } from '../domain/sites.ts';
 import { contrast, type FontPair } from '../domain/design.ts';
+import { platformHomeUrl } from '../domain/legal.ts';
 import { mediaUrl } from '../domain/media.ts';
 import { indexable, seoHead, type SeoInfo } from './seo.ts';
 import { config } from '../config.ts';
@@ -17,7 +18,24 @@ function platformHome(): string {
   return `${local ? 'http' : 'https'}://app.${config.platformDomain}${local ? `:${config.port}` : ''}/criar`;
 }
 
-export const ASSET_VERSION = '40';
+export const ASSET_VERSION = '41';
+
+/**
+ * The strip at the top of a demo business's public pages: the business is
+ * fictional and nothing is charged. Not on drafts, the editor's frame or
+ * sign-up previews, which have their own bars. Its stylesheet comes last in
+ * the head, so it can move a header laid over the page's top edge below it.
+ */
+function demoStrip(ctx: Ctx, opts: PageOpts): { css: SafeHtml; strip: SafeHtml } | null {
+  if (ctx.tenant?.status !== 'demo' || opts.preview || opts.editing || opts.embeddedProposal) return null;
+  const en = ctx.locale === 'en';
+  return {
+    css: html`<link rel="stylesheet" href="/static/css/demo.css?v=${ASSET_VERSION}">`,
+    strip: html`<aside class="demo-strip" aria-label="${en ? 'Demo' : 'Demonstração'}"><p><strong>${en ? 'Demo.' : 'Demonstração.'}</strong> ${en
+      ? 'This business is fictional. Use made-up details. No real payment is taken.'
+      : 'Este negócio é fictício. Use dados inventados. Nenhum pagamento é real.'} <a href="${platformHomeUrl()}/?lang=${ctx.locale}">${en ? 'Back to' : 'Voltar a'} ${config.platformName}</a></p></aside>`,
+  };
+}
 
 const DEFAULT_THEME = { ink: '#1d3a35', paper: '#eef2ee', accent: '#7a4e63', soft: '#dfe7e1' };
 
@@ -129,6 +147,7 @@ function familySitePage(ctx: Ctx, opts: PageOpts, tenant: Tenant, site: SiteConf
   const mod = familyModule(design.family);
   const sections = opts.bodyClass === 'home' || opts.bodyClass === 'page';
   const c = tenant.content;
+  const demo = demoStrip(ctx, opts);
   const at = contact({ tenant, l });
   const link = (href: string, label: string, external = false) => ({ href, label, external });
   const shell: Shell = {
@@ -163,6 +182,7 @@ ${familyFontFiles(design).map((f) => html`<link rel="preload" href="${f}" as="fo
 ${sections ? '' : html`<link rel="stylesheet" href="/static/css/site/base.css?v=${ASSET_VERSION}">`}
 <link rel="stylesheet" href="/static/css/families/core.css?v=${ASSET_VERSION}">
 <link rel="stylesheet" href="/static/css/families/${design.family}.css?v=${ASSET_VERSION}">
+${demo?.css ?? ''}
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 ${opts.editing ? html`<link rel="stylesheet" href="/static/css/editor-frame.css?v=${ASSET_VERSION}">` : ''}
 ${raw(`<style id="family-design" nonce="${ctx.nonce}">${familyTokensCss(design)}</style><style nonce="${ctx.nonce}">:root{--name-n:${Math.max(4, [...tenant.name].length)}}${opts.css ?? ''}</style>`)}
@@ -170,6 +190,7 @@ ${raw(`<style id="family-design" nonce="${ctx.nonce}">${familyTokensCss(design)}
 <body class="${opts.bodyClass ?? ''} fam fam-${design.family}${sections ? ' fam-page' : ''}">
 <a class="skip" href="#main">${l === 'en' ? 'Skip to content' : 'Saltar para o conteúdo'}</a>
 ${opts.preview && !opts.editing ? html`<div class="preview-bar" role="status">${t(l, 'site.preview_banner')} <a href="/admin/site">${t(l, 'site.preview_back')}</a></div>` : ''}
+${demo?.strip ?? ''}
 ${opts.banner ?? ''}
 ${mod.nav(shell)}
 <main id="main">
@@ -191,6 +212,7 @@ export function sitePage(ctx: Ctx, opts: PageOpts): SafeHtml {
   const site = siteOf(tenant);
   if (site.design.family) return familySitePage(ctx, opts, tenant, site);
   const font = site.design.font;
+  const demo = demoStrip(ctx, opts);
   const navPages = site.pages.filter((p) => p.slug && p.show_in_nav);
   return html`<!doctype html>
 <html lang="${l === 'en' ? 'en' : 'pt-PT'}">
@@ -205,6 +227,7 @@ ${opts.seo && !opts.preview ? seoHead(ctx, tenant, opts.seo, opts.title, opts.de
 ${FONT_PAIRS_CSS[font].files.map((f) => html`<link rel="preload" href="${f}" as="font" type="font/${f.endsWith('2') ? 'woff2' : 'woff'}" crossorigin>`)}
 <link rel="stylesheet" href="/static/css/site/base.css?v=${ASSET_VERSION}">
 <link rel="stylesheet" href="/static/css/site/${site.design.direction}.css?v=${ASSET_VERSION}">
+${demo?.css ?? ''}
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 ${opts.editing ? html`<link rel="stylesheet" href="/static/css/editor-frame.css?v=${ASSET_VERSION}">` : ''}
 ${themeStyle(tenant, ctx.nonce, opts.css)}
@@ -212,6 +235,7 @@ ${themeStyle(tenant, ctx.nonce, opts.css)}
 <body class="${opts.bodyClass ?? ''} dir-${site.design.direction} font-${font}">
 <a class="skip" href="#main">${l === 'en' ? 'Skip to content' : 'Saltar para o conteúdo'}</a>
 ${opts.preview && !opts.editing ? html`<div class="preview-bar" role="status">${t(l, 'site.preview_banner')} <a href="/admin/site">${t(l, 'site.preview_back')}</a></div>` : ''}
+${demo?.strip ?? ''}
 ${opts.banner ?? ''}
 <header class="topbar">
   <a class="wordmark" href="/">${logo ? html`<img src="${logo}" alt="${tenant.name}">` : tenant.name}</a>

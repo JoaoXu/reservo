@@ -14,13 +14,39 @@ body.wizard { background: var(--mc-paper); color: var(--mc-ink); font-family: va
 .wizard .form select { min-height: 48px; }
 .wizard-intro { margin: 0 0 var(--mc-s-6); max-width: 60ch; color: var(--mc-ink-2); font-size: var(--mc-t-16); line-height: 1.5; }
 .wizard-aside { margin-top: var(--mc-s-4); }
-.wizard .wizard-steps { grid-template-columns: repeat(4, 1fr); }
+/* Steps: the bar sits on top of its label, and a link covers both (44 px tall). Labels show on phones too. */
+.wizard .wizard-steps { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.wizard .wizard-steps li { position: relative; display: block; min-height: 44px; padding-top: 10px; line-height: 1.3; }
+.wizard .wizard-steps li::before { position: absolute; inset: 0 0 auto; pointer-events: none; }
+.wizard .wizard-steps a { display: block; min-height: 44px; margin-top: -10px; padding-top: 10px; }
+.wizard .wizard-steps .t { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
+.wizard:has(.creator) .wizard-steps a:focus-visible { outline-color: #7bbdff; }
+@media (max-width: 560px) {
+  .wizard .wizard-steps { gap: 4px; margin-bottom: var(--mc-s-3); }
+  .wizard .wizard-steps li { font-size: var(--mc-t-12); }
+}
 .wizard .wizard-steps li.done::before { background: var(--mc-ink-3); }
 .wizard .wizard-steps li[aria-current="step"]::before { background: var(--mc-ink); }
 .wizard .wizard-form { gap: var(--mc-s-4); }
-.wizard .sticky-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mc-s-2); padding: var(--mc-s-3) 0; background: var(--mc-paper); }
-.wizard .sticky-actions .mc-btn-lg { flex: 1 1 14rem; }
+.wizard .sticky-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mc-s-2); padding: var(--mc-s-3) 0 calc(var(--mc-s-3) + env(safe-area-inset-bottom, 0px)); background: var(--mc-paper); }
+.wizard .sticky-actions .mc-btn-lg { flex: 1 1 10rem; }
+/* Review and publish: the buttons come after what there is to read and accept, never over it. */
+.wizard .sticky-actions.is-static { position: static; }
+/* A short screen (a small phone, or one on its side) has no room to spare for a fixed row. */
+@media (max-height: 600px) { .wizard .sticky-actions { position: static; } }
+/* Elsewhere, a field reached by keyboard or by its error stops above the row. */
+html.mc:has(.wizard-form .sticky-actions:not(.is-static)) { scroll-padding-bottom: 96px; }
 .wizard small, .wizard .mc-hint { color: var(--mc-ink-2); }
+
+/* Step 1: the text written on the home page */
+.wizard .brief-kept > div { min-width: 0; }
+.wizard .brief-kept p { margin: 0; }
+.wizard .brief-kept blockquote {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  margin: var(--mc-s-2) 0 0; color: var(--mc-ink-2); overflow-wrap: anywhere;
+}
+.language-switch { display: inline; margin: 0; }
+.language-switch .linklike { color: var(--mc-accent); text-underline-offset: 0.18em; }
 
 /* Step 2: WhatsApp asks for another number only when it isn't the same one */
 .wizard-form:has(input[name="whatsapp_same"]:checked) .wa-other { display: none; }
@@ -61,6 +87,8 @@ body.wizard { background: var(--mc-paper); color: var(--mc-ink); font-family: va
 .check-text span { color: var(--mc-ink-2); font-size: var(--mc-t-14); overflow-wrap: anywhere; }
 .check-state { color: var(--mc-ink-2); font-size: var(--mc-t-13); white-space: nowrap; }
 .signup-checklist li:not(.is-done) .check-state { color: var(--mc-ink); font-weight: 600; }
+.wizard .checklist-next { margin: 0; }
+@media (max-width: 560px) { .checklist-actions .mc-btn { flex: 1 1 100%; } }
 
 /* Services: paste a price list */
 .paste { padding: var(--mc-s-3) var(--mc-s-4); background: #fff; border: 1px dashed var(--mc-line-strong); border-radius: var(--mc-r-panel); }

@@ -10,6 +10,7 @@ import { mediaSrcset, mediaUrl, type Media } from '../domain/media.ts';
 import type { Service, Staff } from '../domain/bookings.ts';
 import { publicAddress, type Page, type SiteConfig, type Tenant } from '../domain/tenants.ts';
 import { youtubeId, type Obj, type Section } from '../domain/sections.ts';
+import { instagramLink, mapLink } from './contact.ts';
 import { displayPhone, whatsappLink } from './layout.ts';
 import { familyRenderers } from './families/index.ts';
 
@@ -282,6 +283,7 @@ ${photo ? html`<figure class="cover">${photo}</figure>` : ''}
     const { tenant, l } = rc;
     const c = { ...tenant.content, ...publicAddress(tenant.content) };
     const wa = whatsappLink(c.whatsapp, tb(l, tenant.business_type, 'biz.whatsapp_text'));
+    const map = mapLink(c), instagram = instagramLink(c.instagram);
     const note = text(s.data, 'note', l);
     return html`<section class="section visit sec-hours_location v-${s.variant}" id="${ids.anchor}" aria-labelledby="${ids.title}">
   ${heading(text(s.data, 'title', l), ids.title, t(l, c.address ? 'visit.title' : 'visit.contact_title'))}
@@ -291,11 +293,11 @@ ${photo ? html`<figure class="cover">${photo}</figure>` : ''}
         : c.mobile ? html`<p class="visit-address">${t(l, 'visit.mobile', { town: c.city ? inTown(c.city, l) : '' }).replace(' .', '.')}</p>`
         : c.address_private ? html`<p class="visit-address">${c.city ? html`${c.city}<br>` : ''}${t(l, 'visit.private')}</p>` : ''}
       <p class="visit-links">
-        ${safeUrl(c.map_url) ? html`<a href="${safeUrl(c.map_url)}" rel="noopener" target="_blank">${t(l, 'visit.map')}</a>` : ''}
+        ${map ? html`<a href="${map}" rel="noopener noreferrer" target="_blank">${t(l, 'visit.map')}</a>` : ''}
         ${c.phone ? html`<a href="tel:${c.phone.replace(/\s/g, '')}">${t(l, 'visit.call')} ${displayPhone(c.phone)}</a>` : ''}
         ${wa ? html`<a href="${wa}" rel="noopener" target="_blank">WhatsApp</a>` : ''}
         ${c.email ? html`<a href="mailto:${c.email}">${c.email}</a>` : ''}
-        ${c.instagram ? html`<a href="https://instagram.com/${c.instagram.replace(/^@/, '')}" rel="noopener" target="_blank">Instagram</a>` : ''}
+        ${instagram ? html`<a href="${instagram}" rel="noopener noreferrer" target="_blank">Instagram</a>` : ''}
       </p>
     </div>
     <div>

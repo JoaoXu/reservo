@@ -57,6 +57,18 @@
     });
   }
   function staffForSlot() { return state.staff ? '&staff=' + encodeURIComponent(state.staff) : ''; }
+  function byId(id) { return id ? document.getElementById(id) : null; }
+
+  // Every change redraws the whole flow, so a live region around it would read
+  // everything again. Focus moves say where the customer is; this hidden line
+  // only says which times have loaded.
+  root.setAttribute('aria-live', 'off');
+  var status = byId('booking-status') || root.parentNode.appendChild(el('p', { id: 'booking-status', class: 'hp', role: 'status' }));
+  function sayTimes() {
+    var n = state.slots.length;
+    var free = D.locale === 'en' ? (n === 1 ? ' free time' : ' free times') : (n === 1 ? ' horário livre' : ' horários livres');
+    status.textContent = dayLabel(state.date) + ': ' + (n ? n + free : T['book.no_slots']);
+  }
 
   // ---------- data loading ----------
   function loadDays(from) {
@@ -92,7 +104,7 @@
       }
       // A day with no free times offers the first day that has some.
       if (!r.slots.length) findNext(req, q);
-      render();
+      render(); sayTimes();
     }).catch(function () {
       if (q !== asked) return;
       // Not "no free times": we don't know. Say so and let them try again.
@@ -138,6 +150,7 @@
 
   // ---------- actions ----------
   function chooseService(id) {
+    dateDraft = '';
     asked++; // whatever was being loaded for the previous service no longer applies
     state.service = id; state.slot = null; state.slots = null; state.days = {}; state.loading = false; state.slotsError = false; state.next = null;
     var s = svc();
@@ -148,9 +161,10 @@
     render();
   }
   function chooseStaff(id) {
+    dateDraft = '';
     asked++;
     state.staff = id; state.staffChosen = true; state.slot = null; state.slots = null; state.step = 2; state.loading = false; state.slotsError = false; state.next = null;
-    startDays(); render();
+    startDays(); render(); focusStep(2);
   }
   function startDays() {
     if (!state.dateChosen) { openFirstDay(); return; }
@@ -158,15 +172,60 @@
     loadDays(D.today);
     loadSlots();
   }
+  // Typing in the date field makes a valid date at every key (2, then 22), and
+  // redrawing then would interrupt it: typed dates wait here for Enter or for
+  // the customer to leave the field. Dates from the native picker apply at once.
+  var typingDate = false, dateDraft = '';
+  function commitDate() {
+    var d = dateDraft;
+    typingDate = false; dateDraft = '';
+    if (!d || state.step !== 2 || d === state.date) return;
+    if (d < D.today || d > D.lastDay) render(); // back to the chosen date
+    else chooseDate(d);
+  }
   function chooseDate(d) {
     if (d < D.today || d > D.lastDay) return;
+    dateDraft = '';
     state.date = d; state.dateChosen = true; state.jumped = false; loadSlots(); loadDays(d);
   }
   function chooseSlot(s) { state.slot = s; state.step = 3; state.formError = ''; render(); focusStep(3); }
   function goTo(step) { state.step = step; state.formError = ''; render(); focusStep(step); }
+  // Focus `n`; scroll only if `box` is off screen or low on it.
+  function reveal(n, box, block) {
+    n.focus({ preventScroll: true });
+    var top = box.getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight * 0.6) box.scrollIntoView({ block: block, behavior: 'instant' });
+  }
   function focusStep(i) {
-    var h = root.querySelector('[data-step="' + i + '"] h2');
-    if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: false }); }
+    var h = byId('step-title-' + i);
+    if (h) reveal(h, h.closest('.step'), 'start');
+  }
+  // After a refused submission: the first field to correct, or the message.
+  function showErrors() {
+    state.step = 3;
+    var first = ['name', 'phone', 'email', 'note', 'health', 'privacy'].find(function (k) { return state.errors[k]; });
+    if (!first) { showFormError(T['book.err.generic']); return; }
+    render();
+    var input = byId('f-' + first);
+    reveal(input, input, 'center');
+  }
+  function showFormError(message) {
+    state.formError = message; render();
+    var p = byId('form-error');
+    if (p) reveal(p, p, 'center');
+  }
+  function formError() { return el('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: state.formError }); }
+  // Correcting a field removes its error in place, without redrawing under the customer.
+  function clearError(name, hint) {
+    if (!state.errors[name]) return;
+    delete state.errors[name];
+    var input = byId('f-' + name), msg = byId('h-' + name);
+    if (input) {
+      input.removeAttribute('aria-invalid');
+      if (!hint) input.removeAttribute('aria-describedby');
+      var box = input.closest('.field'); if (box) box.removeAttribute('data-invalid');
+    }
+    if (msg && hint) { msg.className = 'hint'; msg.textContent = hint; } else if (msg) msg.remove();
   }
 
   function needsPayment() {
@@ -194,9 +253,9 @@
 
   function submit() {
     if (state.submitting) return;
-    if (!validateDetails()) { state.step = 3; render(); return; }
+    if (!validateDetails()) { state.formError = ''; showErrors(); return; }
     var pay = needsPayment() ? state.payment : 'none';
-    if (needsPayment() && !pay) { state.formError = T['book.err.payment_required']; render(); return; }
+    if (needsPayment() && !pay) { showFormError(T['book.err.payment_required']); return; }
     state.submitting = true; state.formError = ''; render();
     var body = {
       locale: D.locale, service: state.service, staff: state.staff || '', start: state.slot.start,
@@ -218,21 +277,21 @@
         }
         state.submitting = false;
         var b = res.body || {};
-        if (b.error === 'fields') { state.errors = b.fields || {}; state.step = 3; render(); return; }
+        if (b.error === 'fields') { state.errors = b.fields || {}; showErrors(); return; }
         if (b.error === 'slot_unavailable') {
-          state.formError = b.message; state.step = 2; loadSlots(); return;
+          state.step = 2; loadSlots(); showFormError(b.message || T['book.err.slot_unavailable']); return;
         }
-        state.formError = b.message || T['book.err.generic']; render();
+        showFormError(b.message || T['book.err.generic']);
       })
-      .catch(function () { state.submitting = false; state.formError = T['book.err.generic']; render(); });
+      .catch(function () { state.submitting = false; showFormError(T['book.err.generic']); });
   }
 
   // ---------- rendering ----------
   function stepShell(i, title, summary, body) {
     var st = state.step === i ? 'open' : (i < state.step || (summary && state.step > i)) ? 'done' : 'locked';
     var head = el('div', { class: 'step-head' }, [
-      el('h2', { text: title }),
-      st === 'done' && summary ? el('p', { class: 'step-summary' }, [summary, el('button', { type: 'button', class: 'linklike', text: T['book.change'], onclick: function () { goTo(i); } })]) : null,
+      el('h2', { id: 'step-title-' + i, tabindex: '-1', text: title }),
+      st === 'done' && summary ? el('p', { class: 'step-summary' }, [summary, el('button', { type: 'button', class: 'linklike', id: 'edit-' + i, 'aria-label': T['book.change'] + ': ' + title, text: T['book.change'], onclick: function () { goTo(i); } })]) : null,
     ]);
     return el('li', { class: 'step', 'data-step': String(i), 'data-state': st }, [head, st === 'open' ? el('div', { class: 'step-body' }, body()) : null]);
   }
@@ -252,13 +311,19 @@
     }
     groups.forEach(function (g, gi) {
       if (g.name) out.push(el('p', { class: 'option-group-title', id: 'cat-' + gi, text: g.name }));
-      out.push(el('div', { class: 'options', role: 'radiogroup' }, g.items.map(function (s) {
-        return el('label', { class: 'option' }, [
-          el('input', { type: 'radio', name: 'service', value: s.id, checked: state.service === s.id, onchange: function () { chooseService(s.id); } }),
+      // Buttons, not radios: choosing moves on to the next step, and with radios
+      // the first arrow key would choose before the rest could be reached.
+      out.push(el('div', { class: 'options', role: 'group', 'aria-labelledby': g.name ? 'cat-' + gi : 'step-title-0' }, g.items.map(function (s) {
+        var on = state.service === s.id;
+        var b = el('button', { type: 'button', class: 'option', id: 'service-' + s.id, 'aria-pressed': String(on), onclick: function () { chooseService(s.id); focusStep(state.step); } }, [
           el('span', { class: 'option-name', text: s.name }),
-          el('span', { class: 'option-meta' }, [s.duration + ' ' + T['services.min'], el('strong', { text: s.priceLabel })]),
+          el('span', { class: 'option-meta' }, [s.duration + ' ' + T['services.min'], ' ', el('strong', { text: s.priceLabel })]),
           s.description ? el('span', { class: 'option-desc', text: s.description }) : null,
         ]);
+        // The option styles were written for labels: undo the browser's button look.
+        b.style.font = 'inherit'; b.style.color = 'inherit'; b.style.textAlign = 'left'; b.style.margin = '0';
+        if (on) { b.style.borderColor = 'var(--ink)'; b.style.boxShadow = 'inset 0 0 0 1px var(--ink)'; }
+        return b;
       })));
     });
     return out;
@@ -267,20 +332,20 @@
   function staffStep() {
     var s = svc();
     var people = s ? s.staff : [];
-    var chips = [el('button', { type: 'button', class: 'chip', 'aria-pressed': state.staffChosen && !state.staff ? 'true' : 'false', onclick: function () { chooseStaff(null); } },
+    var chips = [el('button', { type: 'button', class: 'chip', id: 'staff-any', 'aria-pressed': state.staffChosen &&!state.staff ? 'true' : 'false', onclick: function () { chooseStaff(null); } },
       [el('span', { text: T['book.any_staff'] }), el('small', { text: T['book.any_staff_hint'] })])];
     people.forEach(function (id) {
       var p = D.staff.find(function (x) { return x.id === id; });
       if (!p) return;
-      chips.push(el('button', { type: 'button', class: 'chip', 'aria-pressed': state.staff === id ? 'true' : 'false', onclick: function () { chooseStaff(id); } },
+      chips.push(el('button', { type: 'button', class: 'chip', id: 'staff-' + id, 'aria-pressed': state.staff === id ? 'true' : 'false', onclick: function () { chooseStaff(id); } },
         [el('span', { text: p.name }), p.title ? el('small', { text: p.title }) : null]));
     });
-    return [el('div', { class: 'chips' }, chips)];
+    return [el('div', { class: 'chips', role: 'group', 'aria-labelledby': 'step-title-1' }, chips)];
   }
 
   function timeStep() {
     var out = [];
-    if (state.formError && state.step === 2) out.push(el('p', { class: 'form-error', role: 'alert', text: state.formError }));
+    if (state.formError && state.step === 2) out.push(formError());
     var start = state.date && state.date > addDays(D.today, 10) ? addDays(state.date, -3) : D.today;
     var open = daysOpen(start === D.today ? D.today : start);
     if (start !== D.today) loadDays(start);
@@ -291,33 +356,47 @@
       var p = dayParts(d);
       var isOpen = open && open !== 'loading' && open !== 'failed' ? !!open[d] : null;
       strip.push(el('button', {
-        type: 'button', class: 'day', 'aria-pressed': state.date === d ? 'true' : 'false',
+        type: 'button', class: 'day', id: 'day-' + d, 'aria-pressed': state.date === d ? 'true' : 'false',
         'data-open': isOpen === null ? null : String(isOpen), 'aria-label': p.long,
         onclick: (function (dd) { return function () { chooseDate(dd); }; })(d),
       }, [el('span', { class: 'day-name', text: d === D.today ? T['hero.today'] : p.name }), el('span', { class: 'day-num', text: String(p.num) }), el('span', { class: 'day-dot' })]));
     }
-    out.push(el('div', { class: 'days' }, strip));
+    out.push(el('div', { class: 'days', role: 'group', 'aria-labelledby': 'step-title-2' }, strip));
     out.push(el('label', { class: 'day-more' }, [
       D.locale === 'en' ? 'Another date' : 'Outra data',
-      el('input', { type: 'date', min: D.today, max: D.lastDay, value: state.date || '', onchange: function (e) { if (e.target.value) chooseDate(e.target.value); } }),
+      el('input', {
+        type: 'date', id: 'date-field', min: D.today, max: D.lastDay, value: dateDraft || state.date || '',
+        onkeydown: function (e) {
+          if (e.key === 'Enter') commitDate();
+          else if (e.key === ' ' || e.altKey) typingDate = false; // opens the picker
+          else if (/^(\d|Backspace|Delete|ArrowUp|ArrowDown)$/.test(e.key)) typingDate = true;
+        },
+        onpointerdown: function () { typingDate = false; },
+        onchange: function (e) {
+          if (typingDate) dateDraft = e.target.value;
+          else if (e.target.value) chooseDate(e.target.value);
+        },
+        // Once focus has landed on the next control, so that it can be kept.
+        onblur: function () { if (!rendering && dateDraft) setTimeout(commitDate, 0); },
+      }),
     ]));
     if (state.jumped && state.slots && state.slots.length) out.push(el('p', { class: 'slots-note', text: T['book.first_day'] }));
     if (state.loading) out.push(el('p', { class: 'slots-empty' }, [el('span', { class: 'spinner', 'aria-hidden': 'true' }), ' ', T['book.loading']]));
     else if (state.slotsError) {
       out.push(el('p', { class: 'slots-empty slots-failed', role: 'alert', text: T['book.slots_failed'] }));
-      out.push(el('button', { type: 'button', class: 'btn btn-small slots-retry', text: T['book.retry'], onclick: retryTimes }));
+      out.push(el('button', { type: 'button', class: 'btn btn-small slots-retry', id: 'slots-retry', text: T['book.retry'], onclick: retryTimes }));
     } else if (state.slots && !state.slots.length) {
       var none = state.next && !state.next.date;
       out.push(el('p', { class: 'slots-empty', text: none ? T['book.none_soon'] : T['book.no_slots'] }));
       if (state.next && state.next.date) {
-        out.push(el('button', { type: 'button', class: 'btn btn-small slots-next', onclick: (function (dd) { return function () { chooseDate(dd); }; })(state.next.date) },
+        out.push(el('button', { type: 'button', class: 'btn btn-small slots-next', id: 'slots-next', onclick: (function (dd) { return function () { chooseDate(dd); }; })(state.next.date) },
           [T['book.first_day_go'] + ' ' + dayLabel(state.next.date)]));
       }
     }
     else if (state.slots) {
       // Times grouped by part of the day (labels are 24-hour "HH:MM"); one group needs no title.
       var slotButton = function (s) {
-        return el('button', { type: 'button', class: 'slot', 'aria-pressed': state.slot && state.slot.start === s.start ? 'true' : 'false', onclick: function () { chooseSlot(s); }, text: s.label });
+        return el('button', { type: 'button', class: 'slot', id: 'slot-' + s.start, 'aria-pressed': state.slot && state.slot.start === s.start ? 'true' : 'false', onclick: function () { chooseSlot(s); }, text: s.label });
       };
       var parts = [['book.morning', 0, 12], ['book.afternoon', 12, 18], ['book.evening', 18, 24]].map(function (g) {
         return { title: T[g[0]], items: state.slots.filter(function (s) { var h = parseInt(s.label, 10); return h >= g[1] && h < g[2]; }) };
@@ -340,13 +419,25 @@
       id: 'f-' + name, name: name, type: opts.multiline ? null : (opts.type || 'text'), autocomplete: opts.autocomplete || null,
       inputmode: opts.inputmode || null, rows: opts.multiline ? '3' : null, maxlength: opts.max || null,
       'aria-invalid': err ? 'true' : null, 'aria-describedby': (opts.hint || err) ? 'h-' + name : null,
-      oninput: function (e) { (opts.target || state.details)[opts.key || name] = e.target.value; if (opts.onInput) opts.onInput(e.target.value); },
+      oninput: function (e) { (opts.target || state.details)[opts.key || name] = e.target.value; clearError(name, opts.hint); if (opts.onInput) opts.onInput(e.target.value); },
     });
     input.value = (opts.target || state.details)[opts.key || name] || '';
     return el('div', { class: 'field', 'data-invalid': err ? 'true' : null }, [
       el('label', { for: 'f-' + name, text: label }), input,
-      err ? el('span', { class: 'error', id: 'h-' + name, role: 'alert', text: err }) : opts.hint ? el('span', { class: 'hint', id: 'h-' + name, text: opts.hint }) : null,
+      err ? el('span', { class: 'error', id: 'h-' + name, text: err }) : opts.hint ? el('span', { class: 'hint', id: 'h-' + name, text: opts.hint }) : null,
     ]);
+  }
+
+  // A consent box's input and its error, tied together like the fields above.
+  function consentInput(name) {
+    var err = state.errors[name];
+    return el('input', {
+      type: 'checkbox', id: 'f-' + name, checked: state.details[name], 'aria-invalid': err ? 'true' : null, 'aria-describedby': err ? 'h-' + name : null,
+      onchange: function (e) { state.details[name] = e.target.checked; clearError(name); },
+    });
+  }
+  function consentError(name) {
+    return state.errors[name] ? el('p', { class: 'field', id: 'h-' + name }, [el('span', { class: 'error', text: state.errors[name] })]) : null;
   }
 
   function detailsStep() {
@@ -357,31 +448,36 @@
       field('email', T['book.email'], { type: 'email', autocomplete: 'email', hint: T['book.email_hint'], max: '254' }),
       field('note', T['book.note'], { multiline: true, hint: T['book.note_hint'], max: '600', onInput: function (v) {
         var row = root.querySelector('#health-row'); if (row) row.hidden = !v.trim();
+        if (!v.trim()) clearError('health'); // no note, nothing to consent to
       } }),
       // A note may hold health details, which need explicit consent (art. 9 GDPR); asked only when there is one.
       el('div', { id: 'health-row', hidden: d.note.trim() ? null : 'hidden' }, [
         el('label', { class: 'check-row' }, [
-          el('input', { type: 'checkbox', checked: d.health, 'aria-invalid': state.errors.health ? 'true' : null, onchange: function (e) { d.health = e.target.checked; } }),
+          consentInput('health'),
           el('span', { text: T['book.health_consent'] }),
         ]),
-        state.errors.health ? el('p', { class: 'field' }, [el('span', { class: 'error', role: 'alert', text: state.errors.health })]) : null,
+        consentError('health'),
       ]),
       el('div', { class: 'hp', 'aria-hidden': 'true' }, [el('label', {}, ['Website', el('input', { name: 'website', tabindex: '-1', autocomplete: 'off' })])]),
       el('label', { class: 'check-row' }, [
-        el('input', { type: 'checkbox', checked: d.privacy, 'aria-invalid': state.errors.privacy ? 'true' : null, onchange: function (e) { d.privacy = e.target.checked; } }),
-        el('span', {}, [T['book.privacy'] + ' ', el('a', { href: '/privacidade', target: '_blank', text: '↗' })]),
+        consentInput('privacy'),
+        el('span', {}, [T['book.privacy'] + ' ', el('a', {
+          href: '/privacidade', target: '_blank', id: 'privacy-link', text: '↗',
+          'aria-label': D.locale === 'en' ? 'Privacy policy (opens in a new tab)' : 'Política de privacidade (abre num novo separador)',
+        })]),
       ]),
-      state.errors.privacy ? el('p', { class: 'field' }, [el('span', { class: 'error', role: 'alert', text: state.errors.privacy })]) : null,
+      consentError('privacy'),
       el('label', { class: 'check-row' }, [
-        el('input', { type: 'checkbox', checked: d.marketing, onchange: function (e) { d.marketing = e.target.checked; } }),
+        consentInput('marketing'),
         el('span', { text: T['book.marketing'] }),
       ]),
     ];
-    if (state.formError && state.step === 3) out.unshift(el('p', { class: 'form-error', role: 'alert', text: state.formError }));
+    if (state.formError && state.step === 3) out.unshift(formError());
     if (needsPayment()) {
-      out.push(el('button', { type: 'button', class: 'btn book-submit', text: T['book.continue'], onclick: function () { if (validateDetails()) goTo(4); else render(); } }));
+      out.push(el('button', { type: 'button', class: 'btn book-submit', id: 'book-continue', text: T['book.continue'], onclick: function () { state.formError = ''; if (validateDetails()) goTo(4); else showErrors(); } }));
     } else {
-      out.push(el('button', { type: 'button', class: 'btn book-submit', disabled: state.submitting, text: T['book.confirm'], onclick: submit }));
+      // aria-disabled keeps focus on the button while sending; submit() ignores repeats.
+      out.push(el('button', { type: 'button', class: 'btn book-submit', id: 'book-confirm', 'aria-disabled': state.submitting ? 'true' : null, text: T['book.confirm'], onclick: submit }));
     }
     return out;
   }
@@ -394,17 +490,17 @@
     var choices = paymentChoices();
     if (!state.payment || choices.indexOf(state.payment) < 0) state.payment = choices[0];
     var out = [];
-    if (state.formError) out.push(el('p', { class: 'form-error', role: 'alert', text: state.formError }));
-    out.push(el('div', { class: 'options', role: 'radiogroup' }, choices.map(function (m) {
+    if (state.formError) out.push(formError());
+    out.push(el('div', { class: 'options', role: 'radiogroup', 'aria-labelledby': 'step-title-4' }, choices.map(function (m) {
       return el('label', { class: 'option' }, [
-        el('input', { type: 'radio', name: 'payment', value: m, checked: state.payment === m, onchange: function () { state.payment = m; render(); } }),
+        el('input', { type: 'radio', name: 'payment', id: 'pay-' + m, value: m, checked: state.payment === m, onchange: function () { state.payment = m; render(); } }),
         el('span', { class: 'option-name', text: labels[m][0] }),
         el('span', { class: 'option-meta', text: m === 'studio' ? '' : s.dueLabel }),
         el('span', { class: 'option-desc', text: labels[m][1] }),
       ]);
     })));
     if (D.paymentMode === 'deposit' && state.payment !== 'studio') out.push(el('p', { class: 'muted', text: T['book.deposit_why'] }));
-    out.push(el('button', { type: 'button', class: 'btn', disabled: state.submitting, onclick: submit },
+    out.push(el('button', { type: 'button', class: 'btn', id: 'book-confirm', 'aria-disabled': state.submitting ? 'true' : null, onclick: submit },
       state.submitting ? [el('span', { class: 'spinner', 'aria-hidden': 'true' }), ' ', T['book.confirm']] : [T['book.confirm']]));
     return out;
   }
@@ -426,9 +522,28 @@
     return el('aside', { class: 'summary', 'aria-label': T['book.summary'] }, children);
   }
 
+  // A redraw makes a new day strip: keep it where the customer left it, and
+  // bring a newly chosen day into view. Only the strip scrolls, never the page.
+  var shownDate = null;
+  function placeStrip(left) {
+    var strip = root.querySelector('.days');
+    if (!strip) { shownDate = null; return; }
+    if (left !== null) strip.scrollLeft = left;
+    if (left !== null && shownDate === state.date) return;
+    shownDate = state.date;
+    var day = strip.querySelector('[aria-pressed="true"]');
+    if (!day) return;
+    var s = strip.getBoundingClientRect(), d = day.getBoundingClientRect();
+    if (d.left < s.left || d.right > s.right) strip.scrollLeft += d.left - s.left - (s.width - d.width) / 2;
+  }
+
+  var rendering = false;
   function render() {
     var s = svc();
-    var active = document.activeElement && root.contains(document.activeElement) ? document.activeElement.id : null;
+    var focused = root.contains(document.activeElement) ? document.activeElement : null;
+    var active = focused && focused.id;
+    var oldStrip = root.querySelector('.days');
+    var left = oldStrip ? oldStrip.scrollLeft : null;
     var steps = [
       stepShell(0, T['book.step_service'], s ? s.name : '', serviceStep),
     ];
@@ -437,9 +552,16 @@
     steps.push(stepShell(3, T['book.step_details'], state.step > 3 ? state.details.name : '', detailsStep));
     if (needsPayment()) steps.push(stepShell(4, T['book.step_pay'], '', paymentStep));
     // The summary appears once there is something to sum up.
+    rendering = true; // removing the focused field can fire its blur
     if (s) root.replaceChildren(el('ol', { class: 'steps' }, steps), summary());
     else root.replaceChildren(el('ol', { class: 'steps' }, steps));
-    if (active) { var again = document.getElementById(active); if (again) again.focus(); }
+    rendering = false;
+    placeStrip(left);
+    if (focused) {
+      // The same control again; if it is gone (a time of another day), the chosen day or the open step.
+      var again = byId(active) || (state.step === 2 && byId('day-' + state.date)) || byId('step-title-' + state.step);
+      if (again) again.focus({ preventScroll: true });
+    }
   }
 
   // ---------- presets from links on the home page ----------

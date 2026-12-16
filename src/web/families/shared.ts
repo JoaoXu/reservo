@@ -13,6 +13,7 @@ import { formatMoney, formatTime, minutesToHHMM } from '../../lib/time.ts';
 import type { Service, Staff } from '../../domain/bookings.ts';
 import { publicAddress } from '../../domain/tenants.ts';
 import { youtubeId, type Obj, type Section } from '../../domain/sections.ts';
+import { instagramLink, mapLink } from '../contact.ts';
 import { displayPhone, whatsappLink } from '../layout.ts';
 import { WEEK_ORDER, dayLabel, linkHref, type RenderCtx, type Renderer } from '../sections.ts';
 import type { Shell } from './index.ts';
@@ -76,16 +77,18 @@ export function contact(rc: Pick<RenderCtx, 'tenant' | 'l'>) {
     : c.address_private ? [c.city ?? '', t(l, 'visit.private')].filter(Boolean) : c.city ? [c.city] : [];
   const wa = whatsappLink(c.whatsapp, tb(l, rc.tenant.business_type, 'biz.whatsapp_text'));
   const links: { href: string; label: string; external: boolean }[] = [];
-  if (pub.map_url && /^https:/.test(pub.map_url)) links.push({ href: pub.map_url, label: t(l, 'visit.map'), external: true });
+  const map = mapLink(c), instagram = instagramLink(c.instagram);
+  if (map) links.push({ href: map, label: t(l, 'visit.map'), external: true });
   if (c.phone) links.push({ href: `tel:${c.phone.replace(/\s/g, '')}`, label: displayPhone(c.phone), external: false });
   if (wa) links.push({ href: wa, label: 'WhatsApp', external: true });
   if (c.email) links.push({ href: `mailto:${c.email}`, label: c.email, external: false });
-  if (c.instagram) links.push({ href: `https://instagram.com/${c.instagram.replace(/^@/, '')}`, label: 'Instagram', external: true });
+  if (instagram) links.push({ href: instagram, label: 'Instagram', external: true });
   return { where, links, wa, hasAddress: !!pub.address };
 }
 
+/** A contact or footer link. Other sites (maps, WhatsApp, Instagram) aren't told which page the visitor came from. */
 export const a = (x: { href: string; label: string; external: boolean }, cls = ''): SafeHtml =>
-  x.external ? html`<a class="${cls}" href="${x.href}" rel="noopener" target="_blank">${x.label}</a>` : html`<a class="${cls}" href="${x.href}">${x.label}</a>`;
+  x.external ? html`<a class="${cls}" href="${x.href}" rel="noopener noreferrer" target="_blank">${x.label}</a>` : html`<a class="${cls}" href="${x.href}">${x.label}</a>`;
 
 /** The people a team section shows. */
 export function people(s: Section, rc: RenderCtx): Staff[] {

@@ -83,7 +83,10 @@ function styleForm(ctx: Ctx, d: FamilyDesign, tenant: Tenant, media: Media[]): S
   const shapes = (key: 'buttons'|'corners', title: string) => html`<label class="mc-field">${title}<select name="${key}">${SHAPES.map((v,i) =>
     html`<option value="${v}" data-css="${shapeCss(key,v)}" ${v === (d[key] ?? 'default') ? raw('selected') : ''}>${[say('Do tema','Theme default'),say('Retos','Straight'),say('Suaves','Soft'),say('Redondos','Rounded')][i]}</option>`)}</select></label>`;
   return html`<section class="th-look">
-  <h3 class="mc-label">${info[lang]} · ${say('Estilo atual','Current style')}</h3>
+  <div class="th-look-head">
+    <h3 class="mc-label">${info[lang]} · ${say('Estilo atual','Current style')}</h3>
+    <button type="button" class="mc-btn mc-btn-secondary mc-btn-sm" data-browse-themes>${say('Ver temas','Browse themes')} <span aria-hidden="true">↓</span></button>
+  </div>
   <form method="post" action="/admin/site/family" class="th-form" data-business="${tenant.name}" data-base="${info.palettes[0]}" data-pair="${info.fontPairs[0]}">
     ${csrfField(ctx)}<input type="hidden" name="family" value="${d.family}">
     <fieldset><legend>${say('Cores','Colours')}</legend>
@@ -152,7 +155,7 @@ ${trying ? html`<div class="th-trying" role="status">
 </div>` : ''}
 ${trying ? '' : d && info ? styleForm(ctx,d,tenant,media) : html`<p class="mc-notice">${tr(l, 'O seu site usa um dos designs anteriores. Pode experimentar qualquer tema novo com o seu conteúdo: nada muda até escolher «Usar este tema», e pode sempre anular.', 'Your site uses one of the earlier designs. You can try any new theme with your own content: nothing changes until you choose “Use this theme”, and you can always undo.')}</p>`}
 <section aria-labelledby="th-pick-h">
-  <h3 id="th-pick-h" class="mc-label">${tr(l, 'Sugestões para o seu negócio', 'Suggested for your business')}</h3>
+  <h3 id="th-pick-h" class="mc-label" tabindex="-1">${tr(l, 'Sugestões para o seu negócio', 'Suggested for your business')}</h3>
   <ul class="th-list">${picks.map((p) => card(ctx, p.family, { current: d?.family === p.family, trying: trying === p.family, why: l === 'en' ? p.en : p.pt }))}</ul>
 </section>
 <section aria-labelledby="th-all-h">

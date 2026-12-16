@@ -81,6 +81,59 @@
   }, { passive: false, capture: true });
   document.addEventListener('submit', function (e) { e.preventDefault(); }, true);
 
+  // Each chip takes the first free spot down its section's right edge: the usual
+  // corner, beside a short line or over a photo. Without one near the top, the
+  // section gets a small gutter above it. Positions are measured from the
+  // section's own top, so adding or removing the gutter never changes them.
+  var GAP = 6;
+  function chipTop(s, chip) {
+    var top = s.getBoundingClientRect().top + s.clientTop;
+    var side = chip.getBoundingClientRect(), height = chip.offsetHeight;
+    var taken = [];
+    function add(r) {
+      if (r.width && r.height && r.right + GAP > side.left && r.left - GAP < side.right) {
+        taken.push({ top: r.top - top - GAP, bottom: r.bottom - top + GAP });
+      }
+    }
+    var range = document.createRange();
+    var texts = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      if (!texts.currentNode.data.trim() || chip.contains(texts.currentNode)) continue;
+      range.selectNodeContents(texts.currentNode);
+      Array.prototype.forEach.call(range.getClientRects(), add);
+    }
+    Array.prototype.forEach.call(s.querySelectorAll('a, button, summary, input, select, textarea'), function (el) {
+      if (el !== chip) add(el.getBoundingClientRect());
+    });
+    taken.sort(function (a, b) { return a.top - b.top; });
+    var room = s.clientHeight - height;
+    var y = Math.min(10, room);
+    taken.forEach(function (r) { if (r.top < y + height && r.bottom > y) y = r.bottom; });
+    return y >= 0 && y <= Math.min(room, window.innerHeight * 0.6) ? y : null;
+  }
+  function placeChips() {
+    // Nothing moves while the owner types; the end of inline editing places them again.
+    if (document.querySelector('.mc-inline')) return;
+    Array.prototype.map.call(document.querySelectorAll('.mc-chip'), function (chip) {
+      return { chip: chip, top: chipTop(chip.parentElement, chip) };
+    }).forEach(function (p) {
+      p.chip.parentElement.classList.toggle('mc-gutter', p.top === null);
+      p.chip.style.top = p.top === null ? '' : p.top + 'px';
+    });
+  }
+  var placing = 0;
+  function placeSoon() {
+    if (!placing) placing = requestAnimationFrame(function () { placing = 0; placeChips(); });
+  }
+  // Text, style, size, fonts and the entrance animation can all move the words.
+  function watchChips() {
+    new MutationObserver(placeSoon).observe(document, { childList: true, characterData: true, subtree: true });
+    var sizes = new ResizeObserver(placeSoon);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-mc-section]'), function (s) { sizes.observe(s); });
+    document.addEventListener('animationend', placeSoon);
+    if (document.fonts) document.fonts.addEventListener('loadingdone', placeSoon);
+  }
+
   window.addEventListener('message', function (e) {
     if (e.source !== window.parent || e.origin !== origin || !e.data || !e.data.mc) return;
     var m = e.data;
@@ -102,15 +155,18 @@
       } else if (target) target.textContent = m.value;
     }
     // Touch screens have no hover: each section gets a visible «Edit» chip (label from the editor).
-    if (m.type === 'chips' && window.matchMedia('(hover: none)').matches) {
+    if (m.type === 'chips' && window.matchMedia('(hover: none)').matches && !document.querySelector('.mc-chip')) {
       Array.prototype.forEach.call(document.querySelectorAll('[data-mc-section]'), function (s) {
-        if (s.querySelector(':scope > .mc-chip')) return;
         var b = document.createElement('button');
         b.type = 'button';
         b.className = 'mc-chip';
         b.textContent = m.label;
         s.appendChild(b);
       });
+      placeChips();
+      watchChips();
+      // A gutter higher up may have pushed the restored section down.
+      if (selected && document.querySelector('.mc-gutter')) scrollToEl(selected, false);
     }
   });
 

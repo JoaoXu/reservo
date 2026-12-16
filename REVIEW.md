@@ -1,5 +1,11 @@
 # Independent review
 
+## 16 December 2026 · Product and billing readiness
+
+See the [product review](docs/product-review-2026-12.md) for the updated release checklist and evidence. Earlier snapshots below are historical. The manual salon queue requires migration 026. Keep paid checkout and fiscal issuance off pending identity and fiscal verification.
+
+Reproduced home-visit disclosure by saving a street and enabling mobile service, then opening the site, confirmation and calendar. Publishing a changed profile could also leave the old page visible within a minute. Verified the corrections on synthetic data. Original accessibility automation timed out on a retired selector. The final run covered 70 screens. Repeated the full suite on isolated PostgreSQL with 148 passes.
+
 ## 2026-12-16 · InvoiceXpress provider verification
 
 - Correction to earlier account checks. The general MARCAME series ID 6693996 is unsuitable for the worker. The authenticated document defaults give receipt ID 6693998 and credit note ID 6694003. Both offer M10 and the same PT ISE rate 1225859. The corrected setup script verified all three using the stored AWS key. Terraform rejected zero and duplicate IDs.

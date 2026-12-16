@@ -67,10 +67,16 @@ export async function reschedulePage(ctx: Ctx, error = ''): Promise<Reply> {
   const hora = ctx.query.get('hora');
   const chosen = hora && !Number.isNaN(Date.parse(hora)) ? new Date(hora) : null;
   if (chosen && !error) {
+    // Moving inside the cancellation window is allowed, but it's the last change they can make online: say so first.
+    const locksOnline = !canCustomerCancel(tenant, { status: b.status, starts_at: chosen });
+    const hours = tenant.cancel_window_hours;
     return page(ctx, b, html`<section class="section ticket-wrap"><article class="ticket">
       <h1>${t(l, 'booking.move')}</h1>
       <p class="move-confirm">${t(l, 'booking.move_confirm', { from: when(b.starts_at), to: when(chosen) })}</p>
       <p class="muted">${service}${b.paid_cents > 0 ? html`. ${t(l, 'booking.move_paid', { amount: formatMoney(b.paid_cents, l) })}` : ''}</p>
+      ${locksOnline ? html`<p class="notice">${l === 'en'
+        ? `Please note: the new time is less than ${hours} h away. Once you confirm, you won’t be able to change or cancel this booking online. If you need to, please contact us directly.`
+        : `Atenção: o novo horário é daqui a menos de ${hours} h. Depois de confirmar, já não poderá alterar nem cancelar esta marcação online. Se precisar de o fazer, contacte-nos diretamente.`}</p>` : ''}
       <form method="post" action="${q(`&dia=${localDateStr(chosen, tz)}${anyQ}${fromQ}`)}" class="ticket-actions">
         <input type="hidden" name="start" value="${chosen.toISOString()}">${any ? html`<input type="hidden" name="qualquer" value="1">` : ''}
         <button class="btn" type="submit">${t(l, 'booking.move_do')}</button>

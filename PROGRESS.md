@@ -1,5 +1,12 @@
 # Implementation handoff
 
+## 2026-12-16 · Product review, local only (Claude)
+
+- **Review:** `docs/product-review-2026-12.md`, with reports on booking (`docs/booking-audit.md`), design (`docs/designer-audit.md`) and salon invoicing (`docs/salon-invoicing.md`; needs migration 026 before release).
+- **Final home page copy** (`src/web/home.ts`, PT and EN): while billing is off or checkout is paused, the prices say that the trial is open, paid subscriptions aren't available, nothing is charged automatically and an extension isn't guaranteed. Also clarified: MB WAY activation, eligible refunds, private addresses, data processing and manual invoicing. Prices and team brackets are unchanged.
+
+**Checks:** 148 tests and 68 axe checks passed before this copy change. Neither was rerun after it (no shell). **Next:** rerun tests, typecheck and axe, and look at the prices section on a phone. Nothing committed or deployed.
+
 ## 2026-12-16 · InvoiceXpress: two sequences and V3 receipt validation, local only (Claude)
 
 - **Two sequences:** receipts and credit notes use separate IDs (`INVOICEXPRESS_SEQUENCE_ID` 6693998, `INVOICEXPRESS_CREDIT_SEQUENCE_ID` 6694003), read from each type's `/new` endpoint. 6693996 from `/sequences` is wrong for creating documents. With fiscal documents on, the app won't start unless both are set and different. The real IDs are refused outside production.

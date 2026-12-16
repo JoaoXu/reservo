@@ -8,6 +8,7 @@ import { refundFailureText, t, type Locale, type MsgKey } from '../lib/i18n.ts';
 import { formatDateLong, formatMoney, formatTime } from '../lib/time.ts';
 import { escapeHtml } from '../lib/html.ts';
 import { bookingView, manageTokenFor, manageUrl, type BookingView } from './bookings.ts';
+import { homeVisitText } from './booking-location.ts';
 import { tenantBaseUrl, tenantById, type Tenant } from './tenants.ts';
 import { refundsForBooking } from './payments/refunds.ts';
 
@@ -186,6 +187,7 @@ async function sendWhatsapp(m: Outgoing): Promise<void> {
 interface Vars extends Record<string, string> { name: string; service: string; staff: string; when: string; time: string; ref: string; studio: string; address: string; link: string; site: string }
 
 function varsFor(tenant: Tenant, b: BookingView, link: string, l = b.locale): Vars {
+  const visit = homeVisitText(tenant.content, l);
   return {
     name: b.customer_name.split(' ')[0],
     service: l === 'en' && b.service_name_en ? b.service_name_en : b.service_name_pt,
@@ -194,7 +196,8 @@ function varsFor(tenant: Tenant, b: BookingView, link: string, l = b.locale): Va
     time: formatTime(b.starts_at, tenant.timezone, l),
     ref: b.ref,
     studio: tenant.name,
-    address: [tenant.content.address, tenant.content.city].filter(Boolean).join(', '),
+    // The messages say «{studio}, {address}», so the home-visit sentence goes on in lower case.
+    address: visit ? visit[0].toLowerCase() + visit.slice(1) : [tenant.content.address, tenant.content.city].filter(Boolean).join(', '),
     link,
     site: tenantBaseUrl(tenant),
   };

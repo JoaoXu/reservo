@@ -71,7 +71,10 @@ export async function exportDemo(out: string, ownerImgs: string[]): Promise<void
   const themeStyle = between(home, '<style nonce=', '</style>').replace(/^"[^"]*">/, '');
 
   const bodyTag = /<body[^>]*>/.exec(home)![0];
-  const homeHeader = between(home, bodyTag, '<main id="main">').replace(/<a class="skip"[^>]*>[^<]*<\/a>/, '');
+  // The offline demo provides its own navigation and simulation notice.
+  const homeHeader = between(home, bodyTag, '<main id="main">')
+    .replace(/<a class="skip"[^>]*>[^<]*<\/a>/, '')
+    .replace(/<aside class="demo-strip"[^>]*>[\s\S]*?<\/aside>/, '');
   const homeMain = between(home, '<main id="main">', '</main>');
   const bookMain = between(book, '<main id="main">', '</main>');
   const footer = between(home, '</main>', '</body>');
