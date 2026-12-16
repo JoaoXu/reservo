@@ -251,3 +251,19 @@ html.mc:has(.wizard-form .sticky-actions:not(.is-static)) { scroll-padding-botto
   .creator-canvas iframe { width:100%; height:100%; transform:none; }
   .creator-canvas { height:clamp(345px,49svh,510px); }
 }
+
+/* The first step carries the example through from the homepage. */
+.wizard .platform-bar .mc-wordmark, .wizard .platform-bar nav a { min-height: 44px; display: inline-flex; align-items: center; }
+.wizard .platform-bar nav { align-items: center; }
+.wizard .platform-bar { flex-wrap: wrap; padding-block: 10px; }
+.signup-entry figure { display: none; }
+.wizard .signup-entry h1.mc-h1 { font: 400 clamp(2.1rem, 4vw, 3rem)/1.07 var(--mc-display); letter-spacing: -.025em; text-wrap: balance; }
+.wizard .signup-entry .sticky-actions { position: static; padding: 4px 0 0; }
+.wizard .signup-terms { color: var(--mc-ink-2); font-size: var(--mc-t-14); line-height: 1.5; margin-top: 16px; }
+@media (min-width: 960px) {
+  .wizard:has(.signup-entry) :is(.platform-bar, .platform-main) { max-width: 1200px; padding-inline: 40px; }
+  .signup-entry { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); align-items: center; gap: clamp(42px, 6vw, 92px); padding-top: clamp(20px, 8vh, 100px); }
+  .signup-entry figure { display: block; margin: 0; }
+  .signup-entry img { display: block; width: 100%; height: auto; border-radius: 12px; }
+  .signup-entry figcaption { margin-top: 12px; color: var(--mc-ink-2); font-size: var(--mc-t-14); }
+}

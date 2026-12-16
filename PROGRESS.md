@@ -1,5 +1,15 @@
 # Implementation handoff
 
+## 2026-12-16 · /como-funciona and a shorter home page, local only (Claude)
+
+- **New page:** `/como-funciona` (platform hosts only, PT/EN, own metadata) shows the product tour, editor, sign-up steps, daily examples and a closing action. The header links to it.
+- **Home page:** one compact `bookingStory(l, false)` replaces the old story, editor, steps and daily examples. The other sections are unchanged.
+- **Files:** `src/web/home.ts`, `src/server.ts`, `public/css/home.css`, `test/integration.test.ts`.
+
+**Depends on:** Codex's new `bookingStory(l, full, mareUrl?)`, with `id="como"` on the compact version and the only `h1` on the full one. Typecheck and the new tests fail until it lands.
+
+**Not run:** tests, typecheck and a visual check (no shell). **Next:** Codex runs them once `booking-story.ts` is in. `/como-funciona` is not in the platform sitemap yet (`src/web/seo.ts`, outside this task).
+
 ## 2026-12-16 · Sign-up safety (P0), local only (Claude)
 
 Ten test businesses published through the default path all showed the private sign-in email on their public site, along with suggested services, prices and hours nobody had reviewed.

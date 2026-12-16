@@ -110,7 +110,7 @@ ${urls.map((u) => `  <url><loc>${esc(u.loc)}</loc>${u.lastmod ? `<lastmod>${u.la
 }
 
 /**
- * The platform's own sitemap.xml: the home page and the terms, in Portuguese
+ * The platform's own sitemap.xml: the home page, tour and terms, in Portuguese
  * and English, at the addresses the home page declares canonical. Never the
  * DPA (it names a person, see dpaPage), sign-up, accounts or the demos.
  */
@@ -119,6 +119,8 @@ export function platformSitemapXml(): Reply {
   return sitemapReply([
     { loc: `${base}/` },
     { loc: `${base}/?lang=en` },
+    { loc: `${base}/como-funciona` },
+    { loc: `${base}/como-funciona?lang=en` },
     { loc: `${base}/termos`, lastmod: TERMS_DATE },
     { loc: `${base}/termos?lang=en`, lastmod: TERMS_DATE },
   ]);

@@ -42,7 +42,8 @@ import { displayPhone, sitePage } from './layout.ts';
 import { photos, renderPage } from './sections.ts';
 import { tr } from './admin/layout.ts';
 import { ASSET_VERSION } from './layout.ts';
-import { mark } from './brand.ts';
+import { wordmark } from './brand.ts';
+import { TRIAL_DAYS } from '../domain/plans.ts';
 
 const COOKIE = SIGNUP_COOKIE;
 /**
@@ -75,7 +76,7 @@ ${o.wizard ? html`<link rel="preload" href="/static/fonts/instrument-sans.woff2"
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 </head>
 <body class="admin platform${o.wizard ? ' wizard' : ''}">
-<header class="platform-bar"><a class="platform-name" href="${o.home ?? '/'}">${o.wizard ? html`${mark()} ` : ''}${config.platformName}</a>
+<header class="platform-bar">${o.wizard ? wordmark(o.home ?? '/') : html`<a class="platform-name" href="${o.home ?? '/'}">${config.platformName}</a>`}
   <nav>${o.nav ?? html`<a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>`} ${o.languageSwitch ?? html`<a href="?${languageQuery.toString()}" hreflang="${other}">${other === 'en' ? 'English' : 'Português'}</a>`}</nav></header>
 <main class="platform-main" id="main">${o.body}</main>
 ${(o.scripts ?? []).map((src) => html`<script src="${src}?v=${ASSET_VERSION}" defer></script>`)}
@@ -144,8 +145,16 @@ function stepPage(ctx: Ctx, d: Draft | null, page: Page, inner: SafeHtml, opts: 
       <button class="mc-btn mc-btn-lg" type="submit">${opts.submit ?? tr(l, 'Continuar', 'Continue')}</button>
       ${back ? html`<a class="mc-btn mc-btn-quiet" href="${back}">${tr(l, 'Voltar', 'Back')}</a>` : ''}
     </div>
-  </form>`;
-  return platformPage(ctx, { title: tr(l, pt, en), body, status: opts.status ?? (Object.keys(errors).length ? 422 : 200), scripts: opts.scripts, wizard: true, noindex: true, languageSwitch: opts.languageSwitch });
+  </form>
+  ${page === 1 ? html`<p class="signup-terms">${tr(l, `Ao publicar, tem ${TRIAL_DAYS} dias grátis. Não precisa de cartão.`, `Your ${TRIAL_DAYS}-day free trial starts when you publish. No card needed.`)}</p>` : ''}`;
+  const entry = page === 1 && config.siteFamiliesEnabled ? html`<div class="signup-entry">
+    <div>${body}</div>
+    <figure>
+      <img src="/static/img/home/casa-noir-${l}-wide.webp?v=${ASSET_VERSION}" loading="lazy" alt="" width="1200" height="750">
+      <figcaption>${tr(l, 'Casa Lume · Exemplo de um site com marcações', 'Casa Lume · Example of a website with booking')}</figcaption>
+    </figure>
+  </div>` : body;
+  return platformPage(ctx, { title: tr(l, pt, en), body: entry, status: opts.status ?? (Object.keys(errors).length ? 422 : 200), scripts: opts.scripts, wizard: true, noindex: true, languageSwitch: opts.languageSwitch });
 }
 
 // --- Entry points --------------------------------------------------------------------
@@ -316,13 +325,13 @@ function stepEmail(ctx: Ctx, d: Draft | null, errors: Record<string, string>, va
   const inner = html`
     <input type="hidden" name="brief" value="${brief}">
     <label>Email<input name="email" type="email" value="${value}" required autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false">${fieldErr(ctx, errors, 'email')}
-      <small>${tr(l, 'Para entrar no painel e receber as marcações. Não aparece no site. Enviamos-lhe já um link para continuar noutro telemóvel ou computador.', 'To sign in to the dashboard and get bookings. It isn’t shown on your site. We email you a link right away to carry on on another phone or computer.')}</small></label>`;
+      <small>${tr(l, 'O email é privado. Serve para entrar no painel e receber avisos de marcações.', 'Your email stays private. Use it to sign in and receive booking alerts.')}</small></label>`;
   return stepPage(ctx, d, 1, inner, {
     errors, languageSwitch,
-    intro: tr(l, 'Em poucos minutos tem um site com marcações online, feito com o que nos contar. Pode mudar tudo depois.', 'In a few minutes you’ll have a website with online booking, made from what you tell us. You can change everything later.'),
+    intro: tr(l, 'Enviamos-lhe um link para retomar a criação do site noutro dispositivo.', 'We’ll email you a link so you can continue on another device.'),
     notice: html`${showBrief ? html`<div class="mc-notice brief-kept"><div>
         <p><strong>${tr(l, 'Já temos o seu texto.', 'We have your text.')}</strong> ${tr(l, 'Não precisa de o escrever outra vez; pode alterá-lo no próximo passo.', 'No need to write it again; you can edit it in the next step.')}</p>
-        <blockquote>${brief}</blockquote></div></div>` : ''}<p class="mc-hint wizard-aside">${tr(l, 'Já tem um site connosco?', 'Already have a site with us?')} <a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a></p>`,
+        <blockquote>${brief}</blockquote></div></div>` : ''}`,
   });
 }
 

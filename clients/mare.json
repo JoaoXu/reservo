@@ -18,8 +18,7 @@
     "cancel_window_hours": 24
   },
   "payments": {
-    "mode": "deposit",
-    "deposit_percent": 30,
+    "mode": "full",
     "pay_at_studio_allowed": true,
     "provider": "mock"
   },
@@ -114,10 +113,10 @@
                   "a_en": "Yes, from 14 weeks, with the pregnancy massage. Tell us how many weeks you are when you book."
                 },
                 {
-                  "q_pt": "Como funciona o sinal?",
-                  "a_pt": "Paga 30% ao marcar (MB WAY ou cartão) e o resto no dia. Se cancelar até 24 horas antes, devolvemos o sinal.",
-                  "q_en": "How does the deposit work?",
-                  "a_en": "You pay 30% when you book (MB WAY or card) and the rest on the day. Cancel up to 24 hours before and we refund it."
+                  "q_pt": "Como posso pagar?",
+                  "a_pt": "Pode pagar o valor total ao marcar ou no dia da massagem. Se pagar online e cancelar até 24 horas antes, devolvemos o valor total.",
+                  "q_en": "How can I pay?",
+                  "a_en": "You can pay in full when booking or on the day of your massage. If you pay online and cancel at least 24 hours in advance, you get a full refund."
                 },
                 {
                   "q_pt": "Há estacionamento perto?",

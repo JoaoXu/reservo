@@ -1,6 +1,7 @@
 // The platform's home page (PLATFORM_DOMAIN/, also www. and app.): one salon
-// in three designs, the demos to visit and book on, a booking from both sides
-// (booking-story.ts), the editor, how sign-up goes, prices, questions, contact.
+// in three designs, the demos to visit and book on, a look at the dashboard
+// (booking-story.ts), prices, questions, contact. /como-funciona has the full
+// tour, the editor and how sign-up goes.
 // On platform.css with its own home.css; the same CSP as everything else.
 // Nothing in this file needs JavaScript: public/js/home-nav.js only floats the
 // bar on scroll and closes the phone menu. Every picture is a capture of the real
@@ -53,23 +54,30 @@ interface ContactForm { name: string; business: string; contact: string; message
 
 const vatExempt = () => config.billingVatMode === 'pt_article_53';
 
-function page(ctx: Ctx, body: SafeHtml, hasDemos: boolean, status = 200): Reply {
+/** The shell of the home page and the tour (/como-funciona), whose section links lead back to the home page. */
+function page(ctx: Ctx, body: SafeHtml, hasDemos: boolean, { status = 200, tour = false }: { status?: number; tour?: boolean } = {}): Reply {
   const l = ctx.locale;
+  const path = tour ? '/como-funciona' : '/';
+  const home = tour ? '/' : '';
   const other = l === 'pt' ? 'en' : 'pt';
   const families = config.siteFamiliesEnabled;
-  const title = `${config.platformName}: ${tr(l, 'site e marcações online para o seu negócio', 'website and online booking for your business')}`;
-  const description = tr(l, `Site com marcações online para cabeleireiros, barbearias, salões de unhas e estúdios de massagem. ${TRIAL_DAYS} dias grátis, sem cartão e sem comissão.`,
+  const title = tour ? `${tr(l, 'Como funciona', 'How it works')} · ${config.platformName}`
+    : `${config.platformName}: ${tr(l, 'site e marcações online para o seu negócio', 'website and online booking for your business')}`;
+  const description = tour ? tr(l, 'Veja como uma marcação passa do site para a agenda, como receber o pagamento online e como mudar o seu site.', 'See how a booking goes from the website to the calendar, how to take online payments and how to change your site.')
+    : tr(l, `Site com marcações online para cabeleireiros, barbearias, salões de unhas e estúdios de massagem. ${TRIAL_DAYS} dias grátis, sem cartão e sem comissão.`,
     `A website with online booking for hair salons, barbershops, nail salons and massage studios. ${TRIAL_DAYS} days free, no card and no commission.`);
-  const url = `${platformHomeUrl()}/${l === 'en' ? '?lang=en' : ''}`;
-  const share = families
+  const base = `${platformHomeUrl()}${path}`;
+  const url = `${base}${l === 'en' ? '?lang=en' : ''}`;
+  const share = tour ? { file: `tour-list-${l}-wide`, w: 1800, h: 1200, alt: tr(l, 'Agenda do estúdio de demonstração Maré', 'Schedule for the Maré demo studio') } : families
     ? { file: `casa-noir-${l}-wide`, w: 1200, h: 750, alt: tr(l, 'O site de um salão de demonstração, com o botão para marcar', 'A demo salon’s website, with its booking button') }
     : { file: 'editor', w: 1280, h: 800, alt: tr(l, 'O editor do site, com um estúdio de demonstração', 'The site editor, with a demo studio') };
   /** The bar's links, also in the phone menu. */
   const sections: [string, string][] = [
-    ...(hasDemos ? [['#exemplos', tr(l, 'Exemplos', 'Examples')] as [string, string]] : []),
-    ['#como', tr(l, 'Como funciona', 'How it works')],
-    ['#precos', tr(l, 'Preços', 'Prices')],
+    ...(hasDemos ? [[`${home}#exemplos`, tr(l, 'Exemplos', 'Examples')] as [string, string]] : []),
+    ['/como-funciona', tr(l, 'Como funciona', 'How it works')],
+    [`${home}#precos`, tr(l, 'Preços', 'Prices')],
   ];
+  const current = (href: string) => (href === path ? html`aria-current="page"` : '');
   return htmlReply(html`<!doctype html>
 <html lang="${l === 'en' ? 'en' : 'pt-PT'}" class="mc">
 <head>
@@ -91,7 +99,7 @@ function page(ctx: Ctx, body: SafeHtml, hasDemos: boolean, status = 200): Reply 
 <meta property="og:image:alt" content="${share.alt}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="${url}">
-<link rel="alternate" hreflang="pt-PT" href="${platformHomeUrl()}/?lang=pt"><link rel="alternate" hreflang="en" href="${platformHomeUrl()}/?lang=en"><link rel="alternate" hreflang="x-default" href="${platformHomeUrl()}/">
+<link rel="alternate" hreflang="pt-PT" href="${base}?lang=pt"><link rel="alternate" hreflang="en" href="${base}?lang=en"><link rel="alternate" hreflang="x-default" href="${base}">
 <link rel="preload" href="/static/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/css/platform.css?v=${ASSET_VERSION}">
@@ -105,16 +113,16 @@ function page(ctx: Ctx, body: SafeHtml, hasDemos: boolean, status = 200): Reply 
 <header class="bar${families ? ' night' : ''}">
   ${wordmark('/')}
   <nav aria-label="${tr(l, 'Principal', 'Main')}">
-    ${sections.map(([href, label]) => html`<a class="bar-more" href="${href}">${label}</a>`)}
+    ${sections.map(([href, label]) => html`<a class="bar-more" href="${href}" ${current(href)}>${label}</a>`)}
     <a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>
-    <a class="bar-more" href="/?lang=${other}" hreflang="${other}" lang="${other === 'en' ? 'en' : 'pt-PT'}" aria-label="${other === 'en' ? 'EN, English' : 'PT, Português'}">${other === 'en' ? 'EN' : 'PT'}</a>
+    <a class="bar-more" href="${path}?lang=${other}" hreflang="${other}" lang="${other === 'en' ? 'en' : 'pt-PT'}" aria-label="${other === 'en' ? 'EN, English' : 'PT, Português'}">${other === 'en' ? 'EN' : 'PT'}</a>
     <a class="mc-btn mc-btn-sm" href="/criar">${tr(l, 'Criar site', 'Create site')}</a>
     <details class="menu">
       <summary class="menu-btn" aria-label="Menu"><span aria-hidden="true"></span></summary>
       <ul class="menu-list">
-        ${sections.map(([href, label]) => html`<li><a href="${href}">${label}</a></li>`)}
-        <li><a href="#contacto">${tr(l, 'Contacto', 'Contact')}</a></li>
-        <li class="menu-lang"><a href="/?lang=${other}" hreflang="${other}" lang="${other === 'en' ? 'en' : 'pt-PT'}">${other === 'en' ? 'English' : 'Português'}</a></li>
+        ${sections.map(([href, label]) => html`<li><a href="${href}" ${current(href)}>${label}</a></li>`)}
+        <li><a href="${home}#contacto">${tr(l, 'Contacto', 'Contact')}</a></li>
+        <li class="menu-lang"><a href="${path}?lang=${other}" hreflang="${other}" lang="${other === 'en' ? 'en' : 'pt-PT'}">${other === 'en' ? 'English' : 'Português'}</a></li>
       </ul>
     </details>
   </nav>
@@ -123,7 +131,7 @@ function page(ctx: Ctx, body: SafeHtml, hasDemos: boolean, status = 200): Reply 
 <footer class="foot night">
   ${wordmark('/')}
   <nav aria-label="${tr(l, 'Rodapé', 'Footer')}"><a href="/criar">${tr(l, 'Criar o meu site', 'Create my site')}</a> <a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>
-    <a href="#contacto">${tr(l, 'Contacto', 'Contact')}</a> <a href="/termos">${tr(l, 'Termos', 'Terms')}</a> <a href="/dpa">${tr(l, 'Tratamento de dados', 'Data processing')}</a></nav>
+    ${tour ? sections.filter(([href]) => href !== path).map(([href, label]) => html`<a href="${href}">${label}</a> `) : ''}<a href="${home}#contacto">${tr(l, 'Contacto', 'Contact')}</a> <a href="/termos">${tr(l, 'Termos', 'Terms')}</a> <a href="/dpa">${tr(l, 'Tratamento de dados', 'Data processing')}</a></nav>
 </footer>
 </body>
 </html>`, status, { 'cache-control': 'private, no-store' });
@@ -151,15 +159,18 @@ function offer(l: Locale): SafeHtml {
   return html`<ul class="offer">
     <li>${tr(l, `${TRIAL_DAYS} dias grátis, sem cartão`, `${TRIAL_DAYS} days free, no card`)}</li>
     <li><a href="#precos">${tr(l, `Planos desde ${from}/mês`, `Plans from ${from}/month`)}</a>${vatExempt() ? '' : tr(l, ' + IVA se aplicável', ' + VAT if applicable')}</li>
-    <li>${tr(l, 'Sem comissão sobre marcações', 'No commission on bookings')}</li>
+    <li class="offer-more">${tr(l, 'Sem comissão sobre marcações', 'No commission on bookings')}</li>
   </ul>`;
 }
+
+/** Two lines on a phone, so the preview shows before any scrolling. */
+const lede = (l: Locale) => tr(l, 'Para salões, barbearias e estúdios de bem-estar. O cliente escolhe a hora e a marcação entra na sua agenda.', 'For salons, barbershops and wellness studios. Clients pick a time and it goes straight into your calendar.');
 
 /** Beside the prices' button: the trial, and whether a plan can be paid for yet. */
 function trialTerms(l: Locale): string {
   if (billingEnabled() && !config.checkoutPaused) return tr(l, `${TRIAL_DAYS} dias grátis, sem cartão. Cancele quando quiser.`, `${TRIAL_DAYS} days free, no card needed. Cancel whenever you like.`);
-  return tr(l, `Experimente grátis durante ${TRIAL_DAYS} dias, sem cartão nem cobrança automática. As subscrições pagas ainda não estão disponíveis.`,
-    `Try it free for ${TRIAL_DAYS} days, with no card or automatic charge. Paid subscriptions aren’t available yet.`);
+  return tr(l, `Os ${TRIAL_DAYS} dias grátis começam ao publicar. Não precisa de cartão e no fim não há cobrança automática. As subscrições pagas ainda não estão disponíveis.`,
+    `Your ${TRIAL_DAYS}-day trial starts when you publish. No card needed. You won’t be charged when it ends. Paid subscriptions aren’t available yet.`);
 }
 
 /** The quiet second action. The demos are only linked when there are some. */
@@ -172,14 +183,9 @@ function familyHero(l: Locale, hasDemos: boolean): SafeHtml {
   return html`<section class="family-hero night" aria-labelledby="hero-title">
     <div class="family-intro">
       <h1 id="hero-title">${tr(l, 'O seu site, já com marcações online.', 'Your website, with booking built in.')}</h1>
-      <p class="lede">${tr(l, 'Para cabeleireiros, barbearias, unhas e massagem. O cliente escolhe a hora e a marcação aparece na sua agenda.', 'For hair salons, barbershops, nails and massage. Customers pick a time and the booking shows up in your calendar.')}</p>
-      <form class="family-start" method="post" action="/criar/inicio">
+      <p class="lede">${lede(l)}</p>
+      <form class="family-start" id="family-start" method="post" action="/criar/inicio">
         <div class="actions"><button class="mc-btn mc-btn-lg" type="submit">${tr(l, 'Criar o meu site', 'Create my site')}</button> ${second(l, hasDemos)}</div>
-        <details class="brief"><summary>${tr(l, 'Juntar uma frase de apresentação (opcional)', 'Add a line about your business (optional)')}</summary>
-          <label for="business-intro">${tr(l, 'Como apresentaria o seu negócio?', 'How would you introduce your business?')}</label>
-          <textarea id="business-intro" name="brief" maxlength="300" rows="3" aria-describedby="business-intro-hint" placeholder="${tr(l, 'Somos um salão de cabeleireiro em Lisboa, especializado em caracóis…', 'We’re a hair salon in Lisbon specialising in curls…')}"></textarea>
-          <p id="business-intro-hint">${tr(l, 'Aparece no topo do seu site. Pode mudá-la depois.', 'It shows at the top of your site. You can change it later.')}</p>
-        </details>
       </form>
       ${offer(l)}
     </div>
@@ -191,6 +197,12 @@ function familyHero(l: Locale, hasDemos: boolean): SafeHtml {
       </picture>`)}
       <p class="demo-note">${tr(l, 'Casa Lume é um salão fictício.', 'Casa Lume is a fictional salon.')}</p>
     </fieldset>
+    <details class="brief"><summary>${tr(l, 'Juntar uma frase de apresentação (opcional)', 'Add a line about your business (optional)')}</summary>
+      <label for="business-intro">${tr(l, 'Como apresentaria o seu negócio?', 'How would you introduce your business?')}</label>
+      <textarea id="business-intro" name="brief" form="family-start" maxlength="300" rows="3" aria-describedby="business-intro-hint" placeholder="${tr(l, 'Somos um salão de cabeleireiro em Lisboa, especializado em caracóis…', 'We’re a hair salon in Lisbon specialising in curls…')}"></textarea>
+      <p id="business-intro-hint">${tr(l, 'Aparece no topo do seu site. Pode mudá-la depois.', 'It shows at the top of your site. You can change it later.')}</p>
+      <button class="mc-btn mc-btn-secondary" type="submit" form="family-start">${tr(l, 'Continuar com esta frase', 'Continue with this line')}</button>
+    </details>
   </section>`;
 }
 
@@ -199,7 +211,7 @@ function classicHero(l: Locale, hasDemos: boolean): SafeHtml {
   return html`<section class="hero" aria-labelledby="hero-title">
     <div class="hero-text">
       <h1 id="hero-title">${tr(l, 'O seu site, já com marcações online.', 'Your website, with booking built in.')}</h1>
-      <p class="lede">${tr(l, 'Para cabeleireiros, barbearias, unhas e massagem. O cliente escolhe a hora e a marcação aparece na sua agenda.', 'For hair salons, barbershops, nails and massage. Customers pick a time and the booking shows up in your calendar.')}</p>
+      <p class="lede">${lede(l)}</p>
       <p class="actions"><a class="mc-btn mc-btn-accent mc-btn-lg" href="/criar">${tr(l, 'Criar o meu site', 'Create my site')}</a> ${second(l, hasDemos)}</p>
       ${offer(l)}
     </div>
@@ -216,10 +228,11 @@ function classicHero(l: Locale, hasDemos: boolean): SafeHtml {
 
 /**
  * The demos, one large preview at a time. Radios choose it, so it works with
- * the keyboard and without JavaScript; phones show the links for the selected business.
+ * the keyboard and without JavaScript; only the selected business shows its links.
  */
 function demoStage(l: Locale, list: Demo[]): SafeHtml {
-  const lang = l === 'en' ? '?lang=en' : '';
+  // Always explicit: a language chosen on an earlier visit to the demo must not win.
+  const lang = `?lang=${l}`;
   return html`<section class="band showcase night" id="exemplos" aria-labelledby="demos-title">
     <div class="head">
       <h2 id="demos-title">${tr(l, 'Entre no site. Marque como um cliente.', 'Step inside. Book as a customer would.')}</h2>
@@ -239,7 +252,7 @@ function demoStage(l: Locale, list: Demo[]): SafeHtml {
           <label for="biz-${d.slug}"><strong>${d.name}</strong> <span>${kind.charAt(0).toUpperCase() + kind.slice(1)}</span> <span>${d.city}</span></label>
           <p class="demo-links">
             <a href="${d.url}/${lang}" target="_blank" rel="noopener">${tr(l, 'Ver o site', 'View website')}${where}</a>
-            <a class="book" href="${d.url}/marcar${lang}" target="_blank" rel="noopener">${tr(l, 'Experimentar marcar', 'Try booking')}${where}</a></p>
+            <a class="book" href="${d.url}/marcar${lang}" target="_blank" rel="noopener">${tr(l, 'Experimentar marcar', 'Try booking')}<span class="booking-name" aria-hidden="true"> · ${d.name}</span>${where}</a></p>
           <a class="biz-view" href="${d.url}/${lang}" target="_blank" rel="noopener" aria-label="${tr(l, `Ver o site de ${d.name} (abre num separador novo)`, `View ${d.name}’s site (opens in a new tab)`)}">
             <div class="biz-bar" aria-hidden="true"><span>${new URL(d.url).host}</span></div>
             <picture>
@@ -253,24 +266,79 @@ function demoStage(l: Locale, list: Demo[]): SafeHtml {
   </section>`;
 }
 
+/** What happens around a booking: a full payment, the team's hours and the reminder, drawn with sample data. */
+function dailyProof(l: Locale): SafeHtml {
+  const days = l === 'en' ? ['M', 'T', 'W', 'T', 'F', 'S'] : ['S', 'T', 'Q', 'Q', 'S', 'S'];
+  const team: [string, string, string][] = [['Inês', '111110', '10:00–18:00'], ['Rafael', '011111', '12:00–20:00'], ['Mariana', '101011', '09:00–15:00']];
+  return html`<section class="band proof" aria-labelledby="proof-title">
+    <div class="proof-head">
+      <h2 id="proof-title">${tr(l, 'Mais do que uma agenda', 'More than a calendar')}</h2>
+      <p class="sample">${tr(l, 'Exemplo com dados fictícios', 'Example with fictional data')}</p>
+    </div>
+    <ul class="proof-panel">
+      <li>
+        <h3>${tr(l, 'Pagamento online', 'Online payment')}</h3>
+        <p>${tr(l, 'O cliente já pagou a massagem ao marcar. No dia, não há nada a cobrar.', 'The client paid in full when booking. There’s nothing to collect on the day.')}</p>
+        <dl class="proof-art receipt">
+          <div><dt>${tr(l, 'Massagem de relaxamento', 'Relaxing massage')}</dt><dd>${formatMoney(5500, l)}</dd></div>
+          <div class="paid"><dt>${tr(l, 'Pago online', 'Paid online')}</dt><dd>${formatMoney(5500, l)}</dd></div>
+          <div><dt>${tr(l, 'A pagar no dia', 'To pay on the day')}</dt><dd>${formatMoney(0, l)}</dd></div>
+        </dl>
+      </li>
+      <li>
+        <h3>${tr(l, 'O horário de cada pessoa', 'Hours for each person')}</h3>
+        <p>${tr(l, 'Cada um com os seus dias e horas. O site só mostra o que está livre.', 'Everyone has their own days and times. The site only shows what’s free.')}</p>
+        <ul class="proof-art rota">${team.map(([name, on, hours]) => html`<li><strong>${name}</strong>
+          <span class="days" aria-hidden="true">${days.map((d, i) => html`<span class="${on[i] === '1' ? 'on' : 'off'}">${d}</span>`)}</span>
+          <span>${hours}</span></li>`)}</ul>
+      </li>
+      <li>
+        <h3>${tr(l, 'Lembretes automáticos', 'Automatic reminders')}</h3>
+        <p>${reminderClaim(l)}</p>
+        <div class="proof-art note">
+          <strong>${tr(l, 'Amanhã às 14:30', 'Tomorrow at 14:30')}</strong>
+          <span>${tr(l, 'Massagem de relaxamento com Inês', 'Relaxing massage with Inês')}</span>
+          <span class="note-detail">${tr(l, 'Inclui ligação para alterar ou cancelar', 'Includes a link to reschedule or cancel')}</span>
+        </div>
+      </li>
+    </ul>
+  </section>`;
+}
+
 export async function homePage(ctx: Ctx, form?: { values: ContactForm; errors: Record<string, string> }): Promise<Reply> {
   const l = ctx.locale;
   const list = await demos();
-  const sent = ctx.query.get('enviado') === '1';
-  const errors = form?.errors ?? {};
-  const v = form?.values ?? { name: '', business: '', contact: '', message: '' };
-  const err = (k: string) => (errors[k] ? html`<span class="err" role="alert">${errors[k]}</span>` : '');
-  const invalid = (k: string) => (errors[k] ? html`aria-invalid="true"` : '');
-  const wa = config.contactWhatsapp.replace(/[^\d]/g, '');
-
   const body = html`
   ${config.siteFamiliesEnabled ? familyHero(l, list.length > 0) : classicHero(l, list.length > 0)}
 
   ${list.length ? demoStage(l, list) : ''}
 
-  ${bookingStory(l)}
+  ${bookingStory(l, false)}
 
-  <section class="band edit" aria-labelledby="edit-title">
+  ${homeEnd(ctx, form)}`;
+  return page(ctx, body, list.length > 0, { status: form ? 422 : 200 });
+}
+
+/** GET /como-funciona: the product tour, then the editor, sign-up and what happens around a booking. */
+export async function tourPage(ctx: Ctx): Promise<Reply> {
+  const l = ctx.locale;
+  const list = await demos();
+  return page(ctx, html`
+  ${bookingStory(l, true, list.find((d) => d.slug === 'mare')?.url)}
+
+  ${editorAndSteps(l)}
+
+  ${dailyProof(l)}
+
+  <section class="band tour-end night" aria-labelledby="tour-end-title">
+    <h2 id="tour-end-title">${tr(l, 'Comece pelo seu site.', 'Start with your website.')}</h2>
+    <p class="actions"><a class="mc-btn mc-btn-lg" href="/criar">${tr(l, 'Criar o meu site', 'Create my site')}</a> <a class="quiet" href="/#precos">${tr(l, 'Ver preços', 'See prices')}</a></p>
+  </section>`, list.length > 0, { tour: true });
+}
+
+/** On the tour: changing the site, then signing up step by step. */
+function editorAndSteps(l: Locale): SafeHtml {
+  return html`<section class="band edit" id="editor" aria-labelledby="edit-title">
     <div class="head">
       <h2 id="edit-title">${tr(l, 'Para mudar o site, basta tocar.', 'Change the site by tapping it.')}</h2>
       <div>
@@ -291,20 +359,30 @@ export async function homePage(ctx: Ctx, form?: { values: ContactForm; errors: R
     </fieldset>
   </section>
 
-  <section class="band steps" id="como" aria-labelledby="steps-title">
+  <section class="band steps" aria-labelledby="steps-title">
     <div class="head">
       <h2 id="steps-title">${tr(l, 'Do email ao site publicado', 'From your email to a published site')}</h2>
-      <p>${tr(l, 'Prefere fazer isto com alguém?', 'Rather do this with someone?')} <a href="#contacto">${tr(l, 'Peça-nos ajuda', 'Ask us for help')}</a>.</p>
+      <p>${tr(l, 'Prefere fazer isto com alguém?', 'Rather do this with someone?')} <a href="/#contacto">${tr(l, 'Peça-nos ajuda', 'Ask us for help')}</a>.</p>
     </div>
     <ol>
-      <li><h3>${tr(l, 'Deixe o seu email', 'Leave your email')}</h3><p>${tr(l, 'Enviamos-lhe um link para continuar quando e onde quiser, durante 7 dias.', 'We send you a link to continue on any device, for 7 days.')}</p></li>
-      <li><h3>${tr(l, 'Fale-nos do seu negócio', 'Tell us about your business')}</h3><p>${tr(l, 'Nome, atividade, localidade e contactos. Sugerimos os serviços mais comuns na sua área.', 'Name, trade, town and contact details. We suggest the usual services for your trade.')}</p></li>
-      <li><h3>${tr(l, 'Escolha um estilo', 'Choose a style')}</h3><p>${tr(l, 'Compare estilos e cores já com o nome e os serviços do seu negócio.', 'Compare styles and colours with your own name and services in place.')}</p></li>
-      <li><h3>${tr(l, 'Reveja e publique', 'Check it and publish')}</h3><p>${tr(l, 'Confirme serviços, preços, equipa e horário. As fotos são opcionais.', 'Check your services, prices, team and hours. Photos are optional.')}</p></li>
+      <li><h3>${tr(l, 'Deixe o seu email', 'Leave your email')}</h3><p>${tr(l, 'Recebe um link para continuar onde quiser, durante 7 dias.', 'You get a link to continue on any device, for 7 days.')}</p></li>
+      <li><h3>${tr(l, 'Fale-nos do seu negócio', 'Tell us about your business')}</h3><p>${tr(l, 'Sugerimos os serviços mais comuns na sua área.', 'We suggest the usual services for your trade.')}</p></li>
+      <li><h3>${tr(l, 'Escolha um estilo', 'Choose a style')}</h3><p>${tr(l, 'Compare-os já com o seu nome e os seus serviços.', 'Compare them with your own name and services.')}</p></li>
+      <li><h3>${tr(l, 'Reveja e publique', 'Check it and publish')}</h3><p>${tr(l, 'Confirme preços, equipa e horário. As fotos são opcionais.', 'Check prices, team and hours. Photos are optional.')}</p></li>
     </ol>
-  </section>
+  </section>`;
+}
 
-  <section class="band prices" id="precos" aria-labelledby="prices-title">
+/** The home page from the prices down: prices, questions, contact and the last word. */
+function homeEnd(ctx: Ctx, form?: { values: ContactForm; errors: Record<string, string> }): SafeHtml {
+  const l = ctx.locale;
+  const sent = ctx.query.get('enviado') === '1';
+  const errors = form?.errors ?? {};
+  const v = form?.values ?? { name: '', business: '', contact: '', message: '' };
+  const err = (k: string) => (errors[k] ? html`<span class="err" role="alert">${errors[k]}</span>` : '');
+  const invalid = (k: string) => (errors[k] ? html`aria-invalid="true"` : '');
+  const wa = config.contactWhatsapp.replace(/[^\d]/g, '');
+  return html`<section class="band prices" id="precos" aria-labelledby="prices-title">
     <div class="prices-lead">
       <h2 id="prices-title">${tr(l, 'O preço depende só da equipa', 'The price depends only on your team')}</h2>
       <p>${tr(l, 'Todos os planos incluem as mesmas funcionalidades. Só conta quem recebe marcações.', 'Every plan includes the same features. Only people who take bookings count towards the price.')}</p>
@@ -316,7 +394,7 @@ export async function homePage(ctx: Ctx, form?: { values: ContactForm; errors: R
     </li>`)}</ul>
     <div class="prices-start">
       <a class="mc-btn mc-btn-accent mc-btn-lg" href="/criar">${tr(l, 'Criar o meu site', 'Create my site')}</a>
-      <p class="trial">${trialTerms(l)}</p>
+      <p class="trial">${trialTerms(l)}${!billingEnabled() || config.checkoutPaused ? html` <a href="#contacto">${tr(l, 'Fale connosco para continuar depois do período experimental.', 'Contact us about continuing after your trial.')}</a>` : ''}</p>
       <p>${tr(l, 'Não cobramos comissão sobre marcações ou pagamentos. A Stripe cobra uma taxa por cada pagamento online.', 'We take no commission on bookings or payments. If you accept online payments, Stripe charges you its own fees on each one.')}
         ${vatExempt() ? tr(l, 'Em Portugal, IVA isento ao abrigo do artigo 53.º do CIVA.', 'VAT exempt in Portugal under Article 53.') : tr(l, 'Aos preços acresce IVA, quando devido.', 'VAT is added where due.')}</p>
     </div>
@@ -373,7 +451,6 @@ export async function homePage(ctx: Ctx, form?: { values: ContactForm; errors: R
     <p class="actions"><a class="mc-btn mc-btn-lg" href="/criar">${tr(l, 'Criar o meu site', 'Create my site')}</a>
       <span>${tr(l, `${TRIAL_DAYS} dias grátis, sem cartão`, `${TRIAL_DAYS} days free, no card`)}</span></p>
   </section>`;
-  return page(ctx, body, list.length > 0, form ? 422 : 200);
 }
 
 /** POST /contacto: stored for /ops and emailed to the founders. */

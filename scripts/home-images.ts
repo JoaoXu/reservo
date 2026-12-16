@@ -1,3 +1,4 @@
+// --tour captures the demo dashboard and customer booking steps in both languages.
 // Use --showcase after seeding with SITE_FAMILIES_ENABLED=true for the three live previews and editor views.
 // Development: takes the pictures on the platform home page from the real
 // product, so the page shows what owners and customers actually get (no
@@ -129,6 +130,61 @@ async function context(options: BrowserContextOptions): Promise<BrowserContext> 
   return c;
 }
 
+/** Only render the seeded, local studio. Never submit the payment form. */
+async function productTour(): Promise<void> {
+  const mare = await demo(DEMO_FILE);
+  const { day } = await sampleBookings(mare);
+  const c = await context({ deviceScaleFactor: 2 });
+  const owner = await c.newPage();
+  await go(owner, mare.origin + '/admin/login', '.login input[name=password]');
+  await owner.fill('input[name=email]', DEMO.email);
+  await owner.fill('input[name=password]', DEMO.password);
+  await owner.click('.login button[type=submit]');
+  await owner.waitForURL(u => u.pathname === '/admin');
+  const setLanguage = async (lang: string) => {
+    await go(owner, mare.origin + '/admin/account', 'select[name=locale]');
+    if (await owner.inputValue('select[name=locale]') === lang) return;
+    await owner.selectOption('select[name=locale]', lang);
+    await owner.click('form[action="/admin/account/language"] button');
+    await owner.waitForSelector('html[lang^=' + lang + ']');
+  };
+  await go(owner, mare.origin + '/admin/account', 'select[name=locale]');
+  const original = await owner.inputValue('select[name=locale]');
+  try {
+    for (const lang of ['pt', 'en']) {
+      await setLanguage(lang);
+      for (const [device,width,height] of [['wide',1200,800],['phone',390,742]] as const) {
+        await owner.setViewportSize({ width, height });
+        for (const view of ['list','grid']) {
+          await go(owner, mare.origin + '/admin?date=' + day + '&view=' + view, view === 'grid' ? '.agenda-item' : '.day-who');
+          const names = await owner.locator('.agenda-who,.day-who').allTextContents();
+          if (!names.length || names.some(n => !PEOPLE.has(n.trim()))) throw reseed('Unexpected names on schedule.');
+          await owner.locator('.adm-demo').evaluateAll(els => els.forEach(el => el.remove()));
+          await save(owner, 'tour-' + view + '-' + lang + '-' + device, device === 'wide' ? 1800 : 780);
+        }
+      }
+      const p = await (await context({ deviceScaleFactor: 2, viewport: { width:390, height:742 } })).newPage();
+      await go(p, mare.origin + '/marcar?lang=' + lang, 'button[id^=service-]');
+      await p.locator('.demo-strip').evaluateAll(els => els.forEach(el => el.remove()));
+      await p.locator('button[id^=service-]').first().click();
+      await p.locator('#staff-any').click();
+      await p.locator('.slot').first().waitFor();
+      await p.locator('#step-title-2').evaluate(el => window.scrollBy(0,el.getBoundingClientRect().top-32));
+      await save(p, 'tour-time-' + lang, 780);
+      await p.locator('.slot').first().click();
+      await p.fill('#f-name','Sofia Martins');
+      await p.fill('#f-phone','912000101');
+      await p.fill('#f-email','sofia@example.test');
+      await p.check('#f-privacy');
+      await p.click('#book-continue');
+      await p.locator('#pay-online').waitFor();
+      await p.setViewportSize({ width:390, height:780 });
+      await p.locator('#step-title-4').evaluate(el => window.scrollBy(0,el.getBoundingClientRect().top-30));
+      await save(p, 'tour-payment-' + lang, 780);
+    }
+  } finally { await setLanguage(original); }
+}
+
 async function familyPreviews(): Promise<void> {
   const lume = await demo(LUME_FILE);
   const page = await (await context({})).newPage();
@@ -225,7 +281,8 @@ async function existingProductImages(): Promise<void> {
 }
 
 try {
-  if (process.argv.includes('--showcase')) await showcase();
+  if (process.argv.includes('--tour')) await productTour();
+  else if (process.argv.includes('--showcase')) await showcase();
   else if (process.argv.includes('--families')) await familyPreviews();
   else await existingProductImages();
   for (const [name, webp] of pictures) await writeFile(join(OUT, `${name}.webp`), webp);

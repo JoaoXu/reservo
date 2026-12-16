@@ -132,7 +132,7 @@ test('online booking with the demo checkout: slot held, MB WAY decline, then pai
   assert.equal(paid.status, 303);
   assert.match(String(paid.headers.location), /result=success/);
   const [b] = await sql<{ status: string; paid_cents: number }[]>`select status, paid_cents from bookings where ref = ${created.ref}`;
-  assert.deepEqual(b, { status: 'confirmed', paid_cents: 1650 });
+  assert.deepEqual(b, { status: 'confirmed', paid_cents: 5500 }, 'Maré takes the full price online');
   const [p] = await sql<{ method: string; status: string }[]>`select method, status from payments where booking_id = (select id from bookings where ref = ${created.ref})`;
   assert.deepEqual(p, { method: 'card', status: 'paid' });
 
@@ -265,7 +265,8 @@ test('Stripe: connecting the business, checkout on its own account, webhooks, ca
     select status, cancel_reason, paid_cents, hold_expires_at from bookings where id = ${id}`)[0];
 
   try {
-    await sql`update tenants set payment_provider = 'none', status = 'active' where id = ${tenantId}`;
+    // Exercise partial payments and refunds independently of the full-price demo.
+    await sql`update tenants set payment_provider = 'none', payment_mode = 'deposit', deposit_percent = 30, status = 'active' where id = ${tenantId}`;
     invalidateTenantCache();
 
     // The owner connects Stripe: account created on the platform, sign-up hosted by Stripe.
@@ -480,7 +481,7 @@ test('Stripe: connecting the business, checkout on its own account, webhooks, ca
   } finally {
     globalThis.fetch = realFetch;
     Object.assign(stripeCfg, saved);
-    await sql`update tenants set payment_provider = 'mock', status = 'demo', stripe_account_id = null, stripe_charges_enabled = false where id = ${tenantId}`;
+    await sql`update tenants set payment_provider = 'mock', payment_mode = 'full', status = 'demo', stripe_account_id = null, stripe_charges_enabled = false where id = ${tenantId}`;
     invalidateTenantCache();
   }
 });
@@ -1695,6 +1696,15 @@ test('platform home page: demos, prices, contact form saved for /ops', async () 
   assert.doesNotMatch(r.text, /name="robots"/, 'the home page is indexed');
   const english = (await call('GET', '/?lang=en', { host: 'www.localhost' })).text;
   assert.match(english, /Create my site/);
+  for (const [text, lang] of [[r.text, 'pt'], [english, 'en']]) {
+    assert.equal(text.match(new RegExp(`href="[^"]+/marcar\\?lang=${lang}"`, 'g'))?.length, 3, 'each demo opens in the page’s language');
+    assert.equal(text.match(new RegExp(`class="biz-view" href="[^"]+/\\?lang=${lang}"`, 'g'))?.length, 3);
+  }
+  for (const text of [r.text, english]) {
+    assert.match(text, /class="bar-more" href="\/como-funciona"/);
+    assert.equal(text.match(/id="como"/g)?.length, 1, 'old #como links still land');
+    assert.doesNotMatch(text, /id="(edit|steps|proof)-title"/, 'the detail lives on the tour');
+  }
   assert.doesNotMatch(r.text, /\+ IVA<\/li>/);
   assert.doesNotMatch(english, /\+ VAT<\/li>/);
   assert.match(r.text, /As subscrições pagas ainda não estão disponíveis/);
@@ -1711,6 +1721,28 @@ test('platform home page: demos, prices, contact form saved for /ops', async () 
   assert.deepEqual(rows.map((x) => x.name), ['Rui Tavares'], 'the honeypot saved nothing');
   assert.match((await call('GET', '/?enviado=1', { host: APP })).text, /Pedido enviado/);
   assert.equal((await call('POST', '/contacto', { host: APP, form: { name: 'X', contact: 'x@x.pt' }, headers: { origin: 'https://evil.example' } })).status, 403);
+});
+
+test('platform tour: /como-funciona in both languages, its own metadata, links back to the home page', async () => {
+  const pt = await call('GET', '/como-funciona?lang=pt', { host: APP });
+  const en = await call('GET', '/como-funciona?lang=en', { host: 'www.localhost' });
+  for (const [r, other, canonical] of [[pt, 'en', ''], [en, 'pt', '\\?lang=en']] as const) {
+    assert.equal(r.status, 200);
+    assert.equal(r.text.match(/<h1[\s>]/g)?.length, 1);
+    assert.match(r.text, new RegExp(`rel="canonical" href="[^"]+/como-funciona${canonical}"`));
+    for (const lang of ['pt', 'en']) assert.match(r.text, new RegExp(`hreflang="${lang === 'pt' ? 'pt-PT' : 'en'}" href="[^"]+/como-funciona\\?lang=${lang}"`));
+    assert.match(r.text, new RegExp(`href="/como-funciona\\?lang=${other}"`), 'the language switch stays on the tour');
+    for (const id of ['exemplos', 'precos', 'contacto']) assert.match(r.text, new RegExp(`href="/#${id}"`));
+    assert.doesNotMatch(r.text, /href="#(exemplos|precos|contacto|como)"/, 'no links to sections that are not here');
+    assert.match(r.text, /href="\/criar"/);
+    const order = ['class="band edit"', 'id="steps-title"', 'id="proof-title"', 'id="tour-end-title"'].map((s) => r.text.indexOf(s));
+    assert.ok(order[0] > r.text.search(/<h1[\s>]/) && order.every((at, i) => i === 0 || at > order[i - 1]), 'tour, editor, steps, proof, action');
+  }
+  assert.match(pt.text, /<title>Como funciona/);
+  assert.match(en.text, /<title>How it works/);
+  assert.match(pt.text, /Exemplo com dados fictícios/);
+  assert.match(en.text, /Example with fictional data/);
+  assert.equal((await call('GET', '/como-funciona')).status, 404, 'only on the platform');
 });
 
 test('ops: founder setup and sign-in with a code, the business list, suspend/reactivate, trial, log in as owner, assisted sign-up', async () => {
@@ -2229,7 +2261,7 @@ test('sharing and search: canonical, link preview, business data, robots and sit
     assert.doesNotMatch(draft, /demo-strip|demo\.css/);
   }
 
-  // The platform's own sitemap: the home page and the terms in both languages, nothing private.
+  // The platform's own sitemap: the home page, tour and terms in both languages, nothing private.
   const platformRobots = (await call('GET', '/robots.txt', { host: APP })).text;
   assert.ok(platformRobots.split('\n').includes(`Sitemap: ${platformHomeUrl()}/sitemap.xml`));
   for (const p of ['/criar', '/entrar', '/verificar', '/ops', '/dpa']) assert.ok(platformRobots.split('\n').includes(`Disallow: ${p}`), p);
@@ -2237,7 +2269,7 @@ test('sharing and search: canonical, link preview, business data, robots and sit
   assert.equal(platformMap.status, 200);
   assert.match(String(platformMap.headers['content-type']), /application\/xml/);
   const locs = [...platformMap.text.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.deepEqual(locs, ['/', '/?lang=en', '/termos', '/termos?lang=en'].map((p) => platformHomeUrl() + p));
+  assert.deepEqual(locs, ['/', '/?lang=en', '/como-funciona', '/como-funciona?lang=en', '/termos', '/termos?lang=en'].map((p) => platformHomeUrl() + p));
   for (const loc of locs) {
     const listed = await call('GET', loc.slice(platformHomeUrl().length), { host: APP });
     assert.equal(listed.status, 200, loc);

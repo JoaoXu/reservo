@@ -41,7 +41,7 @@ import { serviceForm, serviceSave, servicesPage, staffForm, staffSave, teamPage,
 import { settingsPage, settingsSave, stripeOnboard, stripeReturn } from './web/admin/settings.ts';
 import { pageAdd, pageDelete, pageDeleteConfirm, pageMove, siteAdminPage, siteDiscard, sitePublish, siteRestore, siteSave } from './web/admin/site.ts';
 import { hideOnboarding } from './web/admin/onboarding.ts';
-import { contactSubmit, homePage as platformHomePage } from './web/home.ts';
+import { contactSubmit, homePage as platformHomePage, tourPage } from './web/home.ts';
 import {
   opsAssisted, opsBusiness, opsContactHandled, opsContacts, opsExtend, opsHome, opsImpersonate, opsLoginPage, opsLoginSubmit, opsLogout, opsReactivate, opsSetupPage, opsSetupSubmit, opsSuspend,
   requireFounder,
@@ -70,6 +70,7 @@ const platform = new Router()
 /** The platform's own pages, on its domain (bare, www. or app.) when no business uses that host. */
 const signup = new Router()
   .get('/', (ctx) => platformHomePage(ctx))
+  .get('/como-funciona', tourPage)
   .post('/contacto', contactSubmit)
   .get('/criar', signupStart)
   .get('/criar/endereco', signupSlugCheck)

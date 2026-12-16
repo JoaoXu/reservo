@@ -1,5 +1,19 @@
 # Independent review
 
+## 16 December 2026 · Shorter homepage and product tour, local only
+
+The time picker illustrated a single rule and hid the actual owner controls. Replaced it with day and team previews, put the longer journey on /como-funciona and kept one graphite background across example businesses. The mobile homepage at 390 px fell from 8,103 to 5,885 px. Desktop at 1440 px fell from 6,963 to 5,047 px. The previous acquisition comparison predates this split.
+
+The product screens are read-only captures of an isolated Maré fixture in PT and EN. Refresh with scripts/home-images.ts --tour on a fresh local seed. The explicit booking action opens the working demo and the payment capture stops before confirmation. No dashboard sessions or customer records are loaded by the public page. Dates are illustrative.
+
+Verified type checking, 162 tests, PT and EN previews from 320 to 1920 px, Chromium and mobile WebKit, keyboard switching, opening the booking form, both editor views, links to pricing and the editor, and the platform sitemap. Axe returned no WCAG A/AA violations on the four tour views at 390 and 1440 px. No checkout or deployment.
+
+## 16 December 2026 · Homepage acquisition pass, local only
+
+Compared the 0375487 homepage with a light salon portfolio, a calendar-led opening and a compact dark studio composition at 390 and 1440 px. Kept the studio direction. A blind reviewer preferred it overall but favoured the old booking explanation and larger setup steps. Restored that explanation, enlarged the steps and named the selected example in the desktop booking button. At 390 px the first preview moved up about 80 px. The page grew from 7,445 to 8,103 px with visible deposit, rota and reminder examples. The impact on signup is unmeasured.
+
+Reproduce the language issue by opening a demo in English then opening it from the Portuguese homepage. Both the website and booking links now override the previous demo language. Checked signup through step two including the brief and language switch, keyboard selection, reduced motion, anchor clearance, both editor views, template selection, calendar and demo booking starts. Chromium 320–2560 and WebKit phone checks passed. Typecheck and 161 tests passed. The accessibility sweep reported no serious or critical failures on 71 screens. A WebKit timeout during concurrent testing passed on isolated rerun. No changes to billing, checkout or production. The example screenshots remain in Portuguese.
+
 ## 16 December 2026 · Homepage preview and Maré gallery, local only
 
 At 1440 × 768 select Maré in the homepage examples. The frame used to crop 367 CSS pixels from the image and meet the next section without a bottom border. The original 840px capture also ended inside the photograph. Recaptured all three desktop previews at 1280 × 968 and scaled each complete frame. Checked image ratios, clearance and overflow in Chromium at 375, 390, 430, 600, 601, 768, 1024, 1440 and 1920 and WebKit at 390, 600, 601, 768 and 1440.
