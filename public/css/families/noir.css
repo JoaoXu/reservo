@@ -124,7 +124,7 @@
 .nr-foot a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .nr-foot li { padding: 3px 0; }
 /* The name, sized from its length so it spans the page without being cut */
-.nr-foot-mark { margin: clamp(32px, 6vw, 72px) 0 -0.08em; font: 500 min(17rem, calc((100vw - 2 * var(--gutter)) / (var(--name-n, 12) * 0.56)))/0.82 var(--display); letter-spacing: -0.065em; white-space: nowrap; color: color-mix(in oklch, var(--text) 10%, var(--bg)); user-select: none; }
+.nr-foot-mark { margin: clamp(32px, 6vw, 72px) 0 -0.08em; font: 500 min(17rem, calc((100vw - 2 * var(--gutter)) / (var(--name-n, 12) * 0.56)))/0.82 var(--display); letter-spacing: -0.065em; white-space: nowrap; color: var(--muted); user-select: none; }
 .nr-foot-small { margin-top: 26px; color: var(--muted); font-size: 0.8125rem; }
 
 @media (max-width: 820px) {

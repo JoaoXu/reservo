@@ -22,6 +22,7 @@ import { sql } from '../src/db.ts';
 import { manageTokenFor } from '../src/domain/bookings.ts';
 import { DIRECTIONS } from '../src/domain/design.ts';
 import { FAMILIES } from '../src/domain/families.ts';
+import { DEMO_STYLES } from './demo-styles.ts';
 import { DEMO } from './seed-demo.ts';
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/;
@@ -151,10 +152,12 @@ try {
 
   const home = fixture(DEMO.slug);
   await part('sites', async () => {
+    if (families) await visit(p, 'site mare', { url: mare + '/', has: 'body.home.fam-sereno', title: home.name });
     for (const dir of DIRECTIONS) await visit(p, `site (${dir})`, { url: `${mare}/?_dir=${dir}`, has: `body.home.dir-${dir}`, title: home.name });
     for (const slug of [...LEGACY_SITES, ...(families ? FAMILY_SITES : [])]) {
       const f = fixture(slug);
-      await visit(p, `site ${slug}`, { url: `${host(slug)}/`, has: `body.home.${f.look}`, title: f.name });
+      const style = families && DEMO_STYLES.find(s => s.slug === slug);
+      await visit(p, `site ${slug}`, { url: `${host(slug)}/`, has: `body.home.${style ? "fam-" + style.family : f.look}`, title: f.name });
     }
     if (families) {
       const lume = fixture('casa-lume');

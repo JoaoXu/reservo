@@ -1,9 +1,9 @@
 // The platform's home page (PLATFORM_DOMAIN/, also www. and app.): one salon
-// in three designs, the demos to book on, what customers and owners see, how
-// sign-up goes, prices, questions, contact. On platform.css with its own
-// home.css; the same CSP as everything else, and no JavaScript. Every picture
-// is a capture of the real product (public/img/home, retaken with
-// scripts/home-images.ts); every claim is a shipped feature.
+// in three designs, the demos to visit and book on, a booking from both sides
+// (booking-story.ts), the editor, how sign-up goes, prices, questions, contact.
+// On platform.css with its own home.css; the same CSP as everything else.
+// Nothing in this file needs JavaScript. Every picture is a capture of the real
+// product (public/img/home); every claim is a shipped feature.
 import { html, type SafeHtml } from '../lib/html.ts';
 import { config } from '../config.ts';
 import { sql } from '../db.ts';
@@ -19,10 +19,11 @@ import type { Locale } from '../lib/i18n.ts';
 import { inTown } from '../lib/i18n.ts';
 import { ASSET_VERSION } from './layout.ts';
 import { wordmark } from './brand.ts';
+import { bookingStory } from './booking-story.ts';
 import { platformHomeUrl } from '../domain/legal.ts';
 
-/** The demo businesses, in the order shown; each has a screenshot. */
-const DEMOS = ['navalha', 'esmalte', 'mare'] as const;
+/** The demo businesses, in the order shown; each has a -wide and a -phone screenshot. */
+const DEMOS = ['esmalte', 'navalha', 'mare'] as const;
 const TRADE: Record<string, [string, string]> = {
   barber: ['barbearia', 'barbershop'], salon: ['cabeleireiro', 'hair salon'], nails: ['salão de unhas', 'nail salon'], massage: ['estúdio de massagem', 'massage studio'],
 };
@@ -51,7 +52,7 @@ interface ContactForm { name: string; business: string; contact: string; message
 
 const vatExempt = () => config.billingVatMode === 'pt_article_53';
 
-function page(ctx: Ctx, body: SafeHtml, status = 200): Reply {
+function page(ctx: Ctx, body: SafeHtml, hasDemos: boolean, status = 200): Reply {
   const l = ctx.locale;
   const other = l === 'pt' ? 'en' : 'pt';
   const families = config.siteFamiliesEnabled;
@@ -88,21 +89,24 @@ function page(ctx: Ctx, body: SafeHtml, status = 200): Reply {
 <link rel="preload" href="/static/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/css/platform.css?v=${ASSET_VERSION}">
 <link rel="stylesheet" href="/static/css/home.css?v=${ASSET_VERSION}">
+<link rel="stylesheet" href="/static/css/booking-story.css?v=${ASSET_VERSION}">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 </head>
 <body class="home${families ? ' home-families' : ''}">
 <a class="skip" href="#main">${tr(l, 'Saltar para o conteúdo', 'Skip to content')}</a>
-<header class="bar">
+<header class="bar${families ? ' night' : ''}">
   ${wordmark('/')}
   <nav aria-label="${tr(l, 'Principal', 'Main')}">
+    ${hasDemos ? html`<a class="bar-more" href="#exemplos">${tr(l, 'Exemplos', 'Examples')}</a>` : ''}
     <a class="bar-more" href="#como">${tr(l, 'Como funciona', 'How it works')}</a>
-    <a href="#precos">${tr(l, 'Preços', 'Prices')}</a>
+    <a class="nav-price" href="#precos">${tr(l, 'Preços', 'Prices')}</a>
     <a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>
     <a href="/?lang=${other}" hreflang="${other}" lang="${other === 'en' ? 'en' : 'pt-PT'}" aria-label="${other === 'en' ? 'EN, English' : 'PT, Português'}">${other === 'en' ? 'EN' : 'PT'}</a>
+    <a class="mc-btn mc-btn-sm" href="/criar">${tr(l, 'Criar site', 'Create site')}</a>
   </nav>
 </header>
 <main id="main" tabindex="-1">${body}</main>
-<footer class="foot">
+<footer class="foot night">
   ${wordmark('/')}
   <nav aria-label="${tr(l, 'Rodapé', 'Footer')}"><a href="/criar">${tr(l, 'Criar o meu site', 'Create my site')}</a> <a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>
     <a href="#contacto">${tr(l, 'Contacto', 'Contact')}</a> <a href="/termos">${tr(l, 'Termos', 'Terms')}</a> <a href="/dpa">${tr(l, 'Tratamento de dados', 'Data processing')}</a></nav>
@@ -132,7 +136,7 @@ function offer(l: Locale): SafeHtml {
   const from = formatMoney(PLANS[0].price_cents, l);
   return html`<ul class="offer">
     <li>${tr(l, `${TRIAL_DAYS} dias grátis, sem cartão`, `${TRIAL_DAYS} days free, no card`)}</li>
-    <li>${tr(l, `Planos desde ${from}/mês`, `Plans from ${from}/month`)}${vatExempt() ? '' : tr(l, ' + IVA se aplicável', ' + VAT if applicable')}</li>
+    <li><a href="#precos">${tr(l, `Planos desde ${from}/mês`, `Plans from ${from}/month`)}</a>${vatExempt() ? '' : tr(l, ' + IVA se aplicável', ' + VAT if applicable')}</li>
     <li>${tr(l, 'Sem comissão sobre marcações', 'No commission on bookings')}</li>
   </ul>`;
 }
@@ -151,7 +155,7 @@ const second = (l: Locale, hasDemos: boolean) => hasDemos
 
 function familyHero(l: Locale, hasDemos: boolean): SafeHtml {
   const designs = [['noir', 'Noir'], ['editorial', 'Éditorial'], ['aura', 'Aura']] as const;
-  return html`<section class="family-hero" aria-labelledby="hero-title">
+  return html`<section class="family-hero night" aria-labelledby="hero-title">
     <div class="family-intro">
       <h1 id="hero-title">${tr(l, 'O seu site, já com marcações online.', 'Your website, with booking built in.')}</h1>
       <p class="lede">${tr(l, 'Para cabeleireiros, barbearias, unhas e massagem. O cliente escolhe a hora e a marcação aparece na sua agenda.', 'For hair salons, barbershops, nails and massage. Customers pick a time and the booking shows up in your calendar.')}</p>
@@ -196,27 +200,42 @@ function classicHero(l: Locale, hasDemos: boolean): SafeHtml {
   </section>`;
 }
 
-function demoList(l: Locale, list: Demo[]): SafeHtml {
+/**
+ * The demos, one large preview at a time. Radios choose it, so it works with
+ * the keyboard and without JavaScript; phones show the links for the selected business.
+ */
+function demoStage(l: Locale, list: Demo[]): SafeHtml {
   const lang = l === 'en' ? '?lang=en' : '';
-  return html`<section class="band demos" id="exemplos" aria-labelledby="demos-title">
+  return html`<section class="band showcase night" id="exemplos" aria-labelledby="demos-title">
     <div class="head">
-      <h2 id="demos-title">${tr(l, 'Experimente marcar, como um cliente.', 'Try booking, as a customer would.')}</h2>
-      <p>${tr(l, 'São negócios fictícios com sites a funcionar. Faça uma marcação do princípio ao fim: os pagamentos são simulados.', 'These are fictional businesses with working sites. Make a booking from start to finish: payments are simulated.')}</p>
+      <h2 id="demos-title">${tr(l, 'Entre no site. Marque como um cliente.', 'Step inside. Book as a customer would.')}</h2>
+      <div>
+        <p>${tr(l, 'São negócios fictícios com sites a funcionar. Faça uma marcação do princípio ao fim: os pagamentos são simulados.', 'These are fictional businesses with working sites. Make a booking from start to finish: payments are simulated.')}</p>
+        ${l === 'en' ? html`<p class="small">The previews are in Portuguese. The links open each site in English.</p>` : ''}
+      </div>
     </div>
-    <ul>${list.map((d) => {
-      const trade = TRADE[d.business_type] ?? [d.business_type, d.business_type];
-      const what = `${tr(l, trade[0], trade[1])}${d.city ? ` ${inTown(d.city, l)}` : ''}`;
-      const where = html`<span class="mc-sr">: ${d.name} (${tr(l, 'abre num separador novo', 'opens in a new tab')})</span>`;
-      return html`<li>
-        ${img(d.slug, 390, 760, tr(l, `O site de ${d.name}, ${what}, num telemóvel`, `${d.name}’s website, a ${what}, on a phone`))}
-        <div>
-          <h3><strong>${d.name}</strong></h3>
-          <p>${tr(l, 'Exemplo fictício:', 'Fictional example:')} ${what}</p>
-          <p class="demo-links"><a class="mc-btn mc-btn-accent" href="${d.url}/marcar${lang}" target="_blank" rel="noopener">${tr(l, 'Experimentar marcar', 'Try booking')}${where}</a>
-            <a class="quiet" href="${d.url}/${lang}" target="_blank" rel="noopener">${tr(l, 'Ver o site', 'View website')}${where}</a></p>
-        </div>
-      </li>`;
-    })}</ul>
+    <fieldset><legend class="mc-sr">${tr(l, 'Escolher o negócio a mostrar', 'Choose which business to show')}</legend>
+      <div class="stage">${list.map((d, i) => {
+        const trade = TRADE[d.business_type] ?? [d.business_type, d.business_type];
+        const kind = tr(l, trade[0], trade[1]);
+        const what = `${kind}${d.city ? ` ${inTown(d.city, l)}` : ''}`;
+        const where = html`<span class="mc-sr">: ${d.name} (${tr(l, 'abre num separador novo', 'opens in a new tab')})</span>`;
+        return html`<div class="biz">
+          <input type="radio" name="show-business" id="biz-${d.slug}" ${i === 0 ? 'checked' : ''}>
+          <label for="biz-${d.slug}"><strong>${d.name}</strong> <span>${kind.charAt(0).toUpperCase() + kind.slice(1)}</span> <span>${d.city}</span></label>
+          <p class="demo-links">
+            <a href="${d.url}/${lang}" target="_blank" rel="noopener">${tr(l, 'Ver o site', 'View website')}${where}</a>
+            <a class="book" href="${d.url}/marcar${lang}" target="_blank" rel="noopener">${tr(l, 'Experimentar marcar', 'Try booking')}${where}</a></p>
+          <a class="biz-view" href="${d.url}/${lang}" target="_blank" rel="noopener" aria-label="${tr(l, `Ver o site de ${d.name} (abre num separador novo)`, `View ${d.name}’s site (opens in a new tab)`)}">
+            <div class="biz-bar" aria-hidden="true"><span>${new URL(d.url).host}</span></div>
+            <picture>
+              <source media="(max-width: 600px)" srcset="/static/img/home/${d.slug}-phone.webp?v=${ASSET_VERSION}" width="390" height="800">
+              ${img(`${d.slug}-wide`, 1280, 840, tr(l, `O site de ${d.name}, ${what}`, `${d.name}’s website, a ${what}`))}
+            </picture>
+          </a>
+        </div>`;
+      })}</div>
+    </fieldset>
   </section>`;
 }
 
@@ -233,44 +252,29 @@ export async function homePage(ctx: Ctx, form?: { values: ContactForm; errors: R
   const body = html`
   ${config.siteFamiliesEnabled ? familyHero(l, list.length > 0) : classicHero(l, list.length > 0)}
 
-  ${list.length ? demoList(l, list) : ''}
+  ${list.length ? demoStage(l, list) : ''}
 
-  <section class="band story" aria-labelledby="story-title">
-    <div class="story-text">
-      <h2 id="story-title">${tr(l, 'O cliente marca. A equipa vê.', 'The customer books. The team sees it.')}</h2>
-      <p>${tr(l, 'A hora escolhida deixa logo de estar disponível. Ninguém da equipa fica com duas marcações ao mesmo tempo.', 'The chosen time leaves the list of free times straight away. Nobody on the team gets two bookings at once.')}</p>
-      ${l === 'en' ? html`<p class="small">The screens here are in Portuguese. The booking pages and the dashboard are also in English.</p>` : ''}
-    </div>
-    <article class="view">
-      <div class="shot">${img('booking', 390, 780, tr(l, 'A página de marcação de um estúdio de demonstração, num telemóvel', 'A demo studio’s booking page, on a phone'))}</div>
-      <h3>${tr(l, 'Para quem marca', 'For the customer')}</h3>
-      <p>${tr(l, 'Escolhe o serviço, a pessoa e uma hora livre, de dia ou de noite. Com o link da confirmação, muda a hora ou cancela até ao prazo que definir.', 'They choose the service, the person and a free time, at any hour. With the link in their confirmation they change the time or cancel, up to the deadline you set.')}</p>
-    </article>
-    <article class="view">
-      <div class="shot">${img('agenda', 390, 780, tr(l, 'A agenda do dia de um estúdio de demonstração, num telemóvel', 'A demo studio’s agenda for the day, on a phone'))}</div>
-      <h3>${tr(l, 'Para quem atende', 'For you and your team')}</h3>
-      <p>${tr(l, 'O dia por ordem, com cada cliente a um toque: ligar ou WhatsApp. Pode receber um aviso no telemóvel e ver as marcações no calendário do iPhone ou do Google.', 'The day in order, with each customer one tap away: call or WhatsApp. You can get an alert on your phone and see bookings in your iPhone or Google calendar.')}</p>
-    </article>
-  </section>
+  ${bookingStory(l)}
 
   <section class="band edit" aria-labelledby="edit-title">
-    <div>
+    <div class="head">
       <h2 id="edit-title">${tr(l, 'Para mudar o site, basta tocar.', 'Change the site by tapping it.')}</h2>
-      <p>${tr(l, 'Toque numa parte e mude o texto, a foto, a disposição ou a cor, no telemóvel ou no computador. Os clientes só veem a mudança quando carregar em Publicar.', 'Tap a part and change the text, the photo, the layout or the colour, on your phone or computer. Customers only see the change when you press Publish.')}</p>
+      <div>
+        <p>${tr(l, 'Toque numa parte e mude o texto, a foto, a disposição ou a cor, no telemóvel ou no computador. Os clientes só veem a mudança quando carregar em Publicar.', 'Tap a part and change the text, the photo, the layout or the colour, on your phone or computer. Customers only see the change when you press Publish.')}</p>
+        ${l === 'en' ? html`<p class="small">Shown in Portuguese. The editor is also in English.</p>` : ''}
+      </div>
     </div>
-    <div class="shot">${img('editor', 1280, 800, tr(l, 'O editor: à esquerda as opções da secção, à direita o site de um estúdio de demonstração', 'The editor: the section’s options on the left, a demo studio’s site on the right'))}</div>
-  </section>
-
-  <section class="band included" aria-labelledby="included-title">
-    <h2 id="included-title">${tr(l, 'Incluído em todos os planos', 'Included in every plan')}</h2>
-    <ul>
-      <li><h3>${tr(l, 'Endereço próprio', 'Your own address')}</h3><p>${tr(l, `Começa em nome.${config.platformDomain}. Se já tiver um domínio, ou quiser um, ajudamos a ligá-lo.`, `You start at name.${config.platformDomain}. If you have a domain, or want one, we help you connect it.`)}</p></li>
-      <li><h3>${tr(l, 'Lembretes', 'Reminders')}</h3><p>${reminderClaim(l)}</p></li>
-      <li><h3>${tr(l, 'Sinal ou pagamento, se quiser', 'Deposits or payments, if you want them')}</h3><p>${tr(l, 'Por cartão e, depois de a Stripe o ativar na sua conta, por MB WAY. Se preferir, os clientes pagam no dia.', 'By card and, once Stripe activates it on your account, by MB WAY. Or customers can pay on the day.')}</p></li>
-      <li><h3>${tr(l, 'Mudanças e reembolsos', 'Changes and refunds')}</h3><p>${tr(l, 'Se o cliente mudar a hora, o pagamento acompanha a marcação. Se cancelar dentro do prazo, os pagamentos online elegíveis são reembolsados automaticamente.', 'If a customer changes the time, the payment stays with the booking. If they cancel in time, eligible online payments are refunded automatically.')}</p></li>
-      <li><h3>${tr(l, 'Para partilhar', 'Ready to share')}</h3><p>${tr(l, 'Imagem para as histórias do Instagram e cartaz com código QR, no estilo do seu site.', 'An image for Instagram stories and a QR code poster, in your site’s style.')}</p></li>
-      <li><h3>${tr(l, 'Dados dos clientes', 'Customer data')}</h3><p>${tr(l, 'Pode exportá-los ou apagá-los.', 'You can export or erase it.')} <a href="/dpa">${tr(l, 'Como e por quem são tratados', 'How it’s processed, and by whom')}</a>.</p></li>
-    </ul>
+    <fieldset class="edit-tour">
+      <legend class="mc-sr">${tr(l, 'Vistas do editor', 'Editor previews')}</legend>
+      <input id="see-style" type="radio" name="see-editor" checked><label for="see-style">${tr(l, 'Estilo', 'Style')}</label>
+      <input id="see-edit" type="radio" name="see-editor"><label for="see-edit">${tr(l, 'Conteúdo', 'Content')}</label>
+      <div class="edit-frame">${['style','edit'].map(mode=>html`<picture class="show-${mode}">
+        <source media="(max-width: 700px)" srcset="/static/img/home/${mode}-phone.webp?v=${ASSET_VERSION}" width="390" height="794">
+        ${img(mode + '-wide', 1280, 800, mode === 'style'
+          ? tr(l, 'Paletas de cores no editor do site da Maré', 'Colour options in the Maré website editor')
+          : tr(l, 'Página inicial da Maré no editor de conteúdo', 'Maré’s homepage in the content editor'))}
+      </picture>`)}</div>
+    </fieldset>
   </section>
 
   <section class="band steps" id="como" aria-labelledby="steps-title">
@@ -287,24 +291,37 @@ export async function homePage(ctx: Ctx, form?: { values: ContactForm; errors: R
   </section>
 
   <section class="band prices" id="precos" aria-labelledby="prices-title">
-    <div class="head">
+    <div class="prices-lead">
       <h2 id="prices-title">${tr(l, 'O preço depende só da equipa', 'The price depends only on your team')}</h2>
-      <p>${tr(l, 'Conte as pessoas que recebem marcações: 1 é Solo, 2 a 4 é Equipa, 5 ou mais é Salão. Tudo o resto é igual.', 'Count the people who take bookings: 1 is Solo, 2 to 4 is Equipa, 5 or more is Salão. Everything else is the same.')}</p>
+      <p>${tr(l, 'Todos os planos incluem as mesmas funcionalidades. Só conta quem recebe marcações.', 'Every plan includes the same features. Only people who take bookings count towards the price.')}</p>
     </div>
     <ul class="plans">${PLANS.map((p) => html`<li>
       <h3>${p.name}</h3>
       <p class="team">${tr(l, TEAM[p.id][0], TEAM[p.id][1])}</p>
       <p class="price"><span class="amount">${formatMoney(p.price_cents, l)}</span> <span>${tr(l, 'por mês', 'a month')}</span></p>
     </li>`)}</ul>
-    <div class="terms">
-      <p class="start"><a class="mc-btn mc-btn-accent mc-btn-lg" href="/criar">${tr(l, 'Criar o meu site', 'Create my site')}</a>
-        <span>${trialTerms(l)}</span></p>
-      <p>${tr(l, 'Não cobramos comissão sobre marcações ou pagamentos. Se aceitar pagamentos online, a Stripe cobra-lhe as taxas dela por cada um.', 'We take no commission on bookings or payments. If you accept online payments, Stripe charges you its own fees on each one.')}
+    <div class="prices-start">
+      <a class="mc-btn mc-btn-accent mc-btn-lg" href="/criar">${tr(l, 'Criar o meu site', 'Create my site')}</a>
+      <p class="trial">${trialTerms(l)}</p>
+      <p>${tr(l, 'Não cobramos comissão sobre marcações ou pagamentos. A Stripe cobra uma taxa por cada pagamento online.', 'We take no commission on bookings or payments. If you accept online payments, Stripe charges you its own fees on each one.')}
         ${vatExempt() ? tr(l, 'Em Portugal, IVA isento ao abrigo do artigo 53.º do CIVA.', 'VAT exempt in Portugal under Article 53.') : tr(l, 'Aos preços acresce IVA, quando devido.', 'VAT is added where due.')}</p>
     </div>
+    <details class="included">
+      <summary>${tr(l, 'Ver o que está incluído em todos os planos', 'See what’s included in every plan')}</summary>
+      <ul>
+        <li><h4>${tr(l, 'Endereço próprio', 'Your own address')}</h4><p>${tr(l, `Começa em nome.${config.platformDomain}. Se já tiver um domínio, ou quiser um, ajudamos a ligá-lo.`, `You start at name.${config.platformDomain}. If you have a domain, or want one, we help you connect it.`)}</p></li>
+        <li><h4>${tr(l, 'Lembretes', 'Reminders')}</h4><p>${reminderClaim(l)}</p></li>
+        <li><h4>${tr(l, 'A agenda no telemóvel', 'Your calendar on your phone')}</h4><p>${tr(l, 'Pode receber um aviso no telemóvel e ver as marcações no calendário do iPhone ou do Google.', 'You can get an alert on your phone and see bookings in your iPhone or Google calendar.')}</p></li>
+        <li><h4>${tr(l, 'Português e inglês', 'Portuguese and English')}</h4><p>${tr(l, 'O site e a página de marcação funcionam nas duas línguas. Os textos que não traduzir aparecem em português.', 'The site and the booking page work in both languages. Anything you don’t translate shows in Portuguese.')}</p></li>
+        <li><h4>${tr(l, 'Sinal ou pagamento, se quiser', 'Deposits or payments, if you want them')}</h4><p>${tr(l, 'Por cartão e, depois de a Stripe o ativar na sua conta, por MB WAY. Se preferir, os clientes pagam no dia.', 'By card and, once Stripe activates it on your account, by MB WAY. Or customers can pay on the day.')}</p></li>
+        <li><h4>${tr(l, 'Mudanças e reembolsos', 'Changes and refunds')}</h4><p>${tr(l, 'Se o cliente mudar a hora, o pagamento acompanha a marcação. Se cancelar dentro do prazo, os pagamentos online elegíveis são reembolsados automaticamente.', 'If a customer changes the time, the payment stays with the booking. If they cancel in time, eligible online payments are refunded automatically.')}</p></li>
+        <li><h4>${tr(l, 'Para partilhar', 'Ready to share')}</h4><p>${tr(l, 'Imagem para as histórias do Instagram e cartaz com código QR, no estilo do seu site.', 'An image for Instagram stories and a QR code poster, in your site’s style.')}</p></li>
+        <li><h4>${tr(l, 'Dados dos clientes', 'Customer data')}</h4><p>${tr(l, 'Pode exportá-los ou apagá-los.', 'You can export or erase it.')} <a href="/dpa">${tr(l, 'Como e por quem são tratados', 'How it’s processed, and by whom')}</a>.</p></li>
+      </ul>
+    </details>
   </section>
 
-  <section class="band faq" aria-labelledby="faq-title">
+  <section class="band faq night" aria-labelledby="faq-title">
     <h2 id="faq-title">${tr(l, 'Perguntas', 'Questions')}</h2>
     <div>
       <details><summary>${tr(l, 'Preciso de perceber de sites?', 'Do I need to know about websites?')}</summary><p>${tr(l, 'Não. Indique o nome e o que faz. O resto já vem preenchido com o habitual na sua área e, para mudar alguma coisa, basta tocar nela.', 'No. You write your name and what you do; the rest comes filled in with what’s usual in your trade, and you change things by tapping them.')}</p></details>
@@ -316,7 +333,7 @@ export async function homePage(ctx: Ctx, form?: { values: ContactForm; errors: R
     </div>
   </section>
 
-  <section class="band contact" id="contacto" aria-labelledby="contact-title">
+  <section class="band contact night" id="contacto" aria-labelledby="contact-title">
     <div>
       <h2 id="contact-title">${tr(l, 'Prefere ajuda?', 'Rather have help?')}</h2>
       <p>${tr(l, 'Criamos o site consigo, por telefone ou no seu espaço. Deixe o seu contacto e nós ligamos.', 'We’ll make the site with you, over the phone or at your place. Leave your details and we’ll call.')}</p>
@@ -330,13 +347,19 @@ export async function homePage(ctx: Ctx, form?: { values: ContactForm; errors: R
       ${Object.keys(errors).length ? html`<p class="err" role="alert">${tr(l, 'Verifique os campos assinalados.', 'Check the fields marked below.')}</p>` : ''}
       <label>${tr(l, 'O seu nome', 'Your name')}<input name="name" autocomplete="name" required maxlength="100" value="${v.name}" ${invalid('name')}>${err('name')}</label>
       <label>${tr(l, 'Nome do negócio (opcional)', 'Business name (optional)')}<input name="business" autocomplete="organization" maxlength="120" value="${v.business}"></label>
-      <label>${tr(l, 'Telefone ou email', 'Phone or email')}<input name="contact" required maxlength="200" value="${v.contact}" ${invalid('contact')}>${err('contact')}</label>
-      <label>${tr(l, 'Mensagem (opcional)', 'Message (optional)')}<textarea name="message" rows="3" maxlength="2000">${v.message}</textarea></label>
+      <label class="wide">${tr(l, 'Telefone ou email', 'Phone or email')}<input name="contact" required maxlength="200" value="${v.contact}" ${invalid('contact')}>${err('contact')}</label>
+      <label class="wide">${tr(l, 'Mensagem (opcional)', 'Message (optional)')}<textarea name="message" rows="2" maxlength="2000">${v.message}</textarea></label>
       <p class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></p>
-      <button class="mc-btn" type="submit">${tr(l, 'Pedir contacto', 'Ask us to call')}</button>
+      <button class="mc-btn mc-btn-secondary" type="submit">${tr(l, 'Pedir contacto', 'Ask us to call')}</button>
     </form>`}
+  </section>
+
+  <section class="band finale night" aria-labelledby="finale-title">
+    <h2 id="finale-title">${tr(l, 'Crie o site. Publique quando quiser.', 'Create your site. Publish when you’re ready.')}</h2>
+    <p class="actions"><a class="mc-btn mc-btn-lg" href="/criar">${tr(l, 'Criar o meu site', 'Create my site')}</a>
+      <span>${tr(l, `${TRIAL_DAYS} dias grátis, sem cartão`, `${TRIAL_DAYS} days free, no card`)}</span></p>
   </section>`;
-  return page(ctx, body, form ? 422 : 200);
+  return page(ctx, body, list.length > 0, form ? 422 : 200);
 }
 
 /** POST /contacto: stored for /ops and emailed to the founders. */

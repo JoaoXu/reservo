@@ -45,8 +45,9 @@ export async function exportDemo(out: string, ownerImgs: string[]): Promise<void
       }).on('error', reject).end();
     });
   };
-  const home = await get('/');
-  const book = await get('/marcar');
+  // The standalone HTML embeds the legacy renderer and its fonts.
+  const home = await get('/?_dir=organic');
+  const book = await get('/marcar?_dir=organic');
   await new Promise((r) => server.close(r));
 
   // Real availability snapshot: every service, next 14 days, all therapists.

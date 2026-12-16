@@ -1,3 +1,4 @@
+// Use --showcase after seeding with SITE_FAMILIES_ENABLED=true for the three live previews and editor views.
 // Development: takes the pictures on the platform home page from the real
 // product, so the page shows what owners and customers actually get (no
 // illustrations). Writes public/img/home/*.webp: by default the product's
@@ -53,7 +54,7 @@ async function demo(file: string): Promise<Demo> {
     sql<{ name: string }[]>`select name_pt as name from services where tenant_id = ${t.id} and active`,
     sql<{ name: string }[]>`select name from staff where tenant_id = ${t.id} and active`,
   ]);
-  if (published?.created_by !== 'tenant:apply' || draft) throw reseed(`${spec.name}’s site was edited in the dashboard.`);
+  if (!published || !['tenant:apply', 'demo:style'].includes(published.created_by ?? '') || draft) throw reseed(`${spec.name}’s site was edited in the dashboard.`);
   const same = (rows: { name: string }[], names: string[]) => rows.map((r) => r.name).sort().join('\n') === [...names].sort().join('\n');
   if (!same(services, spec.services.map((s) => s.name_pt)) || !same(staff, spec.staff.map((s) => s.name))) throw reseed(`${spec.name}’s services or team aren’t the ones in its client file.`);
   return { id: t.id, name: t.name, origin: `${base.protocol}//${spec.slug}.localhost${base.port ? `:${base.port}` : ''}` };
@@ -143,6 +144,45 @@ async function familyPreviews(): Promise<void> {
   }
 }
 
+/** Run after styling the local fixtures. Capture only the site itself. The
+ * surrounding marketing page has its own fictional-business disclosure. */
+async function showcase(): Promise<void> {
+  const c = await context({ deviceScaleFactor: 2 });
+  const page = await c.newPage();
+  for (const slug of ['esmalte','mare','navalha']) {
+    const business = await demo(join(import.meta.dirname, '..', 'clients', slug + '.json'));
+    for (const [device, width, height] of [['wide',1280,840], ['phone',390,800]] as const) {
+      await page.setViewportSize({ width, height });
+      await go(page, business.origin + '/?lang=pt', 'body.fam h1');
+      await checkServed(page, business);
+      await page.locator('.demo-strip').evaluate(el => el.remove());
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await Promise.all([...document.images].filter(el=> el.loading !== 'lazy').map(el=>el.decode()));
+      });
+      await save(page, slug + '-' + device, device === 'phone' ? 780 : 1920);
+    }
+  }
+  const mare = await demo(DEMO_FILE);
+  await go(page, mare.origin + '/admin/login', '.login input[name=password]');
+  await page.fill('input[name=email]', DEMO.email);
+  await page.fill('input[name=password]', DEMO.password);
+  await page.click('.login button[type=submit]');
+  await page.waitForURL(u => u.pathname === '/admin');
+  for (const [device, width, height] of [['wide',1280,800], ['phone',390,794]] as const) {
+    await page.setViewportSize({ width, height });
+    await go(page, mare.origin + '/admin/site/editor', '.ed-frame');
+    const frame = page.frameLocator('.ed-frame');
+    await frame.locator('[data-mc-section]').first().waitFor();
+    await frame.locator('body').evaluate(() => document.fonts.ready.then(() => undefined));
+    if (device === 'wide') await frame.locator('h1').first().click();
+    await save(page, 'edit-' + device, width * 2);
+    await page.locator('[role="tab"][data-tab="style"]').click();
+    await save(page, 'style-' + device, width * 2);
+  }
+  await c.close();
+}
+
 async function existingProductImages(): Promise<void> {
   const mare = await demo(DEMO_FILE);
   const { booking, day } = await sampleBookings(mare);
@@ -185,7 +225,8 @@ async function existingProductImages(): Promise<void> {
 }
 
 try {
-  if (process.argv.includes('--families')) await familyPreviews();
+  if (process.argv.includes('--showcase')) await showcase();
+  else if (process.argv.includes('--families')) await familyPreviews();
   else await existingProductImages();
   for (const [name, webp] of pictures) await writeFile(join(OUT, `${name}.webp`), webp);
   console.log(`${pictures.size} pictures written to public/img/home.`);

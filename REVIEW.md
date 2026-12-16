@@ -1,5 +1,10 @@
 # Independent review
 
+## 16 December 2026 · Creator showcase
+
+The three live examples on 7abf6e7 still served the old direction stylesheets. The previous visual review tested that the examples worked but failed to verify their design generation. Added a check for each named demo's actual family, real editor captures and site conversion tests. See [visual review](docs/showcase-review.md). Protect the demo data by styling in place. Never use seed on live businesses.
+
+
 ## 16 December 2026 · Production release a78fa2d
 
 Migration 026 succeeded, the service stabilised and all public checks passed. Trial use only. The first-screen price needs the same VAT qualification as the full price table when billing is off. Covered in the follow-up with both language variants. See [production verification](docs/product-review-2026-12.md#production-verification).

@@ -9,6 +9,7 @@ import { sql, closeDb } from '../src/db.ts';
 import { isMain } from '../src/lib/main.ts';
 import { config } from '../src/config.ts';
 import { applyClient, parseClientSpec } from '../src/domain/provision.ts';
+import { styleDemos } from './demo-styles.ts';
 import { ownDomains, restoreDomains } from '../src/domain/domains.ts';
 
 export const DEMO = {
@@ -96,6 +97,8 @@ if (isMain(import.meta.url)) {
       console.log(`${d.name}: ${local ? 'http' : 'https'}://${d.slug}.${config.platformDomain}${local ? `:${config.port}` : ''}/  dashboard /admin  login ${d.email} / ${d.password}`);
       if (process.argv.includes('--with-bookings')) console.log(`  sample bookings: ${await seedDemoBookings(d.id)}`);
     }
+    // Keep the command-line demo set aligned with the live creator.
+    if (config.siteFamiliesEnabled) await styleDemos({ apply: true });
     // The redesign's test businesses (clients/fixtures), for local review only: --fixtures.
     if (process.argv.includes('--fixtures')) {
       const dir = join(CLIENTS_DIR, 'fixtures');
