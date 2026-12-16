@@ -1,5 +1,44 @@
 # Implementation handoff
 
+## 2026-12-16 · InvoiceXpress access refusals visible in /ops, local only (Claude)
+
+- `src/web/ops.ts`: documents held with `provider_access` are listed first, with a PT/EN hint to check the InvoiceXpress account and API key and a note that the queue retries every 15 minutes.
+- `src/domain/fiscal.ts`: the refusal goes through `log.error` with only `HTTP 401` or `HTTP 403`.
+- `test/integration.test.ts`: the Article 53 test spies on `log.error`; the ops test checks visibility, order and both languages.
+
+**Not run:** tests and typecheck (no shell in this session). **Next:** Codex runs both.
+
+## 2026-12-16 · Fiscal queue fixes and InvoiceXpress key storage, local only (Claude)
+
+**Changed**
+- `src/domain/fiscal.ts`: a paid Article 53 invoice without a billing profile (or with a malformed reference) is now recorded as `review` / `missing_profile` and shows in `/ops`. It used to be dropped. Replaying the event after the profile is restored queues it; other existing rows are untouched.
+- `src/domain/fiscal.ts`: a refund now gets its credit note when the original receipt is final but its email is unconfirmed (`check_delivery`). Receipts in review for other reasons still hold it back.
+- `test/integration.test.ts`: the Article 53 test covers both fixes, replays and the held-back case.
+- `scripts/store-invoicexpress.zsh`: hidden prompt, validation against series 6693996 and tax 1225859, then the first version of `reservo/INVOICEXPRESS_API_KEY` through stdin. Refuses if any version exists.
+- `AGENTS.md` (roles) and `deploy/aws/BILLING.md` (empty secrets, exceptions).
+
+**Terraform review** (`secrets.tf`, `ecs.tf`, `billing.tf`, by reading only): with `billing_enabled=false` no billing secret, IAM permission or variable is injected. No change needed. With it on, an empty secret stops new tasks from starting, so both need values first.
+
+**Not run:** tests, typecheck, `terraform validate` and the new script. This session had no shell.
+
+**Next:** Codex runs the checks. The owner then runs the script and stores the billing webhook secret. Keep billing off until the holds in REVIEW.md are cleared.
+
+## 2026-12-15 · InvoiceXpress integration, local only
+
+Added migrations 024–025, domestic exemption handling, NIF validation, a separate signed platform webhook, receipt and credit note processing, exception reporting and a switch to pause new checkouts independently. The InvoiceXpress API tests use fixtures. Terraform validation and four isolated configuration checks passed. The release checklist and a Portuguese test-account request are in deploy/aws/BILLING.md. Obtain an isolated development account, confirm the official IVA regime and complete the provider checks before enabling charges. No secrets, commits or deployment.
+
+## 2026-12-15 · Stripe sandbox pass
+
+Verified hosted test payments using the Stripe CLI in test mode and synthetic accounts. Removed the test customers and clock, expired temporary sandbox registrations, and deactivated the QA product and dedicated test portal configuration. Stripe retains sandbox invoice history. No live changes. Typecheck and all 124 tests passed.
+
+Before enabling billing, apply 022 and 023, verify the live tax and invoicing setup, and set STRIPE_BILLING_PORTAL_CONFIGURATION to a dedicated configuration matching REVIEW.md. Keep BILLING_ENABLED false until ready. The first invoice is now checked before activating the tenant. No automatic suspension.
+
+## 2026-12-15 · Local owner billing
+
+Owner confirmed receipt of the earlier notification test. Claude Fable 5.2 Medium produced the subscription screen and styles. Codex integrated owner access, plan pricing, hosted checkout, subscription refresh, overdue recovery, trial notices and tests. Typecheck and 124/124 tests passed on a fresh PostgreSQL database, including the trial extension guard. Migration 022 is additive. Billing defaults off. No external checkout, live email, commit, push or deployment in this phase.
+
+The worker checks up to ten due subscriptions per pass, and the dashboard refreshes on return. No billing events are sent through the salon booking webhook. Before activation, use a dedicated Stripe sandbox to validate tax, billing address, invoicing, cancellation at the end of the billing period, payment retries and trial transitions. Disable portal plan switching. Review missed renewals and cancellation policy before enabling any service restrictions.
+
 ## 2026-12-15 · Notification reliability
 
 Claude Fable 5.2 Medium audited the existing sends and the proposed patch. Codex updated reminder handling, Portuguese and English email content, customer message status and provider failure tests. No schema or provider configuration changes. Previous release 54cd485. Follow up on end-to-end inbox delivery and delivery event tracking.

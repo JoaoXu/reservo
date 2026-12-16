@@ -1,5 +1,72 @@
 # Independent review
 
+## 2026-12-16 · Subscription webhook deployed with fiscal issuance off
+
+- Release `82d97a3` applied migrations 022–025. The production app task uses the two billing secret references. Verified the current AWS InvoiceXpress key against the selected series and tax via read-only requests. The prior checks below describe earlier states.
+- The new Stripe platform endpoint is enabled for invoice.paid, refund.created and refund.updated. A synthetic non-billing event signed with the dedicated secret returned 200. Invalid and Connect signatures both returned 400. This checks signature isolation, not Stripe delivery or actual fiscal processing.
+- Checkout is paused, billing disabled and InvoiceXpress mode off. Staging records matching events for later review. The live Stripe portal is active. No customer charge, email or fiscal document was used for verification.
+- Independent checks passed for TypeScript, all 128 tests on a disposable database, key setup with fake CLI responses, Terraform validation and a clean post-apply plan. The tests now cover missing profiles, credit notes after uncertain delivery, access refusal and recovery, and bilingual ops alerts.
+- Before enabling issuance, validate isolated end-to-end issuance and credit notes, M10, seller registration and receipt output, review queued events, and verify real Stripe delivery. A persistent permission error can hold other documents. Monitor the founder dashboard.
+
+## 2026-12-16 · Production billing preparation
+
+- Applied a targeted Terraform plan containing only two new Secrets Manager entries. Verified both had no versions and the running ECS service was healthy at 1/1. Neither key was available to the running task. A separate full plan showed task replacements and an OpenAI IAM change. That plan was not applied. With billing disabled neither planned task definition referenced billing credentials.
+- Before release, test a signed paid event for a missing billing profile. A successful response without a queue record prevents Stripe retries. Also test a refund after a finalized receipt has an uncertain email delivery. Issuance must stay idempotent and a delivery error must not suppress a credit note.
+- The [InvoiceXpress change-state contract](https://docs.invoicexpress.com/v3/invoices) lists a .json suffix. Align the worker and test double with the documented path. Check handling of provider authentication failures before release. Never infer successful provider finalization from mocked responses.
+
+## 2026-12-16 · InvoiceXpress read-only check passed
+
+The owner ran the local check with the account key and reported successful authentication and list matching. MARCAME maps to `invoicexpress_sequence_id = 6693996` and Isento PT ISE maps to `invoicexpress_zero_tax_id = 1225859`. These IDs are specific to this account. The check did not persist the key, create a document or configure AWS.
+
+The current Terraform billing switch selects issue mode even when checkout is paused. Keep billing disabled during setup. Verify the M10 draft and issuer identity in isolation before enabling issuance.
+
+## 2026-12-15 · InvoiceXpress connection follow-up
+
+The owner completed AT setup. The dashboard now shows an active AT connection, registered default MARCAME series, and default Isento 0% PT (ISE). This supersedes the earlier account checks. API authentication, provider response shapes, effective Article 53 status and M10 on actual documents remain unverified. Keep issuance off.
+
+The local read-only check uses the v3 series and tax lists. It rejects ambiguous IDs, unexpected data and multiple pages. A successful result identifies candidate IDs only. It does not configure the service, validate the seller or issue a document. The original 125 tests passed on a disposable local database. Three additional mocked checks cover read-only requests, mismatched data and suppressed error details.
+
+## 2026-12-15 · InvoiceXpress account review
+
+The subscription screen now shows X10 monthly and zero documents used. The existing account is a paid account. Do not treat it as an isolated development environment. The AT connection is inactive and the default series is unregistered. The default tax is IVA23. An Isento entry exists, but its displayed region is unknown. Verify the exemption and M10 mapping on a safe draft before enabling issuance. No credentials, fiscal documents or account changes were made in this review.
+
+Follow [InvoiceXpress’s AT setup guide](https://invoicexpress.helpscoutdocs.com/article/334-guia-passo-a-passo-para-criar-e-registar-series-e-obter-o-atcud) for the WFA and WSE sub-user. The seller must enter the credentials directly in InvoiceXpress. The dashboard login does not configure the application API.
+
+## 2026-12-15 · Article 53 and fiscal documents
+
+- **Release hold** — The owner reports eligibility. The effective registration, seller details, registered series, zero-rate tax, fiscal obligations and real provider output are unverified. No InvoiceXpress account yet. Do not equate Stripe PDF validation with validation of a Portuguese fiscal document.
+- **Scope** — Domestic Portuguese business subscriptions only. M10 and the exemption notice are applied to the fiscal draft. A checkbox confirms domestic establishment. An address mismatch or a payment finalized on a different day is routed to review after payment. Agree handling of delayed receipts, non-PT addresses and withholding before opening checkout.
+- **Recovery** — Duplicate webhook deliveries and a lost draft response reuse the document reference. A delivery timeout requires manual reconciliation. Stripe and InvoiceXpress must be reconciled separately for missed events. The founder dashboard displays exceptions without recipient details.
+- **UX** — Verified the Portuguese form and invalid NIF handling at 320, 390 and 1366 pixels. The identifier stays out of the URL. No live configuration changes or fiscal document issuance during this phase.
+
+## 2026-12-15 · Live Stripe follow-up
+
+Chrome sign-in completed. Created and reopened the separate live “Marca-me · Subscrições” configuration. Payment updates, invoice history and period-end cancellation are enabled. Pause, quantity changes and switching plans are disabled. The original default pause option was restored. The dedicated portal ID is in the ignored local Terraform settings, with billing off. Terraform validation passed. No infrastructure apply or app release.
+
+Stripe Tax shows Portugal as the head office and prompts for setup. This does not establish the seller’s VAT regime. Confirm the VAT regime and fiscal invoice and credit note process before enabling customer charges.
+
+## 2026-12-15 · Production subscription readiness
+
+The running ECS service has the three seller identity fields set. Subscription checkout is off and the portal configuration ID is absent. The authorized CLI profile only has test access. Chrome requires sign-in. No production changes were made.
+
+Local Terraform now passes the two billing settings only when enabled. Validation and four isolated Terraform plans passed with synthetic inputs. They cover default-off, missing portal, missing seller and complete configuration. They do not verify the live ID, Stripe account or tax registration.
+
+Before enabling, verify the seller's VAT regime and how fiscal invoices and credit notes are issued and reported. The sandbox PDF does not resolve those questions. See [AT VAT regimes](https://info.portaldasfinancas.gov.pt/pt/apoio_contribuinte/questoes_frequentes/pages/faqs-00101.aspx) and [AT series and document identifiers](https://info.portaldasfinancas.gov.pt/pt/apoio_contribuinte/questoes_frequentes/pages/faqs-00594.aspx). Use a dedicated live portal with invoice history, payment updates and cancellation at period end. Verify pause and plan switching are disabled. Keep subscriptions off pending these checks.
+
+## 2026-12-15 · Stripe sandbox verification
+
+- **Checkout navigation** — An HTTP test saw a valid redirect, but Chromium blocked the cross-origin redirect after POST under the site’s form policy. Both actions now return an uncached same-site document with immediate navigation and a fallback link. Verified the full dashboard → Checkout → dashboard → portal path with a free trial. The browser displayed Subscription confirmed and Stripe reported zero due.
+- **First invoice** — Advancing the sandbox clock beyond trial expiry returned active with a draft invoice, then past due on decline. We now expand the latest invoice and show processing until paid. Paying the same invoice with a replacement payment method restored active status.
+- **Portal** — Stripe initially offered pause. Require a dedicated portal configuration, with payment method updates, invoice history and end-of-period cancellation enabled, and pause and plan changes disabled. Verified the restricted portal. Tested cancellation separately and observed the scheduled end date in the app.
+- **VAT** — Without a sandbox registration the Equipa checkout showed zero VAT. With a temporary standard PT sandbox registration and Lisbon test address, the hosted charge and paid Stripe invoice agreed at €39 + €8.97 = €47.97. This checks one scenario only. The live tax registration and fiscal invoicing setup remain unverified.
+
+## 2026-12-15 · Owner subscriptions, local review
+
+- **High** — Open checkout during a trial, then extend the trial from operations. The two dates could diverge. Acceptance and extensions now lock the same tenant, and an extension is refused while checkout or a subscription is outstanding.
+- **High** — Returning to the dashboard with a fabricated session ID must never activate a plan. Tested a forged URL, foreign subscription metadata, a tampered price, missing consent, repeated checkout, payment failure and recovery with a fake Stripe API. Only the server's stored checkout and matching Stripe record can change state.
+- **UX** — Tested the desktop sidebar and mobile More menu in Chromium at 320, 390 and 1366 px. Checked the required checkbox, Portuguese and English text and the link to the contact form when no support address is configured.
+- **Release hold** — This is a local implementation. Hosted Stripe pages, tax calculation, invoice issuance and portal cancellation still require sandbox validation. No automatic suspension, deletion or paid plan changes.
+
 ## 2026-12-15 · Notifications
 
 - **High** — The worker marked up to 200 reminders sent before attempting delivery. A rejected request or restart lost messages. Each attempt now has a record before dispatch. The booking timestamp is set only after provider acceptance for the same time. Explicit transient rejections have bounded retries. An uncertain outcome is left for review to avoid replaying a message that may have arrived.
