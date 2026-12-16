@@ -1,5 +1,12 @@
 # Independent review
 
+## 2026-12-16 · InvoiceXpress provider verification
+
+- Correction to earlier account checks. The general MARCAME series ID 6693996 is unsuitable for the worker. The authenticated document defaults give receipt ID 6693998 and credit note ID 6694003. Both offer M10 and the same PT ISE rate 1225859. The corrected setup script verified all three using the stored AWS key. Terraform rejected zero and duplicate IDs.
+- InvoiceXpress's non-persisting calculator returned the expected total and zero tax on €19, €39 and €59 for each type, plus credits of €15, €24, €0.01 and €38.99. A Stripe sandbox subscription paid €39 and received two successful refunds of €15 and €24. Feeding the payment and refund data twice each through the isolated worker yielded one simulated receipt and two simulated credit notes. Production's fiscal queue was empty at inspection.
+- One user-authorized draft only, marked as an internal test. No buyer NIF, email or real charge. The create response returned draft, M10, EUR 39 and zero VAT. The GET response had the configured seller number, nested client fiscal field and correct line tax. The PDF showed the exemption, M10, €39 and Rascunho in the NIF fields. Neither future-date nor earlier-draft warnings were present before finalization. Leave the test unissued.
+- Release hold. The organization name on the account is the brand. Verify the legal seller name and address before issuing. An anonymous draft does not validate a B2B buyer, final numbering, ATCUD, QR code, reporting, delivery or a linked credit note. No support contact requested by owner. Keep checkout paused and issuance off.
+
 ## 2026-12-16 · Subscription webhook deployed with fiscal issuance off
 
 - Release `82d97a3` applied migrations 022–025. The production app task uses the two billing secret references. Verified the current AWS InvoiceXpress key against the selected series and tax via read-only requests. The prior checks below describe earlier states.

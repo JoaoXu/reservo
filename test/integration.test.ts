@@ -4316,7 +4316,7 @@ test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scop
 test('Article 53 documents: signed events, duplicate renewals, refunds, identity checks and ambiguous delivery', async () => {
   const { config } = await import('../src/config.ts');
   const { signWebhook } = await import('../src/domain/payments/stripe.ts');
-  const { jobFiscal, validNif } = await import('../src/domain/fiscal.ts');
+  const { fiscalReady, jobFiscal, validNif } = await import('../src/domain/fiscal.ts');
   const { randomUUID } = await import('node:crypto');
   const attempt = randomUUID();
   const late = randomUUID(); // its billing profile only appears after the first webhook
@@ -4344,13 +4344,15 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
   let dropped=false;
   let deny:(action?:string)=>number = () => 0;
   const refused:number[]=[];
+  let calls=0; // requests to InvoiceXpress
+  let tamper:(doc:Record<string,unknown>)=>Record<string,unknown> = doc => doc;
   const { log } = await import('../src/lib/log.ts');
   const logs:string[]=[];
   const realError=log.error;
   try {
     assert.ok(validNif('123456789'));
     assert.equal(validNif('123456780'),false);
-    Object.assign(config.fiscal,{webhookSecret:secret,apiKey:'fixture',sequence:10,zeroTax:12,mode:'draft'});
+    Object.assign(config.fiscal,{webhookSecret:secret,apiKey:'fixture',sequence:10,creditSequence:11,zeroTax:12,mode:'draft'});
     Object.assign(config.legal,{nif:'123456789'});
     Object.assign(config.stripe,{secretKey:'sk_test_fake',apiBase:'https://api.stripe.com'});
     await sql`insert into billing_profiles (tenant_id,attempt,nif,fiscal_name,price_cents,customer_id,subscription_id)
@@ -4360,8 +4362,10 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
       if (u.hostname==='api.stripe.com') {
         if(u.pathname==='/v1/refunds/re_qa') return Response.json(refund);
         if(u.pathname==='/v1/refunds/re_undelivered') return Response.json(refundUndelivered);
+        if(u.pathname.startsWith('/v1/refunds/')) return Response.json({...refund,id:u.pathname.split('/').pop()!});
         return Response.json(invoice(u.pathname.split('/').pop()!));
       }
+      calls++;
       assert.equal(u.hostname,'api-v3.app.invoicexpress.com');
       assert.equal(u.searchParams.get('api_key'),'fixture');
       const [, , ,collection,id,action]=u.pathname.split('/');
@@ -4377,12 +4381,16 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
         assert.equal(body.proprietary_uid,input.reference);
         const duplicate=[...docs.values()].find(d=>d.reference===input.reference);
         if(duplicate) return Response.json({[kind]:duplicate});
+        // Like a V3 receipt: the seller in account, the buyer's NIF only in
+        // client (none at the root), an ISO date and the tax on each item.
+        assert.equal(input.date,'2026-12-15');
+        assert.equal('fiscal_id' in input,false);
         const doc={...input,id:docs.size+1,status:'draft',account:{fiscal_id:'123456789'},
-          fiscal_id:input.reference.endsWith('wrong')?'000000000':input.client.fiscal_id,
+          client:{...input.client,fiscal_id:input.reference.endsWith('wrong')?'000000000':input.client.fiscal_id},
           summary:{total:input.items[0].unit_price,taxes:0,currency:{code:'EUR'}}};
         docs.set(doc.id,doc);
         if(input.reference.endsWith('timeout')&&!dropped){dropped=true;throw Error('lost response');}
-        return Response.json({[kind]:doc});
+        return Response.json({[kind]:tamper(doc)});
       }
       const d=docs.get(Number(id))!;
       assert.ok([undefined,'change-state.json','send'].includes(action));
@@ -4397,7 +4405,7 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
         sent.push(Number(id));
         if(String(d.reference).endsWith('uncertain')) throw Error('lost delivery response');
       }
-      return Response.json({[kind]:d});
+      return Response.json({[kind]:tamper(d)});
     }) as typeof fetch;
     assert.equal(await event('invoice.paid',invoice('in_qa'),'wrong'),400);
     await event('invoice.paid',invoice('in_qa'),secret,{account:'acct_salon'});
@@ -4414,6 +4422,8 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
     await event('refund.created',refund); await event('refund.updated',refund);
     await jobFiscal();
     assert.equal(docs.get(2)?.owner_invoice_id,1);
+    // Each document type is created in its own sequence.
+    assert.deepEqual([docs.get(1)?.sequence_id,docs.get(2)?.sequence_id],[10,11]);
     assert.equal((await path('re_qa'))[0].amount_cents,1500);
     assert.deepEqual(sent,[1,2]);
     for(const id of ['in_wrong','in_timeout','in_uncertain']) {
@@ -4494,6 +4504,139 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
     assert.deepEqual((await queued()).map(r=>r.state),['sent','sent']);
     assert.equal(docs.size,9);
     assert.deepEqual(sent,[1,2,5,4,6,7,8,9]);
+
+    // A document in the other type's sequence, with the wrong buyer, seller,
+    // date or line tax, or without an explicit zero tax and currency, goes to
+    // review before it is finalized.
+    const eur={code:'EUR'};
+    const nif='501964843', otherNif='123456789';
+    const line={tax:{id:12}};
+    const rejected:[string,Record<string,unknown>,string][] = [
+      ['in_sequence',{sequence_id:11},'document_identity'],
+      ['in_sequence_none',{sequence_id:undefined},'document_identity'],
+      ['re_sequence',{sequence_id:10},'document_identity'],
+      ['in_tax_missing',{summary:{total:39,currency:eur}},'document_total'],
+      ['in_tax_null',{summary:{total:39,taxes:null,currency:eur}},'document_total'],
+      ['in_tax_blank',{summary:{total:39,taxes:'',currency:eur}},'document_total'],
+      ['in_currency_missing',{summary:{total:39,taxes:0}},'document_total'],
+      ['in_currency_null',{summary:{total:39,taxes:0,currency:null}},'document_total'],
+      ['in_currency_usd',{summary:{total:39,taxes:0,currency:{code:'USD'}}},'document_total'],
+      ['in_summary_missing',{summary:undefined},'document_total'],
+      ['in_nif_other',{client:{fiscal_id:otherNif}},'document_identity'],
+      ['in_nif_missing',{client:{}},'document_identity'],
+      ['in_nif_null',{fiscal_id:null,client:{fiscal_id:null}},'document_identity'],
+      ['in_client_missing',{client:undefined},'document_identity'],
+      ['in_nif_root_conflict',{fiscal_id:otherNif},'document_identity'],
+      ['in_nif_root_blank',{fiscal_id:''},'document_identity'],
+      ['in_nif_nested_conflict',{fiscal_id:nif,client:{fiscal_id:otherNif}},'document_identity'],
+      ['re_nif_conflict',{fiscal_id:otherNif},'document_identity'],
+      ['in_seller_other',{account:{fiscal_id:nif}},'document_identity'],
+      ['in_date_next',{date:'2026-12-16'},'document_date'],
+      ['in_date_format',{date:'15/12/2026'},'document_date'],
+      ['in_date_missing',{date:undefined},'document_date'],
+      ['re_date_next',{date:'2026-12-16'},'document_date'],
+      ['in_line_tax',{items:[{tax:{id:99}}]},'document_tax'],
+      ['in_line_tax_missing',{items:[{}]},'document_tax'],
+      ['in_line_extra',{items:[line,line]},'document_tax'],
+      ['in_line_none',{items:[]},'document_tax'],
+      ['in_items_missing',{items:undefined},'document_tax'],
+      ['re_line_tax',{items:[{tax:{id:99}}]},'document_tax'],
+    ];
+    for(const [id,change,issue] of rejected) {
+      tamper=doc=>({...doc,...change});
+      if(id.startsWith('re_')) await event('refund.created',{...refund,id});
+      else await event('invoice.paid',invoice(id));
+      await jobFiscal();
+      const [row]=await path(id);
+      assert.deepEqual([row.state,row.issue,row.document_id],['review',issue,null],id);
+      assert.equal([...docs.values()].find(d=>d.reference==='marcame-'+id)?.status,'draft',id);
+    }
+    tamper=doc=>doc;
+    assert.equal(sent.length,8);
+
+    // The buyer's NIF passes in client only, at the root only, or in both.
+    assert.equal(docs.get(1)?.fiscal_id,undefined);
+    assert.equal((docs.get(1)?.client as {fiscal_id:string}).fiscal_id,nif);
+    for(const [id,change] of [['in_nif_nested',{}],['in_nif_root',{fiscal_id:nif,client:undefined}],['in_nif_both',{fiscal_id:nif}]] as const) {
+      tamper=doc=>({...doc,...change});
+      await event('invoice.paid',invoice(id)); await jobFiscal();
+      assert.equal((await path(id))[0].state,'sent',id);
+    }
+    assert.equal(sent.length,11);
+
+    // A stored draft that changed at the provider is read again and not finalized.
+    for(const [id,change,issue] of [
+      ['in_edited_nif',{client:{fiscal_id:otherNif}},'document_identity'],
+      ['in_edited_date',{date:'2026-12-16'},'document_date'],
+      ['in_edited_tax',{items:[{tax:{id:99}}]},'document_tax'],
+    ] as const) {
+      tamper=doc=>doc;
+      Object.assign(config.fiscal,{mode:'draft'});
+      await event('invoice.paid',invoice(id)); await jobFiscal();
+      const [stored]=await path(id);
+      assert.equal(stored.state,'draft',id);
+      tamper=doc=>({...doc,...change});
+      Object.assign(config.fiscal,{mode:'issue'});
+      await jobFiscal();
+      const [row]=await path(id);
+      assert.deepEqual([row.state,row.issue,row.document_id],['review',issue,stored.document_id],id);
+      assert.equal(docs.get(Number(row.document_id))?.status,'draft',id);
+    }
+    tamper=doc=>doc;
+    assert.equal(sent.length,11);
+
+    // Bad sequence IDs, or the real series outside production, never reach
+    // InvoiceXpress: not in draft mode either, and not with a test Stripe key.
+    await event('invoice.paid',invoice('in_guard'));
+    const before=calls;
+    for(const mode of ['draft','issue']) {
+      for(const ids of [{sequence:0},{creditSequence:0},{sequence:-1},{creditSequence:1.5},{creditSequence:NaN},{creditSequence:10},
+        {sequence:6693998},{creditSequence:6694003},{sequence:6694003},{creditSequence:6693998},{sequence:6693996}]) {
+        Object.assign(config.fiscal,{sequence:10,creditSequence:11,mode,...ids});
+        await jobFiscal();
+        assert.deepEqual([calls,(await path('in_guard'))[0].state],[before,'waiting'],mode+JSON.stringify(ids));
+      }
+    }
+    Object.assign(config.fiscal,{sequence:10,creditSequence:11,mode:'issue'});
+    await jobFiscal();
+    assert.equal((await path('in_guard'))[0].state,'sent');
+
+    // Production accepts the real series, but still needs both. No awaits here,
+    // so nothing else runs with these settings.
+    const env={isProd:config.isProd,billingVatMode:config.billingVatMode};
+    try {
+      Object.assign(config,{isProd:true,billingVatMode:'pt_article_53'});
+      Object.assign(config.stripe,{secretKey:'sk_live_fake'});
+      Object.assign(config.fiscal,{sequence:6693998,creditSequence:6694003});
+      assert.equal(fiscalReady(),true);
+      for(const creditSequence of [0,6693998]) {
+        Object.assign(config.fiscal,{creditSequence});
+        assert.equal(fiscalReady(),false);
+      }
+    } finally {
+      Object.assign(config,env);
+      Object.assign(config.stripe,{secretKey:'sk_test_fake'});
+      Object.assign(config.fiscal,{sequence:10,creditSequence:11});
+    }
+
+    // Startup applies the same rule whenever fiscal documents are on.
+    const names=['INVOICEXPRESS_MODE','INVOICEXPRESS_SEQUENCE_ID','INVOICEXPRESS_CREDIT_SEQUENCE_ID'];
+    const previous=names.map(n=>process.env[n]);
+    let load=0;
+    const start=async(...values:string[])=>{
+      names.forEach((n,i)=>{process.env[n]=values[i];});
+      return (await import(`../src/config.ts?fiscal=${load++}`)).config.fiscal;
+    };
+    try {
+      for(const [receipts,credits] of [['10',''],['','11'],['10','10'],['10','-1'],['10','x']]) {
+        await assert.rejects(start('draft',receipts,credits),/INVOICEXPRESS_CREDIT_SEQUENCE_ID/);
+      }
+      const loaded=await start('issue','10','11');
+      assert.deepEqual([loaded.sequence,loaded.creditSequence],[10,11]);
+      assert.equal((await start('off','','')).creditSequence,0);
+    } finally {
+      names.forEach((n,i)=>{if(previous[i]===undefined)delete process.env[n];else process.env[n]=previous[i];});
+    }
   } finally {
     log.error=realError;
     globalThis.fetch=realFetch;
@@ -4501,7 +4644,7 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
     Object.assign(config.stripe,saved.stripe);
     Object.assign(config.legal,{nif:saved.nif});
     await sql`delete from fiscal_documents where attempt in (${attempt},${late})
-      or source_id in ('re_qa','re_undelivered','re_unissued','in_late','in_malformed')`;
+      or source_id in ('re_qa','re_undelivered','re_unissued','re_sequence','re_nif_conflict','re_date_next','re_line_tax','in_late','in_malformed')`;
     await sql`delete from billing_profiles where attempt in (${attempt},${late})`;
   }
 });

@@ -16,7 +16,8 @@ region=eu-west-1
 secret=reservo/INVOICEXPRESS_API_KEY
 # A fixed version ID: if two runs overlap, AWS refuses the second key instead of replacing the first.
 version=marcame-invoicexpress-initial-version-v1
-sequence=6693996
+sequence=6693998 # receipts
+credit_sequence=6694003 # credit notes
 zero_tax=1225859
 
 fail() { print -ru2 -- "$1"; exit 1; }
@@ -42,8 +43,9 @@ print
 result=$(print -rn -- "$ix_key" | node "${0:A:h}/check-invoicexpress.ts") || fail 'Validation failed. Nothing stored.'
 result=$'\n'"$result"$'\n'
 [[ "$result" == *$'\n'"INVOICEXPRESS_SEQUENCE_ID=$sequence"$'\n'* &&
+   "$result" == *$'\n'"INVOICEXPRESS_CREDIT_SEQUENCE_ID=$credit_sequence"$'\n'* &&
    "$result" == *$'\n'"INVOICEXPRESS_ZERO_TAX_ID=$zero_tax"$'\n'* ]] ||
-  fail "This key's account does not have series $sequence and tax $zero_tax. Nothing stored."
+  fail "This key's account does not have receipt series $sequence, credit note series $credit_sequence and tax $zero_tax. Nothing stored."
 
 require_empty
 stage=$(print -rn -- "$ix_key" | "$aws" secretsmanager put-secret-value --region "$region" --secret-id "$secret" \

@@ -8,7 +8,7 @@ Only the platform's Portuguese Article 53 subscriptions are covered. Salon Conne
 2. Use a separate InvoiceXpress development account and Stripe sandbox. Verify the developer account cannot issue legally effective documents before testing finalization. Use test identities only. Configure the correct seller, a dedicated document series and a zero-rate tax. Check the [V3 create contract](https://docs.invoicexpress.com/v3/invoices/createv3invoice) including proprietary_uid, client matching, tax and sequence. A draft alone cannot verify fiscal compliance.
 3. Apply migrations 022–025 in order. Set BILLING_ENABLED, BILLING_VAT_MODE=pt_article_53 and STRIPE_BILLING_PORTAL_CONFIGURATION for the test runtime. Use a portal with payment updates, invoice history and period-end cancellation. Disable pauses, quantity changes and plan switching. Never enable a second automatic invoice generator on the same Stripe payments.
 4. Configure the platform webhook at /hooks/stripe/billing for invoice.paid, refund.created and refund.updated. Use a distinct signing secret from the Connect webhook. Confirm delivery and replay in the Stripe dashboard. Enable regular worker runs. Refreshing a subscription also queues its latest paid invoice. Webhooks are necessary for refunds and older renewals.
-5. Keep INVOICEXPRESS_MODE=off until configured. Set INVOICEXPRESS_SEQUENCE_ID and INVOICEXPRESS_ZERO_TAX_ID for the selected account. Store INVOICEXPRESS_API_KEY and STRIPE_BILLING_WEBHOOK_SECRET only in the environment’s secret store. Keep API URLs out of logs because InvoiceXpress uses a query credential. For development, start in draft mode and inspect the draft before testing issue mode in the isolated account.
+5. Keep INVOICEXPRESS_MODE=off until configured. Set INVOICEXPRESS_SEQUENCE_ID (receipts), INVOICEXPRESS_CREDIT_SEQUENCE_ID (credit notes) and INVOICEXPRESS_ZERO_TAX_ID for the selected account. Store INVOICEXPRESS_API_KEY and STRIPE_BILLING_WEBHOOK_SECRET only in the environment’s secret store. Keep API URLs out of logs because InvoiceXpress uses a query credential. For development, start in draft mode and inspect the draft before testing issue mode in the isolated account.
 6. Verify all prices, zero due today, first payment, renewal, declined payment, late settlement, duplicate events, partial and full refunds, cross-tenant mismatch, email timeout and recovery. Confirm PDF content, original document reference, exemption M10, ATCUD, QR code, number, buyer and seller identity, amount, email recipient and reporting. Match paid Stripe transactions against InvoiceXpress, including credit notes. Verify how Stripe labels its own payment documents to avoid duplicate fiscal invoices.
 7. For release, use the live service’s own registered series, tax ID, portal and credentials. Terraform creates empty secrets only (see Empty billing secrets). Provide values outside Terraform. Verify them before enabling billing. Never copy test values to production. Review the current terms and privacy disclosures, including processing by InvoiceXpress.
 
@@ -26,7 +26,7 @@ Store the InvoiceXpress key from a private terminal with an active AWS session:
 zsh -f scripts/store-invoicexpress.zsh
 ```
 
-It stops if the secret already has any version, asks for the key at a hidden prompt, checks that the account has series 6693996 and tax 1225859, then sends the key to AWS through stdin. It does not replace keys, so a rotation is a separate, deliberate step. Storing the key does not enable billing or restart the service.
+It stops if the secret already has any version, asks for the key at a hidden prompt, checks that the account has receipt series 6693998, credit note series 6694003 and tax 1225859, then sends the key to AWS through stdin. It does not replace keys, so a rotation is a separate, deliberate step. Storing the key does not enable billing or restart the service.
 
 Store the signing secret of the platform webhook (not the Connect one) without putting it in the command arguments. This command does replace an existing value, so check the secret is empty first:
 
@@ -47,14 +47,14 @@ done
 
 ## Webhook staging
 
-`billing_webhook_staging=true` lets production receive signed platform events before launch. The app gets both billing secrets and the two InvoiceXpress IDs, with `INVOICEXPRESS_MODE=off`, `BILLING_ENABLED=false` and `BILLING_CHECKOUT_PAUSED=true` fixed. Checkout, the portal, reminders and the fiscal worker stay off, and InvoiceXpress is never called. Terraform refuses it together with `billing_enabled`, or without valid IDs.
+`billing_webhook_staging=true` lets production receive signed platform events before launch. The app gets both billing secrets and the three InvoiceXpress IDs, with `INVOICEXPRESS_MODE=off`, `BILLING_ENABLED=false` and `BILLING_CHECKOUT_PAUSED=true` fixed. Checkout, the portal, reminders and the fiscal worker stay off, and InvoiceXpress is never called. Terraform refuses it together with `billing_enabled`, or without valid IDs.
 
 **Events are still recorded.** A paid Article 53 subscription invoice, or any successful refund on the platform account, adds a row to `fiscal_documents`. Nothing processes it during staging, and `/ops` does not list waiting rows. Enabling billing later processes them and can issue real documents.
 
 1. Release the billing code and migrations 022–025 with both switches off.
 2. In Stripe, create the live platform endpoint `https://app.marcame.pt/hooks/stripe/billing` for events on your own account (not connected accounts): `invoice.paid`, `refund.created` and `refund.updated`. It answers 404 until step 4.
 3. Store both secrets and confirm their versions as described above. Never put the values in tfvars, command arguments, chat or logs.
-4. Set `billing_webhook_staging=true`, `invoicexpress_sequence_id` and `invoicexpress_zero_tax_id` in the Terraform inputs. The IDs are not secret. The plan should change only the execution role's secrets policy, the two task definitions and the service. It must show secret ARNs, never values.
+4. Set `billing_webhook_staging=true`, `invoicexpress_sequence_id` (receipts), `invoicexpress_credit_sequence_id` (credit notes) and `invoicexpress_zero_tax_id` in the Terraform inputs. The IDs are not secret. The plan should change only the execution role's secrets policy, the two task definitions and the service. It must show secret ARNs, never values.
 5. Apply, wait for the service to be stable, then send an unsigned request. Expect 400. A 404 means the signing secret is missing or is the same as the Connect one.
 
    ```bash
@@ -83,6 +83,26 @@ Draft for [InvoiceXpress support](https://invoicexpress.com/contactos/). Do not 
 
 ## Read-only account check
 
-With authorized API access, run `zsh -f scripts/check-invoicexpress.zsh` from the repository root in a private terminal. Paste the key only at the hidden prompt. No key is written to disk by the script. It queries [series](https://docs.invoicexpress.com/v3/sequences) and [taxes](https://docs.invoicexpress.com/v3/taxes) using GET. Only the two candidate configuration IDs are printed on success. A failure can indicate an unfamiliar API response structure. Do not copy raw responses or request URLs into logs.
+With authorized API access, run `zsh -f scripts/check-invoicexpress.zsh` from the repository root in a private terminal. Paste the key only at the hidden prompt. No key is written to disk by the script. A failure can indicate an unfamiliar API response structure. Do not copy raw responses or request URLs into logs.
+
+To check the key already stored in AWS, pipe it straight into the script:
+
+```bash
+/opt/homebrew/bin/aws secretsmanager get-secret-value --region eu-west-1 \
+  --secret-id reservo/INVOICEXPRESS_API_KEY --query SecretString --output text |
+  node scripts/check-invoicexpress.ts
+```
+
+The check reads the defaults for a new document, `GET /api/v3/invoice_receipts/new` and `GET /api/v3/credit_notes/new`. Neither creates anything. Both must offer one MARCAME series, the same zero-rate Isento tax (PT, ISE) and exemption M10, and the two series IDs must differ. Anything else fails without printing IDs. On success it prints:
+
+| Output | Terraform input | Marca-me account |
+| --- | --- | --- |
+| `INVOICEXPRESS_SEQUENCE_ID` (receipts) | `invoicexpress_sequence_id` | 6693998 |
+| `INVOICEXPRESS_CREDIT_SEQUENCE_ID` (credit notes) | `invoicexpress_credit_sequence_id` | 6694003 |
+| `INVOICEXPRESS_ZERO_TAX_ID` | `invoicexpress_zero_tax_id` | 1225859 |
+
+Do not take series IDs from `GET /api/v3/sequences`. It returns a different ID for MARCAME (6693996, used here earlier), which is wrong for creating documents. Replace it wherever it is still configured.
+
+**Neither this check nor a calculation alone can verify finalization.** Correct IDs and totals do not prove that the series is registered for each document type, that a document can be finalized, or that it gets an ATCUD, QR code and M10 notice. Only finalizing a receipt and a credit note in an isolated account shows that (see "Before opening checkout").
 
 Verify the seller, registration and IDs independently before using them. This diagnostic does not persist credentials or enable billing. The current Terraform billing switch also selects issue mode. Keep it off during verification.

@@ -24,6 +24,19 @@ function optional(name: string): string {
   return v === 'unset' ? '' : v;
 }
 
+// InvoiceXpress numbers each document type in its own sequence, even within one
+// series: use the IDs from /invoice_receipts/new and /credit_notes/new, not the
+// one from /sequences. With fiscal documents on, refuse to start without both.
+function fiscalSequences() {
+  const sequence = Number(env('INVOICEXPRESS_SEQUENCE_ID', '0')); // invoice-receipts
+  const creditSequence = Number(env('INVOICEXPRESS_CREDIT_SEQUENCE_ID', '0')); // credit notes
+  const valid = [sequence, creditSequence].every((n) => Number.isSafeInteger(n) && n > 0) && sequence !== creditSequence;
+  if (env('INVOICEXPRESS_MODE', 'off') !== 'off' && !valid) {
+    throw new Error('INVOICEXPRESS_SEQUENCE_ID and INVOICEXPRESS_CREDIT_SEQUENCE_ID must be different positive whole numbers');
+  }
+  return { sequence, creditSequence };
+}
+
 export const config = {
   env: nodeEnv,
   isProd,
@@ -111,7 +124,7 @@ export const config = {
   fiscal: {
     mode: env('INVOICEXPRESS_MODE', 'off'),
     apiKey: optional('INVOICEXPRESS_API_KEY'),
-    sequence: Number(env('INVOICEXPRESS_SEQUENCE_ID', '0')),
+    ...fiscalSequences(),
     zeroTax: Number(env('INVOICEXPRESS_ZERO_TAX_ID', '0')),
     webhookSecret: optional('STRIPE_BILLING_WEBHOOK_SECRET'),
   },

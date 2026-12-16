@@ -17,8 +17,15 @@ variable "billing_vat_mode" {
 }
 
 variable "invoicexpress_sequence_id" {
-  type    = number
-  default = 0
+  type        = number
+  default     = 0
+  description = "Invoice-receipt sequence ID, from InvoiceXpress v3 /invoice_receipts/new (not /sequences)."
+}
+
+variable "invoicexpress_credit_sequence_id" {
+  type        = number
+  default     = 0
+  description = "Credit note sequence ID, from InvoiceXpress v3 /credit_notes/new (not /sequences)."
 }
 
 variable "invoicexpress_zero_tax_id" {
@@ -40,12 +47,13 @@ variable "billing_enabled" {
     condition = !var.billing_enabled || (
       var.billing_portal_configuration != "" && local.https &&
       var.billing_vat_mode == "pt_article_53" &&
-      alltrue([for id in [var.invoicexpress_sequence_id, var.invoicexpress_zero_tax_id] : id > 0 && floor(id) == id]) &&
+      alltrue([for id in [var.invoicexpress_sequence_id, var.invoicexpress_credit_sequence_id, var.invoicexpress_zero_tax_id] : id > 0 && floor(id) == id]) &&
+      var.invoicexpress_sequence_id != var.invoicexpress_credit_sequence_id &&
       alltrue([for field in [var.legal_name, var.legal_nif, var.legal_address, var.email_from] :
         !contains(["", "unset"], trimspace(field))
       ])
     )
-    error_message = "Billing requires Article 53, configured InvoiceXpress series and tax IDs, HTTPS, a dedicated Stripe portal, seller identity, tax number, address and sender email."
+    error_message = "Billing requires Article 53, different InvoiceXpress receipt and credit note sequence IDs, a tax ID, HTTPS, a dedicated Stripe portal, seller identity, tax number, address and sender email."
   }
 }
 
@@ -58,25 +66,28 @@ variable "billing_webhook_staging" {
     error_message = "Set either billing_webhook_staging or billing_enabled, not both."
   }
   validation {
-    condition = !var.billing_webhook_staging || alltrue([
-      for id in [var.invoicexpress_sequence_id, var.invoicexpress_zero_tax_id] : id > 0 && floor(id) == id
-    ])
-    error_message = "Webhook staging requires configured InvoiceXpress series and tax IDs (positive whole numbers)."
+    condition = !var.billing_webhook_staging || (
+      alltrue([for id in [var.invoicexpress_sequence_id, var.invoicexpress_credit_sequence_id, var.invoicexpress_zero_tax_id] : id > 0 && floor(id) == id]) &&
+      var.invoicexpress_sequence_id != var.invoicexpress_credit_sequence_id
+    )
+    error_message = "Webhook staging requires InvoiceXpress receipt, credit note and tax IDs (positive whole numbers), with different receipt and credit note sequences."
   }
 }
 
 locals {
   # Fixed values: staging can never open checkout or call InvoiceXpress.
   billing_staging_env = var.billing_webhook_staging ? {
-    INVOICEXPRESS_SEQUENCE_ID = tostring(var.invoicexpress_sequence_id)
-    INVOICEXPRESS_ZERO_TAX_ID = tostring(var.invoicexpress_zero_tax_id)
-    INVOICEXPRESS_MODE        = "off"
-    BILLING_CHECKOUT_PAUSED   = "true"
-    BILLING_ENABLED           = "false"
+    INVOICEXPRESS_SEQUENCE_ID        = tostring(var.invoicexpress_sequence_id)
+    INVOICEXPRESS_CREDIT_SEQUENCE_ID = tostring(var.invoicexpress_credit_sequence_id)
+    INVOICEXPRESS_ZERO_TAX_ID        = tostring(var.invoicexpress_zero_tax_id)
+    INVOICEXPRESS_MODE               = "off"
+    BILLING_CHECKOUT_PAUSED          = "true"
+    BILLING_ENABLED                  = "false"
   } : {}
 
   billing_live_env = var.billing_enabled ? {
     INVOICEXPRESS_SEQUENCE_ID           = tostring(var.invoicexpress_sequence_id)
+    INVOICEXPRESS_CREDIT_SEQUENCE_ID    = tostring(var.invoicexpress_credit_sequence_id)
     INVOICEXPRESS_ZERO_TAX_ID           = tostring(var.invoicexpress_zero_tax_id)
     INVOICEXPRESS_MODE                  = "issue"
     BILLING_VAT_MODE                    = var.billing_vat_mode

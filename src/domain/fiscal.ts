@@ -15,9 +15,15 @@ export function validNif(nif: string) {
   return (digit >= 10 ? 0 : digit) === Number(nif[8]);
 }
 
+// The real MARCAME series: receipts, credit notes and its /sequences ID. Even a
+// draft there is out of bounds outside production, whatever the Stripe key.
+const PRODUCTION_SEQUENCES = [6693998,6694003,6693996];
+
 function configured() {
   const f = config.fiscal;
-  return !!f.apiKey && [f.sequence,f.zeroTax].every(n => Number.isSafeInteger(n) && n > 0) &&
+  return !!f.apiKey && [f.sequence,f.creditSequence,f.zeroTax].every(n => Number.isSafeInteger(n) && n > 0) &&
+    f.sequence !== f.creditSequence &&
+    (config.isProd || ![f.sequence,f.creditSequence].some(n => PRODUCTION_SEQUENCES.includes(n))) &&
     validNif(config.legal.nif) && !!f.webhookSecret && f.webhookSecret !== config.stripe.webhookSecret;
 }
 
@@ -69,8 +75,10 @@ interface Work {
   document_id:string|null; state:string; payment_intent:string|null; attempts:number;
 }
 interface Document {
-  id:number; status:string; reference:string; fiscal_id:string; sequence_id:number;
-  account:{fiscal_id:string}; summary:{total:number;taxes:number;currency?:{code:string}};
+  id:number; status:string; reference:string; date?:string; sequence_id:number;
+  // account is the seller. V3 receipts carry the buyer's NIF in client only.
+  account:{fiscal_id:string}; client?:{fiscal_id?:string|null}|null; fiscal_id?:string|null;
+  items?:({tax?:{id?:number}|null}|null)[]|null; summary?:{total?:number|string|null;taxes?:number|string|null;currency?:{code?:string}|null};
   tax_exemption:string; atcud?:string; owner_invoice_id?:number;
 }
 class Review extends Error {}
@@ -79,6 +87,9 @@ class AccessRefused extends Error {}
 function requireMatch(ok:unknown, issue:string): asserts ok {
   if (!ok) throw new Review(issue);
 }
+
+// Number(null) and Number('') are 0, which would pass for "no tax".
+const amount = (v:unknown) => typeof v==='number' || (typeof v==='string' && v.trim()) ? Number(v) : NaN;
 
 // V3 uses a query-string credential. Never propagate the URL or provider body.
 async function ix(method:string, path:string, data?:unknown) {
@@ -135,9 +146,10 @@ async function processDocument(w:Work) {
     requireMatch(date === day(inv.status_transitions.finalized_at),'delayed_payment');
   }
   const f = config.fiscal;
+  const sequence = credit ? f.creditSequence : f.sequence;
   const collection = w.kind+'s';
   const uid = 'marcame-'+w.source_id;
-  const draft = {date, due_date:date, reference:uid, sequence_id:f.sequence, tax_exemption:'M10',
+  const draft = {date, due_date:date, reference:uid, sequence_id:sequence, tax_exemption:'M10',
     observations:EXEMPT_NOTICE, prices_include_tax:false,
     ...(credit ? {owner_invoice_id:Number(original.document_id)} : {}),
     client:{name:profile.fiscal_name,fiscal_id:profile.nif,email:inv.customer_email,
@@ -147,13 +159,19 @@ async function processDocument(w:Work) {
       quantity:'1',unit_price:cents/100,tax:{id:f.zeroTax}}]};
   const read = async (id:number) => (await ix('GET',collection+'/'+id))[w.kind];
   const validate = (doc:Document,id?:number) => {
+    // The buyer's NIF may be at the root, in client or in both: at least one
+    // must be there, and each one present must match.
+    const buyer = [doc?.fiscal_id,doc?.client?.fiscal_id].filter(v => v !== undefined && v !== null);
     requireMatch(doc && Number.isSafeInteger(doc.id) && (!id || id===doc.id) && doc.reference===uid &&
-      Number(doc.sequence_id)===f.sequence && doc.account?.fiscal_id===config.legal.nif &&
-      doc.fiscal_id===profile.nif && (!credit || Number(doc.owner_invoice_id)===Number(original.document_id)),
-      'document_identity');
-    requireMatch(doc.tax_exemption==='M10' && Number(doc.summary?.taxes)===0 &&
-      Math.round(Number(doc.summary?.total)*100)===cents &&
-      (doc.summary.currency?.code ?? 'EUR')==='EUR','document_total');
+      Number(doc.sequence_id)===sequence && doc.account?.fiscal_id===config.legal.nif &&
+      buyer.length>0 && buyer.every(v => v===profile.nif) &&
+      (!credit || Number(doc.owner_invoice_id)===Number(original.document_id)),'document_identity');
+    requireMatch(doc.date===date,'document_date');
+    requireMatch(Array.isArray(doc.items) && doc.items.length===1 &&
+      Number(doc.items[0]?.tax?.id)===f.zeroTax,'document_tax');
+    requireMatch(doc.tax_exemption==='M10' && amount(doc.summary?.taxes)===0 &&
+      Math.round(amount(doc.summary?.total)*100)===cents &&
+      doc.summary?.currency?.code==='EUR','document_total');
   };
   let doc = w.document_id ? await read(Number(w.document_id)) :
     (await ix('POST',collection,{proprietary_uid:uid,[w.kind]:draft}))[w.kind];

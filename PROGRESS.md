@@ -1,5 +1,15 @@
 # Implementation handoff
 
+## 2026-12-16 · InvoiceXpress: two sequences and V3 receipt validation, local only (Claude)
+
+- **Two sequences:** receipts and credit notes use separate IDs (`INVOICEXPRESS_SEQUENCE_ID` 6693998, `INVOICEXPRESS_CREDIT_SEQUENCE_ID` 6694003), read from each type's `/new` endpoint. 6693996 from `/sequences` is wrong for creating documents. With fiscal documents on, the app won't start unless both are set and different. The real IDs are refused outside production.
+- **Validation** (`src/domain/fiscal.ts`): a real V3 receipt draft has the buyer's NIF in `client.fiscal_id`, not at the root. Either place is accepted. Neither present, or any mismatch, goes to review (`document_identity`). The date must be exactly the expected `YYYY-MM-DD` (`document_date`), and there must be exactly one item with the configured tax ID (`document_tax`). All are checked before finalizing and again after.
+- **Tests** (`test/integration.test.ts`): the fixture now has the V3 receipt shape. New cases cover NIF, seller, date and line tax, plus stored drafts changed at the provider.
+
+**Unverified:** only a receipt draft read with GET has been seen. The create response and credit notes go through the same checks, so a different shape there would go to review, not be issued.
+
+**Not run:** tests and typecheck (no shell in this session). **Next:** Codex runs both.
+
 ## 2026-12-16 · InvoiceXpress access refusals visible in /ops, local only (Claude)
 
 - `src/web/ops.ts`: documents held with `provider_access` are listed first, with a PT/EN hint to check the InvoiceXpress account and API key and a note that the queue retries every 15 minutes.
