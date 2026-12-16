@@ -4,13 +4,12 @@
 > Supersedes the visual parts of `REDESIGN_PLAN.md`; its functional work (editor mechanics, sign-up drafts, alerts, calendar links, sharing kit, rescheduling, QA scripts) is kept.
 
 
-## Working scope (confirmed by João on 14 Dec 2026; this section overrides the plan below where they differ)
+## Working scope (updated 16 December 2026, supersedes the original plan below)
 
 **Rules**
-- Local only. No pushes, no deploys, no AWS changes, no production data, no real transactions, **no commits**.
-- No paid API calls. Never read or reveal credentials (`.env` is off limits). AI is tested against a mock provider.
-- Legacy sites keep rendering exactly as today. Production activation stays off (feature flags default off).
-- Use fictional fixtures only.
+- Follow the operating scope in `AGENTS.md` for production work, credentials, API calls and releases. Earlier approval checkpoints below are historical.
+- Preserve existing site rendering. Default new feature flags to off until verified.
+- Use fictional fixtures for tests and mocks for routine AI checks.
 
 **What to build**
 - **A library of 8 genuinely distinct themes**, not 5: modern, editorial, nocturnal, organic, precision, bold, understated, image-light. A registry entry alone does not count: each needs its own compositions. Reject cosmetic recolours, duplicated compositions, clipping and weak contrast.

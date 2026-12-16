@@ -10,4 +10,4 @@ Read PROGRESS.md and REVIEW.md first. AI_REDESIGN_PLAN.md holds the detailed spe
 
 - [x] Extend AI proposals to signup drafts before a business exists. Verify immediate manual fallback, draft ownership, stale selections, shared spending limits and the chosen preview through publication.
 
-At each milestone, update PROGRESS.md with checks and blockers. Mark complete only after verification. Keep work local. No secrets, real customer data, paid API calls, commits, pushes or deployment.
+At each milestone, update PROGRESS.md with checks and blockers. Mark complete only after verification. Follow the operating scope in AGENTS.md for production work and credential handling.

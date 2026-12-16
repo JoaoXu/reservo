@@ -1,7 +1,6 @@
 # Reservo: notes for Claude Code
 
-Read this first. It is the context from the planning conversation, so work can
-continue here without re-explaining.
+Read `AGENTS.md` first for the current operating scope, production access and credential handling.
 
 **Shared coordination (read at startup):** `TASKS.md` (work queue), `PROGRESS.md`
 (Claude's dated checkpoints: checks run, blockers, next action) and `REVIEW.md`
@@ -72,8 +71,7 @@ TypeScript directly: there is no build step.
 8. `PLATFORM_NAME` and `PLATFORM_DOMAIN` come from config. The brand isn't
    decided ("Marca-me" is the placeholder); never hard-code it.
 
-The spec is built phase by phase; stop at the end of each phase, show it
-running locally, and wait for the founder's approval before the next.
+Verify each phase and record the results before continuing under the operating scope in `AGENTS.md`.
 - Every query is a `sql` tagged template (parameterised). Every table is
   scoped by `tenant_id`; new tables need it plus composite foreign keys
   `(tenant_id, id)` like the existing ones.
