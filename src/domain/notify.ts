@@ -73,8 +73,8 @@ function platformSender(id: string): Tenant {
  * your email, sign-in links): sent in the platform's name, logged against the
  * business like every other message.
  */
-export async function emailAccount(t: { id: string }, to: string, template: string, subject: string, text: string): Promise<void> {
-  await deliver({ tenant: platformSender(t.id), bookingId: null, template, channel: 'email', to, subject, text });
+export async function emailAccount(t: { id: string }, to: string, template: string, subject: string, text: string): Promise<Delivery> {
+  return deliver({ tenant: platformSender(t.id), bookingId: null, template, channel: 'email', to, subject, text });
 }
 
 /**

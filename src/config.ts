@@ -108,6 +108,17 @@ export const config = {
   // Stripe Connect: the platform's secret key (sk_test_… / sk_live_…) and the
   // signing secret of its Connect webhook endpoint (POST /hooks/stripe).
   // Empty (or "unset", the Terraform placeholder) = online payments off.
+  fiscal: {
+    mode: env('INVOICEXPRESS_MODE', 'off'),
+    apiKey: optional('INVOICEXPRESS_API_KEY'),
+    sequence: Number(env('INVOICEXPRESS_SEQUENCE_ID', '0')),
+    zeroTax: Number(env('INVOICEXPRESS_ZERO_TAX_ID', '0')),
+    webhookSecret: optional('STRIPE_BILLING_WEBHOOK_SECRET'),
+  },
+  checkoutPaused: env('BILLING_CHECKOUT_PAUSED', 'false') === 'true',
+  billingVatMode: optional('BILLING_VAT_MODE'),
+  billingPortalConfig: optional('STRIPE_BILLING_PORTAL_CONFIGURATION'),
+  billingEnabled: env('BILLING_ENABLED', 'false') === 'true',
   stripe: {
     secretKey: optional('STRIPE_SECRET_KEY'),
     webhookSecret: optional('STRIPE_WEBHOOK_SECRET'),

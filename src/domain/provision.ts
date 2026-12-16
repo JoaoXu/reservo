@@ -6,6 +6,7 @@
 // the file are deactivated, never deleted: past bookings still point at them.
 // Payment keys are secrets and never live in the file; they are entered in
 // the dashboard.
+import { TRIAL_DAYS } from './plans.ts';
 import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { sql, type Tx } from '../db.ts';
@@ -408,7 +409,7 @@ async function upsertTenant(tx: Tx, spec: ClientSpec, res: ApplyResult, signup?:
       ? { id: signup.tenantId, created_via: signup.via, terms_version: signup.terms.terms, dpa_version: signup.terms.dpa, terms_accepted_at: new Date(), dpa_accepted_at: new Date() }
       : { email_verified_at: new Date() };
     const [t] = await tx<{ id: string }[]>`
-      insert into tenants ${tx({ slug: spec.slug, name: spec.name, status: spec.status ?? 'trial', ...fields, trial_ends_at: (spec.status ?? 'trial') === 'trial' ? new Date(Date.now() + 30 * 86400_000) : null, ...origin })}
+      insert into tenants ${tx({ slug: spec.slug, name: spec.name, status: spec.status ?? 'trial', ...fields, trial_ends_at: (spec.status ?? 'trial') === 'trial' ? new Date(Date.now() + TRIAL_DAYS * 86400_000) : null, ...origin })}
       returning id`;
     res.created = true;
     res.changes.push(`create business ${spec.slug} (${spec.business_type})`);

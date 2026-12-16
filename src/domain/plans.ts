@@ -1,8 +1,6 @@
-// The plans shown on the platform home page: the one place prices live.
-// PROPOSED (sites spec, 3 Nov 2026): the founder confirms the names, prices,
-// team sizes and whether prices include VAT before launch. Billing isn't
-// built yet; every business is on the 30-day trial.
+// Published monthly plans, excluding applicable VAT.
 
+export const EXEMPT_NOTICE = 'IVA - regime de isenção';
 export const TRIAL_DAYS = 30;
 
 export interface Plan {
@@ -18,3 +16,7 @@ export const PLANS: Plan[] = [
   { id: 'equipa', name: 'Equipa', price_cents: 3900, who_pt: 'Até 4 pessoas na agenda.', who_en: 'Up to 4 people on the calendar.' },
   { id: 'salao', name: 'Salão', price_cents: 5900, who_pt: '5 ou mais pessoas na agenda.', who_en: '5 or more people on the calendar.' },
 ];
+
+export function planForTeam(count: number): Plan {
+  return PLANS[count <= 1 ? 0 : count <= 4 ? 1 : 2];
+}

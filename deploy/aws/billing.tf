@@ -49,8 +49,33 @@ variable "billing_enabled" {
   }
 }
 
+variable "billing_webhook_staging" {
+  type        = bool
+  default     = false
+  description = "Receive signed platform subscription events before launch, with checkout and invoicing off. Both billing secrets need a value first."
+  validation {
+    condition     = !(var.billing_webhook_staging && var.billing_enabled)
+    error_message = "Set either billing_webhook_staging or billing_enabled, not both."
+  }
+  validation {
+    condition = !var.billing_webhook_staging || alltrue([
+      for id in [var.invoicexpress_sequence_id, var.invoicexpress_zero_tax_id] : id > 0 && floor(id) == id
+    ])
+    error_message = "Webhook staging requires configured InvoiceXpress series and tax IDs (positive whole numbers)."
+  }
+}
+
 locals {
-  billing_env = var.billing_enabled ? {
+  # Fixed values: staging can never open checkout or call InvoiceXpress.
+  billing_staging_env = var.billing_webhook_staging ? {
+    INVOICEXPRESS_SEQUENCE_ID = tostring(var.invoicexpress_sequence_id)
+    INVOICEXPRESS_ZERO_TAX_ID = tostring(var.invoicexpress_zero_tax_id)
+    INVOICEXPRESS_MODE        = "off"
+    BILLING_CHECKOUT_PAUSED   = "true"
+    BILLING_ENABLED           = "false"
+  } : {}
+
+  billing_live_env = var.billing_enabled ? {
     INVOICEXPRESS_SEQUENCE_ID           = tostring(var.invoicexpress_sequence_id)
     INVOICEXPRESS_ZERO_TAX_ID           = tostring(var.invoicexpress_zero_tax_id)
     INVOICEXPRESS_MODE                  = "issue"
@@ -59,4 +84,7 @@ locals {
     BILLING_ENABLED                     = "true"
     STRIPE_BILLING_PORTAL_CONFIGURATION = var.billing_portal_configuration
   } : {}
+
+  # At most one is non-empty: the two switches are mutually exclusive.
+  billing_env = merge(local.billing_staging_env, local.billing_live_env)
 }

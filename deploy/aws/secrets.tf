@@ -72,6 +72,7 @@ resource "aws_secretsmanager_secret" "billing" {
   lifecycle { prevent_destroy = true }
 }
 
+# Reach the app (never the migrate task) only when billing or its webhook staging is on.
 locals {
-  billing_secrets = [for k, s in aws_secretsmanager_secret.billing : { name = k, valueFrom = s.arn } if var.billing_enabled]
+  billing_secrets = [for k, s in aws_secretsmanager_secret.billing : { name = k, valueFrom = s.arn } if var.billing_enabled || var.billing_webhook_staging]
 }

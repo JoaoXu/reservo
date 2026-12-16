@@ -15,7 +15,20 @@ import { mockPaymentsAllowed } from '../domain/tenants.ts';
 import { manageTokenFor } from '../domain/bookings.ts';
 import { runJobs } from '../domain/jobs.ts';
 import type { PaymentRow } from '../domain/payments/index.ts';
+import { fiscalEvent } from '../domain/fiscal.ts';
 import { verifyWebhook, type StripeEvent } from '../domain/payments/stripe.ts';
+
+// Platform account only. The Connect signing secret is never accepted here.
+export async function fiscalWebhook(ctx: Ctx): Promise<Reply> {
+  const key = config.fiscal.webhookSecret;
+  if (!key || key === config.stripe.webhookSecret) return textReply('not configured',404);
+  const raw = (await readRaw(ctx, 512 * 1024)).toString('utf8');
+  let event: StripeEvent;
+  try { event = verifyWebhook(raw, String(ctx.req.headers['stripe-signature'] ?? ''), key); }
+  catch { return textReply('invalid signature',400); }
+  await fiscalEvent(event);
+  return textReply('ok');
+}
 
 /**
  * Stripe Connect webhook: events from every connected business, one endpoint

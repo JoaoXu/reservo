@@ -1,6 +1,8 @@
 // Background jobs. Each job takes a Postgres advisory lock, so any number of
 // app replicas (or a scheduler hitting /internal/cron) can run them safely:
 // only one instance works at a time, the others skip.
+import { jobFiscal } from './fiscal.ts';
+import { billingEnabled, jobBilling } from './billing.ts';
 import { jobSignupHousekeeping } from './signup.ts';
 import { sql } from '../db.ts';
 import { config } from '../config.ts';
@@ -170,6 +172,8 @@ export async function runJobs(): Promise<Record<string, number | boolean>> {
   out.reconcile = await withLock(2, async () => { out.settled = await jobReconcilePayments(); });
   out.reminders = await withLock(3, async () => { out.reminded = await jobReminders(); });
   out.refunds = await withLock(5, async () => { out.refunded = await jobRefunds(); });
+  if (billingEnabled()) out.billing = await withLock(6, jobBilling);
+  if (config.fiscal.mode !== 'off') out.fiscal = await withLock(7, jobFiscal);
   if (Date.now() - lastHousekeeping > 3_600_000) {
     lastHousekeeping = Date.now();
     out.housekeeping = await withLock(4, jobHousekeeping);

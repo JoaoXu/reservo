@@ -32,6 +32,7 @@ export const NAV: { href: string; pt: string; en: string; icon: string; desk?: b
   { href: '/admin/team', pt: 'Equipa', en: 'Team', icon: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 15c2 .5 3 2.5 3 5', desk: true },
   { href: '/admin/site/editor', pt: 'Site', en: 'Website', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18' },
   { href: '/admin/media', pt: 'Fotos', en: 'Photos', icon: 'M4 6h16v13H4zM4 15l5-5 4 4 3-3 4 4M15.5 9.5h.01', desk: true },
+  { href: '/admin/billing', pt: 'Plano', en: 'Plan', icon: 'M3 5h18v14H3zM3 10h18M7 15h3', desk: true },
   { href: '/admin/settings', pt: 'Definições', en: 'Settings', icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4', desk: true },
   { href: '/admin/mais', pt: 'Mais', en: 'More', icon: 'M5 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM12 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM19 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z' },
 ];
@@ -67,6 +68,7 @@ export function adminPage(ctx: Ctx, opts: AdminPageOpts): SafeHtml {
 <link rel="stylesheet" href="/static/css/platform.css?v=${ASSET_VERSION}">
 <link rel="stylesheet" href="/static/css/dashboard.css?v=${ASSET_VERSION}">
 ${ctx.path === '/admin/customers' ? html`<link rel="stylesheet" href="/static/css/clients.css?v=${ASSET_VERSION}">` : ''}
+${ctx.path === '/admin/billing' ? html`<link rel="stylesheet" href="/static/css/billing.css?v=${ASSET_VERSION}">` : ''}
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/admin/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/admin/icon/180">
@@ -78,7 +80,7 @@ ${ctx.path === '/admin/customers' ? html`<link rel="stylesheet" href="/static/cs
 ${s ? html`<nav class="adm-nav" aria-label="${tr(l, 'Painel', 'Dashboard')}">
   <a class="adm-brand" href="/admin">${mark()}<span>${tenant.name}</span></a>
   <ul>
-    ${NAV.filter(n => s.role === 'owner' || !['/admin/customers','/admin/settings','/admin/media','/admin/site/editor'].includes(n.href)).map((n) => html`<li class="${n.desk ? 'nav-desk' : n.href === '/admin/mais' ? 'nav-more' : ''}"><a href="${n.href}" ${isActive(ctx, n.href) ? html`aria-current="page"` : ''}>
+    ${NAV.filter(n => !s.impersonatedBy || n.href !== '/admin/billing').filter(n => s.role === 'owner' || !['/admin/billing','/admin/customers','/admin/settings','/admin/media','/admin/site/editor'].includes(n.href)).map((n) => html`<li class="${n.desk ? 'nav-desk' : n.href === '/admin/mais' ? 'nav-more' : ''}"><a href="${n.href}" ${isActive(ctx, n.href) ? html`aria-current="page"` : ''}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${n.icon}"/></svg><span>${n.href === '/admin/services' ? tb(l, tenant.business_type, 'nav.services') : tr(l, n.pt, n.en)}</span></a></li>`)}
   </ul>
   <div class="adm-user">

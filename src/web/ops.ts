@@ -2,6 +2,7 @@
 // password and a code from an authenticator app, the list of every business,
 // and per business: suspend, reactivate, extend the trial, log in as the
 // owner. Also starts the sign-up wizard in assisted mode.
+import { sql } from '../db.ts';
 import { html, type SafeHtml } from '../lib/html.ts';
 import { config } from '../config.ts';
 import { HttpError, checkSameOrigin, readBody, redirect, type Ctx, type Handler, type Reply } from '../http/core.ts';
@@ -157,6 +158,11 @@ export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
   const l = ctx.locale;
   const q = String(ctx.query.get('q') ?? '');
   const status = String(ctx.query.get('estado') ?? '');
+  const exceptions = await sql<{source_id:string;issue:string;tenant_id:string|null;name:string|null}[]>`
+    select d.source_id,d.issue,p.tenant_id,t.name from fiscal_documents d
+    left join billing_profiles p on p.attempt=d.attempt left join tenants t on p.tenant_id=t.id
+    where d.state='review' or d.issue='provider_access' or (d.state='sending' and d.created_at<now()-interval '10 minutes')
+    order by case when d.issue='provider_access' then 0 else 1 end,d.created_at limit 20`;
   const rows = await listBusinesses(q, status in STATUS ? status : '');
   return opsPage(ctx, f, { title: tr(l, 'Negócios', 'Businesses'), body: html`
     <div class="ops-head">
@@ -164,6 +170,11 @@ export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
       <form method="post" action="/ops/criar" class="inline">${csrf(f)}<button class="btn" type="submit">${tr(l, 'Criar com o responsável', 'Create with the owner')}</button></form>
     </div>
     ${flash(ctx)}
+    ${exceptions.length ? html`<section class="panel"><h2>${tr(l,'Faturação a verificar','Billing needs review')}</h2>
+      ${exceptions.some(e=>e.issue==='provider_access') ? html`<p class="flash flash-error">${tr(l,'O InvoiceXpress recusou o acesso e a emissão está parada. Verifique a conta e a chave de API. A fila tenta de novo automaticamente a cada 15 minutos.','InvoiceXpress refused access and issuing is on hold. Check the account and the API key. The queue retries automatically every 15 minutes.')}</p>` : ''}
+      <p>${tr(l,'Confira a referência na Stripe e no InvoiceXpress antes de emitir ou reenviar documentos.','Check Stripe and InvoiceXpress before issuing or resending documents.')}</p>
+      <ul>${exceptions.map(e=>html`<li>${e.tenant_id ? html`<a href="/ops/negocios/${e.tenant_id}">${e.name}</a> · ` : ''}<code>${e.source_id}</code> · ${e.issue}</li>`)}</ul>
+    </section>` : ''}
     <form method="get" action="/ops" class="form form-inline ops-filter" role="search">
       <label>${tr(l, 'Procurar', 'Search')}<input type="search" name="q" value="${q}" placeholder="${tr(l, 'nome, endereço ou email', 'name, address or email')}"></label>
       <label>${tr(l, 'Estado', 'Status')}<select name="estado"><option value="">${tr(l, 'Todos', 'All')}</option>
@@ -268,7 +279,7 @@ export async function opsReactivate(ctx: Ctx, f: Founder): Promise<Reply> {
 export async function opsExtend(ctx: Ctx, f: Founder): Promise<Reply> {
   const days = Number((await readBody(ctx)).days);
   if (!Number.isInteger(days) || days < 1 || days > 90) throw new HttpError(422, tr(ctx.locale, 'Escolha entre 1 e 90 dias.', 'Choose between 1 and 90 days.'));
-  if (!(await extendTrial(f, ctx.params.id, days))) throw new HttpError(409, tr(ctx.locale, 'Só um negócio em experiência pode ser prolongado.', 'Only a business on trial can be extended.'));
+  if (!(await extendTrial(f, ctx.params.id, days))) throw new HttpError(409, tr(ctx.locale, 'Só pode prolongar uma experiência antes de iniciar a subscrição.', 'You can only extend a trial before checkout starts.'));
   return redirect(`/ops/negocios/${ctx.params.id}?ok=extended`);
 }
 

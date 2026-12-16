@@ -203,10 +203,16 @@ export async function reactivateBusiness(f: Founder, id: string): Promise<boolea
 
 /** Adds days to the trial, counted from today if it has already ended. */
 export async function extendTrial(f: Founder, id: string, days: number): Promise<Date | null> {
-  const [r] = await sql<{ trial_ends_at: Date }[]>`
-    update tenants set trial_ends_at = greatest(coalesce(trial_ends_at, now()), now()) + make_interval(days => ${days}), updated_at = now()
-    where id = ${id} and (status = 'trial' or (status = 'suspended' and suspended_from = 'trial'))
-    returning trial_ends_at`;
+  // Checkout fixes the first charge date. Serialize against acceptance so a
+  // local extension cannot promise a later date than the hosted subscription.
+  const [r] = await sql.begin(async tx => {
+    await tx`select id from tenants where id=${id} for update`;
+    return tx<{ trial_ends_at: Date }[]>`
+      update tenants set trial_ends_at = greatest(coalesce(trial_ends_at, now()), now()) + make_interval(days => ${days}), updated_at = now()
+      where id = ${id} and (status = 'trial' or (status = 'suspended' and suspended_from = 'trial'))
+        and not exists (select 1 from platform_subscriptions where tenant_id=${id} and state <> 'canceled')
+      returning trial_ends_at`;
+  });
   if (!r) return null;
   invalidateTenantCache();
   await audit(f, id, 'ops.extend_trial', { days, until: r.trial_ends_at.toISOString() });

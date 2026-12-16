@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { extname, join, normalize } from 'node:path';
+import { billingPage, checkout, portal } from './web/admin/billing.ts';
 import { config } from './config.ts';
 import { closeDb } from './db.ts';
 import { log } from './lib/log.ts';
@@ -17,7 +18,7 @@ import { startJobLoop } from './domain/jobs.ts';
 import { customPage, homePage, policyPage, privacyPage } from './web/site.ts';
 import { reschedulePage, rescheduleSubmit } from './web/reschedule.ts';
 import { apiBookingStatus, apiCreateBooking, apiDays, apiSlots, bookingIcs, bookingPage, cancelByCustomer, manageBookingPage, paymentPage } from './web/booking.ts';
-import { cron, domainProbe, healthz, mockCheckoutPage, mockCheckoutSubmit, readyz, stripeWebhook } from './web/hooks.ts';
+import { cron, domainProbe, fiscalWebhook, healthz, mockCheckoutPage, mockCheckoutSubmit, readyz, stripeWebhook } from './web/hooks.ts';
 import {
   acceptLegal, accountPage, changeLanguage, changePassword, loginPage, loginSubmit, logout, requireAdmin, requireOwner, resendVerification, setPasswordPage, setPasswordSubmit,
   tokenSignIn, tokenSignInPage,
@@ -62,6 +63,7 @@ const platform = new Router()
   .get('/.well-known/reservo-domain', domainProbe)
   .post('/internal/cron', cron)
   .get('/media/t/:tenant/:file', localMedia)
+  .post('/hooks/stripe/billing', fiscalWebhook)
   .post('/hooks/stripe', stripeWebhook);
 
 /** The platform's own pages, on its domain (bare, www. or app.) when no business uses that host. */
@@ -217,6 +219,9 @@ const site = new Router()
   .get('/admin/customers', o(customersPage))
   .get('/admin/customers.csv', o(customersCsv))
   .post('/admin/customers/:id/erase', o(customerErase))
+  .get('/admin/billing', o(billingPage))
+  .post('/admin/billing/checkout', o(checkout))
+  .post('/admin/billing/portal', o(portal))
   .get('/admin/account', a((ctx) => accountPage(ctx)))
   .get('/admin/telemovel', a((ctx) => phonePage(ctx)))
   .get('/admin/mais', a(morePage))

@@ -18,7 +18,7 @@ export function morePage(ctx: Ctx): Reply {
   const l = ctx.locale;
   const t = ctx.tenant!;
   const owner = ctx.session!.role === 'owner';
-  const desk = NAV.filter((n) => n.desk && (owner || n.href === '/admin/team'));
+  const desk = NAV.filter((n) => n.desk && (!ctx.session!.impersonatedBy || n.href !== '/admin/billing') && (owner || n.href === '/admin/team'));
   const body = html`<h1>${tr(l, 'Mais', 'More')}</h1>
   <ul class="more-list">
     ${desk.map((n) => html`<li><a href="${n.href}">${icon(n.icon)}${n.href === '/admin/services' ? tb(l, t.business_type, 'nav.services') : tr(l, n.pt, n.en)}</a></li>`)}

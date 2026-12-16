@@ -1631,6 +1631,20 @@ test('ops: founder setup and sign-in with a code, the business list, suspend/rea
   const filtered = await call('GET', '/ops?q=assist', { host: APP, cookie });
   assert.match(filtered.text, /assistido/);
   assert.doesNotMatch(filtered.text, /Maré/);
+
+  // Refused InvoiceXpress access shows while still queued, above older reviews, with what to do.
+  assert.doesNotMatch(home.text, /InvoiceXpress recusou o acesso/);
+  try {
+    await sql`insert into fiscal_documents (source_id, kind, state, issue, next_run, created_at) values
+      ('in_ops_review', 'invoice_receipt', 'review', 'missing_profile', now() + interval '1 day', now() - interval '1 day'),
+      ('in_ops_access', 'invoice_receipt', 'waiting', 'provider_access', now() + interval '1 day', now())`;
+    const held = (await call('GET', '/ops', { host: APP, cookie })).text;
+    assert.match(held, /InvoiceXpress recusou o acesso.*chave de API.*automaticamente/);
+    assert.match(held, /in_ops_access[\s\S]*in_ops_review/, 'refused access comes first');
+    assert.match((await call('GET', '/ops?lang=en', { host: APP, cookie })).text, /InvoiceXpress refused access.*API key.*retries automatically/);
+  } finally {
+    await sql`delete from fiscal_documents where source_id in ('in_ops_review', 'in_ops_access')`;
+  }
   const token = /name="_csrf" value="([^"]+)"/.exec(home.text)![1];
   const ops = (path: string, form: Record<string, string> = {}) => call('POST', path, { host: APP, cookie, form: { _csrf: token, ...form } });
 
@@ -4157,5 +4171,337 @@ test('notifications distinguish simulated and accepted, recover from rejection a
     Object.assign(config.notify, saved);
     await sql`update tenants set status=${tenant.status} where id=${tenantId}`;
     invalidateTenantCache();
+  }
+});
+
+test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scoped', async () => {
+  const { config } = await import('../src/config.ts');
+  const { jobBilling } = await import('../src/domain/billing.ts');
+  const { planForTeam } = await import('../src/domain/plans.ts');
+  assert.deepEqual([1,2,4,5].map(n => planForTeam(n).price_cents), [1900,3900,3900,5900]);
+  const original = (await tenantById(tenantId))!;
+  const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
+  const { hashPassword } = await import('../src/lib/crypto.ts');
+  await sql`insert into users (tenant_id,email,name,password_hash,role)
+    values (${tenantId},'billing-staff@example.test','Staff',${await hashPassword('billing-staff-test')},'staff')`;
+  const staff = await login('localhost', 'billing-staff@example.test', 'billing-staff-test');
+  const _csrf = await csrf('localhost',cookie);
+  const path = '/admin/billing';
+  const page = () => call('GET',path+'?session_id=cs_forged',{cookie});
+  const post = (action:string, fields = {}) => call('POST',path+'/'+action,{cookie,form:{_csrf,...fields}});
+  const saved = { paused:config.checkoutPaused, vat:config.billingVatMode, portal:config.billingPortalConfig, enabled:config.billingEnabled, stripe:{...config.stripe}, provider:config.notify.emailProvider };
+  let invoice = 'draft';
+  let created = 0, attempt = '', amount = 0, trial = 0, status = 'open', foreign = false;
+  const checkout = 'https://checkout.stripe.com/c/pay/cs_fake';
+  globalThis.fetch = (async (input,init) => {
+    const url = new URL(String(input));
+    assert.equal(url.host,'api.stripe.com');
+    const body = new URLSearchParams(String(init?.body));
+    assert.equal(new Headers(init?.headers).get('stripe-account'),null);
+    if (url.pathname === '/v1/checkout/sessions') {
+      created++;
+      assert.equal(body.get('automatic_tax[enabled]'),String(config.billingVatMode==='automatic'));
+      assert.equal(body.get('subscription_data[metadata][vat_mode]'),config.billingVatMode);
+      assert.equal(body.get('line_items[0][price_data][product_data][name]')?.includes('IVA - regime de isenção'),config.billingVatMode==='pt_article_53');
+      attempt = body.get('metadata[attempt]')!;
+      amount = Number(body.get('line_items[0][price_data][unit_amount]'));
+      trial = Number(body.get('subscription_data[trial_end]'));
+      assert.equal(body.get('subscription_data[metadata][tenant_id]'),tenantId);
+      assert.equal(new Headers(init?.headers).get('idempotency-key'),'platform-'+attempt);
+      return Response.json({id:'cs_fake',status:'open',url:checkout});
+    }
+    if (url.pathname === '/v1/checkout/sessions/cs_fake') return Response.json({
+      id:'cs_fake', status:status === 'open' ? 'open':'complete', url:checkout, client_reference_id:tenantId,
+      metadata:{attempt}, customer:'cus_local', subscription:'sub_local',
+    });
+    if (url.pathname === '/v1/subscriptions/sub_local') {
+      assert.equal(url.searchParams.get('expand[0]'),'latest_invoice');
+      return Response.json({
+      latest_invoice:{status:invoice,customer:'cus_local',currency:'eur'},
+      id:'sub_local', customer:'cus_local', status, trial_end:trial, metadata:{attempt,tenant_id:foreign?'another':tenantId},
+      items:{data:[{quantity:1,price:{currency:'eur',unit_amount:amount,recurring:{interval:'month',interval_count:1}}}]},
+    });
+    }
+    assert.equal(url.pathname,'/v1/billing_portal/sessions');
+    assert.equal(body.get('configuration'),'bpc_test');
+    assert.equal(body.get('customer'),'cus_local');
+    return Response.json({url:'https://billing.stripe.com/p/session/fake'});
+  }) as typeof fetch;
+  try {
+    Object.assign(config,{billingEnabled:false});
+    Object.assign(config.stripe,{secretKey:'sk_test_fake',apiBase:'https://api.stripe.com'});
+    Object.assign(config.notify,{emailProvider:'log'});
+    assert.equal((await call('GET',path,{cookie:staff})).status,403);
+    assert.doesNotMatch((await page()).text,/action="\/admin\/billing\/checkout"/);
+    assert.equal((await post('checkout')).status,403);
+    Object.assign(config,{billingEnabled:true,billingPortalConfig:''});
+    assert.equal((await post('checkout')).status,403);
+    Object.assign(config,{billingPortalConfig:'bpc_test',billingVatMode:''});
+    assert.equal((await post('checkout')).status,403);
+    Object.assign(config,{billingVatMode:'pt_article_53'});
+    await sql`update tenants set status='trial',trial_ends_at=now()-interval '2 hours',email_verified_at=now() where id=${tenantId}`;
+    invalidateTenantCache();
+    await jobBilling(); await jobBilling();
+    assert.match((await page()).text,/name="offer" value="expired"/);
+    const end = new Date(Date.now()+86400_000);
+    await sql`update tenants set status='trial',trial_ends_at=${end},email_verified_at=now() where id=${tenantId}`;
+    invalidateTenantCache();
+    await jobBilling(); await jobBilling();
+    const notices = (kind:string) => sql`select * from notifications where tenant_id=${tenantId} and template=${kind}`;
+    assert.equal((await notices('trial_ended')).length,1);
+    assert.equal((await notices('trial_ending')).length,1);
+    const html = (await page()).text;
+    const field = (name:string) => new RegExp('name="'+name+'" value="([^"]*)"').exec(html)![1];
+    assert.match(html,/IVA - regime de isenção|VAT exempt under Article 53/);
+    const fields = {nif:'123456789',fiscalName:'QA Studio',vatMode:field('vatMode'),domestic:'yes',plan:field('plan'),price:field('price'),offer:field('offer'),trialEnd:field('trialEnd'),accept:'yes'};
+    Object.assign(config,{checkoutPaused:true});
+    assert.doesNotMatch((await page()).text,/billing\/checkout/);
+    assert.equal((await post('checkout',fields)).status,403);
+    Object.assign(config,{checkoutPaused:false});
+    assert.equal((await post('checkout',{...fields,nif:'123456780'})).headers.location,'/admin/billing?error=nif#bill-nif');
+    await post('checkout',{...fields,domestic:'no'});
+    await post('checkout',{...fields,vatMode:'automatic'});
+    await post('checkout',{...fields,price:'1'});
+    await post('checkout',{...fields,accept:'no'});
+    assert.equal(created,0);
+    assert.ok((await post('checkout',fields)).text.includes('content="0;url=' + checkout + '"'));
+    assert.ok(trial * 1000 >= +end);
+    assert.ok(trial * 1000 > Date.now() + 48*3600_000);
+    assert.equal(amount,Number(fields.price));
+    const { extendTrial } = await import('../src/domain/ops.ts');
+    assert.equal(await extendTrial({id:tenantId,email:'ops@example.test',csrf:''},tenantId,5),null);
+    const pending = (await page()).text;
+    assert.match(pending,/billing\/checkout/);
+    const resume = {...fields,offer:'pending',trialEnd:new Date(trial*1000).toISOString()};
+    assert.ok((await post('checkout',resume)).text.includes('content="0;url=' + checkout + '"'));
+    assert.equal(created,1);
+    status='trialing'; foreign=true;
+    assert.doesNotMatch((await page()).text,/billing\/portal/);
+    foreign=false;
+    assert.match((await page()).text,/billing\/portal/);
+    await post('checkout',fields);
+    assert.equal(created,1);
+    status='active';
+    const processing=await page();
+    assert.match(processing.text,/billing\/portal/);
+    assert.doesNotMatch(processing.text,/billing\/checkout/);
+    assert.equal((await tenantById(tenantId))!.status,'trial');
+    invoice='open';
+    status='past_due';
+    await page(); await jobBilling(); await jobBilling();
+    assert.equal((await notices('billing_due')).length,1);
+    Object.assign(config,{checkoutPaused:true});
+    assert.match((await page()).text,/billing\/portal/);
+    assert.ok((await post('portal',{customer:'cus_foreign'})).text.includes('content="0;url=https://billing.stripe.com/p/session/fake"'));
+    Object.assign(config,{checkoutPaused:false});
+    invoice='paid'; status='active'; await page();
+    assert.equal((await tenantById(tenantId))!.status,'active');
+    status='canceled';
+    assert.match((await page()).text,/billing\/checkout/);
+    Object.assign(config,{billingVatMode:'automatic'});
+    const standard = {...fields,offer:'canceled',vatMode:'automatic'};
+    assert.ok((await post('checkout',standard)).text.includes(checkout));
+  } finally {
+    globalThis.fetch=realFetch;
+    Object.assign(config,{checkoutPaused:saved.paused,billingEnabled:saved.enabled,billingPortalConfig:saved.portal,billingVatMode:saved.vat});
+    Object.assign(config.stripe,saved.stripe);
+    Object.assign(config.notify,{emailProvider:saved.provider});
+    await sql`delete from platform_subscriptions where tenant_id=${tenantId}`;
+    await sql`delete from billing_notices where tenant_id=${tenantId}`;
+    await sql`update tenants set status=${original.status},trial_ends_at=${original.trial_ends_at},email_verified_at=${original.email_verified_at} where id=${tenantId}`;
+    invalidateTenantCache();
+  }
+});
+
+test('Article 53 documents: signed events, duplicate renewals, refunds, identity checks and ambiguous delivery', async () => {
+  const { config } = await import('../src/config.ts');
+  const { signWebhook } = await import('../src/domain/payments/stripe.ts');
+  const { jobFiscal, validNif } = await import('../src/domain/fiscal.ts');
+  const { randomUUID } = await import('node:crypto');
+  const attempt = randomUUID();
+  const late = randomUUID(); // its billing profile only appears after the first webhook
+  const saved = { fiscal:{...config.fiscal}, stripe:{...config.stripe}, nif:config.legal.nif };
+  const secret = 'whsec_billing_fixture';
+  const details = (id:string) => ({subscription:id==='in_late'?'sub_late':'sub_qa',metadata:{
+    attempt:id==='in_late'?late:id==='in_malformed'?'not-a-uuid':attempt,tenant_id:tenantId,vat_mode:'pt_article_53'}});
+  const invoice = (id:string) => ({
+    id,customer:'cus_qa',status:'paid',amount_paid:3900,total:3900,currency:'eur',
+    parent:{subscription_details:details(id)},customer_email:'studio@example.test',
+    customer_address:{country:'PT',line1:'Rua de Teste',postal_code:'1000-001',city:'Lisboa'},
+    status_transitions:{paid_at:1797340000,finalized_at:1797340000},
+    payments:{has_more:false,data:[{status:'paid',payment:{payment_intent:'pi_'+id}}]},
+  });
+  const refund = {id:'re_qa',payment_intent:'pi_in_qa',status:'succeeded',amount:1500,currency:'eur',created:1797350000};
+  const refundUndelivered = {...refund,id:'re_undelivered',payment_intent:'pi_in_uncertain',amount:3900};
+  const refundWrong = {...refund,id:'re_unissued',payment_intent:'pi_in_wrong'};
+  const event = async (type:string,object:object,key=secret,extra={}) => {
+    const body = JSON.stringify({id:'evt_fixture',type,livemode:false,data:{object},...extra});
+    return (await realFetch(base+'/hooks/stripe/billing',{method:'POST',headers:{'stripe-signature':signWebhook(body,key)},body})).status;
+  };
+  const docs = new Map<number,Record<string,unknown>>();
+  const sent:number[]=[];
+  const path = (id:string) => sql`select * from fiscal_documents where source_id=${id}`;
+  let dropped=false;
+  let deny:(action?:string)=>number = () => 0;
+  const refused:number[]=[];
+  const { log } = await import('../src/lib/log.ts');
+  const logs:string[]=[];
+  const realError=log.error;
+  try {
+    assert.ok(validNif('123456789'));
+    assert.equal(validNif('123456780'),false);
+    Object.assign(config.fiscal,{webhookSecret:secret,apiKey:'fixture',sequence:10,zeroTax:12,mode:'draft'});
+    Object.assign(config.legal,{nif:'123456789'});
+    Object.assign(config.stripe,{secretKey:'sk_test_fake',apiBase:'https://api.stripe.com'});
+    await sql`insert into billing_profiles (tenant_id,attempt,nif,fiscal_name,price_cents,customer_id,subscription_id)
+      values (${tenantId},${attempt},'501964843','Test Salon',3900,'cus_qa','sub_qa')`;
+    globalThis.fetch=(async (url,init)=>{
+      const u=new URL(String(url));
+      if (u.hostname==='api.stripe.com') {
+        if(u.pathname==='/v1/refunds/re_qa') return Response.json(refund);
+        if(u.pathname==='/v1/refunds/re_undelivered') return Response.json(refundUndelivered);
+        return Response.json(invoice(u.pathname.split('/').pop()!));
+      }
+      assert.equal(u.hostname,'api-v3.app.invoicexpress.com');
+      assert.equal(u.searchParams.get('api_key'),'fixture');
+      const [, , ,collection,id,action]=u.pathname.split('/');
+      const status=deny(action);
+      if(status){refused.push(status);return new Response('refused',{status});}
+      const kind=collection==='invoice_receipts'?'invoice_receipt':'credit_note';
+      const body=JSON.parse(String(init?.body||'{}'));
+      if (!id) {
+        const input=body[kind];
+        assert.equal(input.tax_exemption,'M10');
+        assert.equal(input.items[0].tax.id,12);
+        assert.equal(input.observations,'IVA - regime de isenção');
+        assert.equal(body.proprietary_uid,input.reference);
+        const duplicate=[...docs.values()].find(d=>d.reference===input.reference);
+        if(duplicate) return Response.json({[kind]:duplicate});
+        const doc={...input,id:docs.size+1,status:'draft',account:{fiscal_id:'123456789'},
+          fiscal_id:input.reference.endsWith('wrong')?'000000000':input.client.fiscal_id,
+          summary:{total:input.items[0].unit_price,taxes:0,currency:{code:'EUR'}}};
+        docs.set(doc.id,doc);
+        if(input.reference.endsWith('timeout')&&!dropped){dropped=true;throw Error('lost response');}
+        return Response.json({[kind]:doc});
+      }
+      const d=docs.get(Number(id))!;
+      assert.ok([undefined,'change-state.json','send'].includes(action));
+      if(action==='change-state.json'){
+        assert.equal(init?.method,'PUT');
+        assert.equal(body[kind].state,'finalized');
+        d.status=kind==='credit_note'?'final':'settled';
+        d.atcud='fixture-'+id;
+      }
+      if(action==='send'){
+        assert.equal(body.send.to,'studio@example.test');
+        sent.push(Number(id));
+        if(String(d.reference).endsWith('uncertain')) throw Error('lost delivery response');
+      }
+      return Response.json({[kind]:d});
+    }) as typeof fetch;
+    assert.equal(await event('invoice.paid',invoice('in_qa'),'wrong'),400);
+    await event('invoice.paid',invoice('in_qa'),secret,{account:'acct_salon'});
+    await event('invoice.paid',invoice('in_qa'),secret,{livemode:true});
+    await event('invoice.paid',{...invoice('in_qa'),amount_paid:0});
+    assert.equal((await path('in_qa')).length,0);
+    for(let i=0;i<2;i++)assert.equal(await event('invoice.paid',invoice('in_qa')),200);
+    await jobFiscal();
+    assert.equal((await path('in_qa'))[0].state,'draft');
+    assert.equal(sent.length,0);
+    Object.assign(config.fiscal,{mode:'issue'});
+    await jobFiscal(); await jobFiscal();
+    assert.equal((await path('in_qa'))[0].state,'sent');
+    await event('refund.created',refund); await event('refund.updated',refund);
+    await jobFiscal();
+    assert.equal(docs.get(2)?.owner_invoice_id,1);
+    assert.equal((await path('re_qa'))[0].amount_cents,1500);
+    assert.deepEqual(sent,[1,2]);
+    for(const id of ['in_wrong','in_timeout','in_uncertain']) {
+      await event('invoice.paid',invoice(id)); await jobFiscal();
+    }
+    await sql`update fiscal_documents set next_run=now() where source_id='in_timeout'`;
+    await jobFiscal();await jobFiscal();
+    assert.equal((await path('in_wrong'))[0].issue,'document_identity');
+    assert.equal((await path('in_uncertain'))[0].issue,'check_delivery');
+    assert.equal((await path('in_timeout'))[0].state,'sent');
+    assert.equal(docs.size,5);
+    assert.deepEqual(sent,[1,2,5,4]);
+
+    // A finalized receipt whose email is in doubt can still be credited; the
+    // receipt itself stays in review and is not sent again.
+    await event('refund.created',refundUndelivered); await event('refund.updated',refundUndelivered);
+    await sql`update fiscal_documents set payment_intent='pi_in_wrong' where source_id='in_wrong'`;
+    await event('refund.created',refundWrong);
+    await jobFiscal(); await jobFiscal();
+    const [uncertain] = await path('in_uncertain');
+    const [credited] = await path('re_undelivered');
+    assert.equal(credited.state,'sent');
+    assert.equal(credited.amount_cents,3900);
+    assert.equal(docs.get(Number(credited.document_id))?.owner_invoice_id,Number(uncertain.document_id));
+    assert.deepEqual([uncertain.state,uncertain.issue],['review','check_delivery']);
+    // A receipt in review for any other reason still holds its credit note back.
+    assert.deepEqual([(await path('re_unissued'))[0].state,(await path('re_unissued'))[0].document_id],['waiting',null]);
+    assert.equal(docs.size,6);
+    assert.deepEqual(sent,[1,2,5,4,6]);
+
+    // A paid invoice without a billing profile is recorded for review, once.
+    for(const id of ['in_late','in_malformed']) {
+      for(let i=0;i<2;i++) assert.equal(await event('invoice.paid',invoice(id)),200);
+      const rows = await path(id);
+      assert.equal(rows.length,1);
+      assert.deepEqual([rows[0].state,rows[0].issue,rows[0].attempt],['review','missing_profile',null]);
+    }
+    await jobFiscal();
+    assert.equal(docs.size,6);
+    // With the profile in place a replay queues it; later replays change nothing.
+    await sql`insert into billing_profiles (tenant_id,attempt,nif,fiscal_name,price_cents,customer_id,subscription_id)
+      values (${tenantId},${late},'501964843','Test Salon',3900,'cus_qa','sub_late')`;
+    for(let i=0;i<2;i++) await event('invoice.paid',invoice('in_late'));
+    assert.deepEqual([(await path('in_late'))[0].state,(await path('in_late'))[0].issue],['waiting',null]);
+    await jobFiscal();
+    assert.equal((await path('in_late'))[0].state,'sent');
+    await event('invoice.paid',invoice('in_late')); await event('invoice.paid',invoice('in_uncertain'));
+    await jobFiscal();
+    assert.equal((await path('in_late'))[0].state,'sent');
+    assert.equal((await path('in_uncertain'))[0].issue,'check_delivery');
+    assert.equal(docs.size,7);
+    assert.deepEqual(sent,[1,2,5,4,6,7]);
+
+    // Refused access holds the whole queue: one call, no attempts used, no review.
+    const queued = () => sql`select state,attempts,next_run>now()+interval '10 minutes' as held
+      from fiscal_documents where source_id in ('in_auth_a','in_auth_b') order by source_id`;
+    const release = () => sql`update fiscal_documents set next_run=now() where source_id in ('in_auth_a','in_auth_b')`;
+    for(const id of ['in_auth_a','in_auth_b']) await event('invoice.paid',invoice(id));
+    await sql`update fiscal_documents set attempts=7 where source_id in ('in_auth_a','in_auth_b')`;
+    await release();
+    log.error=(msg,fields)=>{logs.push(JSON.stringify({msg,...fields}));};
+    deny=()=>401;
+    await jobFiscal(); await jobFiscal();
+    assert.deepEqual(refused,[401]);
+    assert.deepEqual((await queued()).map(r=>({...r})),Array(2).fill({state:'waiting',attempts:7,held:true}));
+    // A refused email was not delivered, so the final receipt stays queued.
+    deny=action=>action==='send'?403:0;
+    await release(); await jobFiscal();
+    assert.deepEqual(refused,[401,403]);
+    assert.deepEqual((await queued()).map(r=>({...r})),
+      [{state:'issued',attempts:7,held:true},{state:'waiting',attempts:7,held:true}]);
+    assert.equal(logs.length,2);
+    assert.match(logs[0],/refused access.*"status":"HTTP 401"/);
+    assert.match(logs[1],/"status":"HTTP 403"/);
+    assert.doesNotMatch(logs.join(),/https?:|api_key|fixture/);
+    deny=()=>0;
+    await release(); await jobFiscal();
+    assert.deepEqual((await queued()).map(r=>r.state),['sent','sent']);
+    assert.equal(docs.size,9);
+    assert.deepEqual(sent,[1,2,5,4,6,7,8,9]);
+  } finally {
+    log.error=realError;
+    globalThis.fetch=realFetch;
+    Object.assign(config.fiscal,saved.fiscal);
+    Object.assign(config.stripe,saved.stripe);
+    Object.assign(config.legal,{nif:saved.nif});
+    await sql`delete from fiscal_documents where attempt in (${attempt},${late})
+      or source_id in ('re_qa','re_undelivered','re_unissued','in_late','in_malformed')`;
+    await sql`delete from billing_profiles where attempt in (${attempt},${late})`;
   }
 });

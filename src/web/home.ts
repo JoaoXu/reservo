@@ -221,7 +221,7 @@ export async function homePage(ctx: Ctx, form?: { values: ContactForm; errors: R
 
   <section class="band prices" id="precos" aria-labelledby="prices-title">
     <h2 id="prices-title" class="mc-h1">${tr(l, 'Preços', 'Prices')}</h2>
-    <p class="lede">${tr(l, `${TRIAL_DAYS} dias grátis, sem cartão. Sem comissão sobre marcações ou pagamentos. Cancela quando quiser. Aos preços acresce IVA, quando devido.`, `${TRIAL_DAYS} days free, no card needed. No commission on bookings or payments. Cancel whenever you like. VAT is added where due.`)}</p>
+    <p class="lede">${tr(l, `${TRIAL_DAYS} dias grátis, sem cartão. Sem comissão sobre marcações ou pagamentos. Cancela quando quiser. ${config.billingVatMode === 'pt_article_53' ? 'Em Portugal, IVA isento ao abrigo do artigo 53.º do CIVA.' : 'Aos preços acresce IVA, quando devido.'}`, `${TRIAL_DAYS} days free, no card needed. No commission on bookings or payments. Cancel whenever you like. ${config.billingVatMode === 'pt_article_53' ? 'VAT exempt in Portugal under Article 53.' : 'VAT is added where due.'}`)}</p>
     <ul class="plans">${PLANS.map((p) => html`<li>
       <h3>${p.name}</h3>
       <p class="price"><span class="amount">${formatMoney(p.price_cents, l).replace(/[.,]00(?=\D*$)/, '')}</span> <span>${tr(l, 'por mês', 'a month')}</span></p>
