@@ -654,8 +654,9 @@ test('client files: re-applying changes nothing, and a dry run only reports', as
 
 test('client files: photos next to the file are uploaded once, by content', async () => {
   const [{ n: before }] = await sql<{ n: number }[]>`select count(*)::int as n from media where tenant_id = ${tenantId}`;
-  assert.ok(before >= 5, 'the demo seed uploaded Maré’s cover and gallery');
   const spec = parseClientSpec(JSON.parse(await readFile(DEMO_FILE, 'utf8')));
+  assert.equal(spec.site.images.paths.length, 3, 'Maré has one cover and two studio photos');
+  assert.ok(before >= spec.site.images.paths.length, 'all demo photos were uploaded');
   const again = await applyClient(spec, { baseDir: CLIENTS_DIR });
   assert.ok(!again.changes.some((c) => c.startsWith('upload')), 'same bytes, no new upload');
   const [{ n: after }] = await sql<{ n: number }[]>`select count(*)::int as n from media where tenant_id = ${tenantId}`;

@@ -79,6 +79,9 @@
             "type": "gallery",
             "variant": "grid",
             "data": {
+              "title_pt": "O estúdio",
+              "title_en": "Inside the studio",
+              "captions": false,
               "photos": [
                 {
                   "file": "mare/sala.jpg",
@@ -89,16 +92,6 @@
                   "file": "mare/massagem.jpg",
                   "alt_pt": "Massagem às costas com óleo",
                   "alt_en": "Back massage with oil"
-                },
-                {
-                  "file": "mare/toalhas.jpg",
-                  "alt_pt": "Toalha, velas acesas e difusor de aromas",
-                  "alt_en": "Towel, lit candles and a reed diffuser"
-                },
-                {
-                  "file": "mare/vela.jpg",
-                  "alt_pt": "Vela num queimador de óleos de cerâmica",
-                  "alt_en": "Candle in a ceramic oil burner"
                 }
               ]
             }

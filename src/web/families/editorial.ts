@@ -108,7 +108,7 @@ const gallery: Renderer = (s, rc, ids) => {
   <header class="et-head">${title(s, rc, ids, t(rc.l, 'gallery.title'))}</header>
   <div class="et-spread${shots.length % 2 ? ' is-odd' : ''}">${shots.map((p) => {
     const caption = tx(p, 'alt', rc.l);
-    return html`<figure>${rc.pics.img(p.file, { alt: caption, sizes: '(min-width: 900px) 50vw, 100vw' })}${caption ? html`<figcaption>${caption}</figcaption>` : ''}</figure>`;
+    return html`<figure>${rc.pics.img(p.file, { alt: caption, sizes: '(min-width: 900px) 50vw, 100vw' })}${s.data.captions !== false && caption ? html`<figcaption>${caption}</figcaption>` : ''}</figure>`;
   })}</div>
 </div></section>`;
 };

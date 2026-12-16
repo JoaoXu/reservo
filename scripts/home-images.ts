@@ -151,7 +151,7 @@ async function showcase(): Promise<void> {
   const page = await c.newPage();
   for (const slug of ['esmalte','mare','navalha']) {
     const business = await demo(join(import.meta.dirname, '..', 'clients', slug + '.json'));
-    for (const [device, width, height] of [['wide',1280,840], ['phone',390,800]] as const) {
+    for (const [device, width, height] of [['wide',1280,968], ['phone',390,800]] as const) {
       await page.setViewportSize({ width, height });
       await go(page, business.origin + '/?lang=pt', 'body.fam h1');
       await checkServed(page, business);

@@ -20,6 +20,7 @@ export interface FormSources {
 
 const LABELS: Record<string, [string, string]> = {
   title: ['Título', 'Title'], kicker: ['Linha acima do título', 'Line above the headline'], headline: ['Frase principal', 'Headline'], intro: ['Introdução', 'Intro'], photo: ['Foto', 'Photo'],
+  captions: ['Mostrar descrições por baixo das fotos', 'Show descriptions below photos'],
   photo2: ['Segunda foto (opcional)', 'Second photo (optional)'], openings: ['Mostrar as próximas vagas', 'Show the next free times'],
   note: ['Nota', 'Note'], categories: ['Categorias a mostrar', 'Categories to show'], staff: ['Pessoas a mostrar', 'People to show'],
   body: ['Texto', 'Text'], entries: ['Momentos', 'Moments'], label: ['Ano ou data', 'Year or date'], text: ['Texto', 'Text'],
@@ -267,8 +268,14 @@ function fieldHtml(ctx: Ctx, type: SectionType, f: Field, prefix: string, d: Obj
 }
 
 /** The form fields for a section's content. */
-export function sectionFields(ctx: Ctx, s: Section, src: FormSources): SafeHtml {
-  return html`${SECTION_SPECS[s.type].fields.map((f) => fieldHtml(ctx, s.type, f, 'f.', s.data, src))}`;
+export function sectionFields(ctx: Ctx, s: Section, src: FormSources, family?: string | null): SafeHtml {
+  return html`${SECTION_SPECS[s.type].fields.map((f) => {
+    // Keep the preference when switching to a theme that only uses alt text.
+    if (f.key === 'captions' && !['editorial', 'linha', 'sereno'].includes(family ?? '')) {
+      return html`<input type="hidden" name="f.captions" value="${s.data.captions === false ? '' : 'on'}">`;
+    }
+    return fieldHtml(ctx, s.type, f, 'f.', s.data, src);
+  })}`;
 }
 
 function readFields(fields: Field[], body: Record<string, unknown>, prefix: string): Obj {

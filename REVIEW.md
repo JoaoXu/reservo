@@ -1,5 +1,11 @@
 # Independent review
 
+## 16 December 2026 · Homepage preview and Maré gallery, local only
+
+At 1440 × 768 select Maré in the homepage examples. The frame used to crop 367 CSS pixels from the image and meet the next section without a bottom border. The original 840px capture also ended inside the photograph. Recaptured all three desktop previews at 1280 × 968 and scaled each complete frame. Checked image ratios, clearance and overflow in Chromium at 375, 390, 430, 600, 601, 768, 1024, 1440 and 1920 and WebKit at 390, 600, 601, 768 and 1440.
+
+Maré previously repeated all four alt descriptions as visible captions. Its local example now pairs the treatment room with the massage, keeping both descriptions accessible. Verified the Sereno editor after saving and reopening with captions off, on and off again. Editorial and Linha share the preference and retain their prior default. Existing stored demo content needs a scoped gallery update at release. Do not reseed a shared database.
+
 ## 16 December 2026 · Creator field test and homepage refinement, local only
 
 Reproduction on edc78b9 in a disposable local environment. Accept the first design, skip optional checklist pages and publish. The owner's login address appears in public contact information and the business accepts the preset rates and hours. From a text-only hero, upload a cover, save and publish. The picture remains hidden on all eight tested businesses. Paste a single 190-character token in the introduction to reproduce clipping across all ten families. When switching themes on a phone the heading fades in from empty again on every preview.

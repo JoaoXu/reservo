@@ -107,7 +107,7 @@ const gallery: Renderer = (s, rc, ids) => {
   <header class="ln-side">${title(s, rc, ids, t(rc.l, 'gallery.title'))}</header>
   <div class="ln-sheet n-${Math.min(shots.length, 4)}">${shots.map((p) => {
     const caption = tx(p, 'alt', rc.l);
-    return html`<figure>${rc.pics.img(p.file, { alt: caption, sizes: '(min-width: 1000px) 26vw, 50vw' })}${caption ? html`<figcaption>${caption}</figcaption>` : ''}</figure>`;
+    return html`<figure>${rc.pics.img(p.file, { alt: caption, sizes: '(min-width: 1000px) 26vw, 50vw' })}${s.data.captions !== false && caption ? html`<figcaption>${caption}</figcaption>` : ''}</figure>`;
   })}</div>
 </div></section>`;
 };

@@ -244,7 +244,7 @@ function demoStage(l: Locale, list: Demo[]): SafeHtml {
             <div class="biz-bar" aria-hidden="true"><span>${new URL(d.url).host}</span></div>
             <picture>
               <source media="(max-width: 600px)" srcset="/static/img/home/${d.slug}-phone.webp?v=${ASSET_VERSION}" width="390" height="800">
-              ${img(`${d.slug}-wide`, 1280, 840, tr(l, `O site de ${d.name}, ${what}`, `${d.name}’s website, a ${what}`))}
+              ${img(`${d.slug}-wide`, 1280, 968, tr(l, `O site de ${d.name}, ${what}`, `${d.name}’s website, a ${what}`))}
             </picture>
           </a>
         </div>`;

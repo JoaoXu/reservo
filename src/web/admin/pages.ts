@@ -174,7 +174,7 @@ export async function sectionEditor(ctx: Ctx, rejected?: { section: Section; pro
         <input type="radio" name="variant" value="${v}" ${s.variant === v ? 'checked' : ''}>${variantSketch(s.type, v)}<span>${variantName(s.type, v, l)}</span></label>`)}</div>
     </fieldset>` : html`<input type="hidden" name="variant" value="${s.variant}">`}
     <label class="check"><input type="checkbox" name="visible" ${s.visible ? 'checked' : ''}> ${tr(l, 'Mostrar esta secção no site', 'Show this section on the site')}</label>
-    ${sectionFields(ctx, s, src)}
+    ${sectionFields(ctx, s, src, state.site.design.family)}
     <div class="sticky-actions">
       <button class="btn" type="submit">${tr(l, 'Guardar no rascunho', 'Save to draft')}</button>
       <a class="btn btn-quiet" href="/admin/site/pages/${page.id}">${tr(l, 'Voltar à página', 'Back to the page')}</a>

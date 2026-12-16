@@ -183,7 +183,7 @@ test('sections: content is checked against its type; problems are named, the res
   assert.deepEqual(checkSection({ type: 'slider' }).problems, ['type: unknown section type']);
   const r = checkSection({ id: 'g1', type: 'gallery', variant: 'carousel', data: { title_pt: 'x'.repeat(81), photos: [{ file }, { file: 'https://x.example/a.jpg' }, { file: '../a.jpg' }], extra: '<b>' } });
   assert.equal(r.section!.variant, 'grid', 'an unknown variant falls back');
-  assert.deepEqual(r.section!.data, { title_pt: 'x'.repeat(80), photos: [{ file }] }, 'trimmed, unknown keys dropped, only library photos');
+  assert.deepEqual(r.section!.data, { title_pt: 'x'.repeat(80), captions: true, photos: [{ file }] }, 'trimmed, unknown keys dropped, only library photos');
   assert.deepEqual(r.problems, ['variant: must be one of grid, masonry, row', 'data.title_pt: at most 80 characters', 'data.photos[1].file: not a photo from the library', 'data.photos[2].file: not a photo from the library']);
   const reviews = checkSection({ type: 'reviews', data: { items: [{ quote_pt: 'Muito bom' }, { name: 'Só nome' }, ...Array.from({ length: 12 }, () => ({ quote_pt: 'q' }))] } });
   assert.deepEqual(reviews.problems, ['data.items: at most 12 items', 'data.items[1].quote_pt: required']);

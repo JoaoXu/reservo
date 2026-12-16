@@ -90,7 +90,7 @@ function sectionPanel(ctx: Ctx, site: SiteConfig, page: Page, s: Section, i: num
       <div class="ed-bgs">${BACKGROUNDS.map(([k, pt, en]) => html`<label class="ed-bg"><input type="radio" name="background" value="${k}" ${bg === k ? 'checked' : ''}><span class="ed-bg-swatch ed-bg-${k}" aria-hidden="true"></span><span>${tr(l, pt, en)}</span></label>`)}</div>
     </fieldset>
     </details>
-    ${sectionFields(ctx, s, src)}
+    ${sectionFields(ctx, s, src, site.design.family)}
     <div class="ed-error mc-notice mc-notice-danger" role="alert" hidden><p>${tr(l, 'Não foi possível guardar:', 'Couldn’t save:')}</p><ul class="ed-problems"></ul></div>
     <div class="ed-actions">${photoVariant ? html`<div class="ed-photo-note" role="status"><p class="mc-notice" hidden>${photoLayoutNote(photoVariant, l, tr(l, 'Design da secção', 'Section design'))}</p></div>` : ''}<button class="mc-btn" type="submit">${tr(l, 'Guardar', 'Save')}</button></div>
   </form>

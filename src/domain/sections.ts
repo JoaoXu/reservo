@@ -80,7 +80,7 @@ export const SECTION_SPECS: Record<SectionType, SectionSpec> = {
   gallery: {
     pt: 'Galeria', en: 'Gallery',
     variants: ['grid', 'masonry', 'row'],
-    fields: [title, { key: 'photos', kind: 'photos', max: 30 }],
+    fields: [title, { key: 'captions', kind: 'bool', default: true }, { key: 'photos', kind: 'photos', max: 30 }],
   },
   reviews: {
     pt: 'Opiniões de clientes', en: 'Customer reviews',
