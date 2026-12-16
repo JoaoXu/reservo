@@ -42,7 +42,7 @@ resource "aws_iam_role_policy" "execution_secrets" {
   role = aws_iam_role.execution.id
   policy = jsonencode({
     Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = [for s in merge(aws_secretsmanager_secret.s, aws_secretsmanager_secret.external) : s.arn] }]
+    Statement = [{ Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = concat([for s in merge(aws_secretsmanager_secret.s, aws_secretsmanager_secret.external) : s.arn], [for s in local.billing_secrets : s.valueFrom]) }]
   })
 }
 
@@ -75,7 +75,7 @@ locals {
     LEGAL_NIF                  = var.legal_nif == "" ? "unset" : var.legal_nif
     LEGAL_ADDRESS              = var.legal_address == "" ? "unset" : var.legal_address
   }
-  container_env     = [for k, v in local.plain_env : { name = k, value = v }]
+  container_env     = [for k, v in merge(local.plain_env, local.billing_env) : { name = k, value = v }]
   container_secrets = concat([for k, s in merge(aws_secretsmanager_secret.s, aws_secretsmanager_secret.external) : { name = k, valueFrom = s.arn }], [{ name = "OPENAI_API_KEY", valueFrom = data.aws_secretsmanager_secret.openai.arn }])
 }
 
@@ -115,7 +115,7 @@ resource "aws_ecs_task_definition" "app" {
     essential    = true
     portMappings = [{ containerPort = 8080, protocol = "tcp" }]
     environment  = local.container_env
-    secrets      = local.container_secrets
+    secrets      = concat(local.container_secrets, local.billing_secrets)
     logConfiguration = {
       logDriver = "awslogs"
       options = {

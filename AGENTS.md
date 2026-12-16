@@ -8,7 +8,12 @@ Read these at startup, in this order:
 
 `CLAUDE.md` holds the project context and conventions. `AI_REDESIGN_PLAN.md` holds the detailed specification.
 
-Roles: Claude owns implementation and updates `PROGRESS.md` at milestones. Codex reviews independently and records findings in `REVIEW.md`. Avoid editing the same files at the same time.
+## Roles
+
+- **Codex: product director, orchestrator, release lead and independent reviewer.** Sets priorities and scope, assigns work, tests Claude Code's changes independently, records findings in `REVIEW.md` and leads releases.
+- **Claude Code: primary implementer.** Owns code, migrations, infrastructure code, tests and their documentation, fixes review findings and updates `PROGRESS.md` at milestones.
+
+Implementation goes to Claude Code by default. Avoid editing the same files at the same time.
 
 ## Operating scope (updated 16 December 2026)
 

@@ -64,3 +64,14 @@ resource "aws_secretsmanager_secret_version" "external" {
 data "aws_secretsmanager_secret" "openai" {
   name = "${var.name}/OPENAI_API_KEY"
 }
+
+# Only the containers are managed here. Set values directly in Secrets Manager.
+resource "aws_secretsmanager_secret" "billing" {
+  for_each = toset(["STRIPE_BILLING_WEBHOOK_SECRET", "INVOICEXPRESS_API_KEY"])
+  name     = "${var.name}/${each.key}"
+  lifecycle { prevent_destroy = true }
+}
+
+locals {
+  billing_secrets = [for k, s in aws_secretsmanager_secret.billing : { name = k, valueFrom = s.arn } if var.billing_enabled]
+}
