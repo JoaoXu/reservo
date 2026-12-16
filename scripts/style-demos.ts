@@ -10,9 +10,9 @@ import { DemoStyleError, styleDemos } from './demo-styles.ts';
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
 try {
-  const unknown = args.filter((a) => a !== '--apply');
-  if (unknown.length) throw new DemoStyleError([`unknown option: ${unknown.join(' ')} (only --apply)`]);
-  const reports = await styleDemos({ apply });
+  const unknown = args.filter((a) => a !== '--apply' && a !== '--refresh-pages');
+  if (unknown.length) throw new DemoStyleError([`unknown option: ${unknown.join(' ')}`]);
+  const reports = await styleDemos({ apply, refresh: args.includes('--refresh-pages') });
   console.log(`${apply ? 'Applied' : 'Dry run'} on ${config.platformDomain}`);
   for (const r of reports) {
     console.log(`${r.name}: ${r.changes.length ? '' : 'already up to date'}`);

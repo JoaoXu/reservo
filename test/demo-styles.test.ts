@@ -203,3 +203,19 @@ test('the platform address is only made primary when it is active and this busin
   const [{ domain }] = await sql<{ domain: string }[]>`select domain from tenant_domains where tenant_id = ${ids.navalha} and is_primary`;
   assert.equal(domain, 'navalha.test');
 });
+
+test('older examples import missing campaign assets only on apply, leaving other data intact', async () => {
+  const id = ids.esmalte;
+  const file = await libraryFile('esmalte', 'tartaruga.jpg');
+  await sql`update media set file='11111111111111111111111111111111.webp', name='previous.jpg' where tenant_id=${id} and file=${file}`;
+  const prior = await untouched();
+  const reports = await styleDemos({ refresh: true });
+  assert.ok(reports.find(r=>r.slug==='esmalte')!.changes.includes('add demo photo esmalte/tartaruga.jpg'));
+  assert.deepEqual(await untouched(),prior);
+  await styleDemos({ refresh:true, apply:true });
+  assert.equal((await live('esmalte')).hero.data.photo,file);
+  assert.equal((await sql`select file from media where tenant_id=${id} and file=${file}`).length,1);
+  const after = await untouched();
+  for (const key of Object.keys(prior)) if (key !== 'media') assert.deepEqual(after[key],prior[key]);
+  assert.ok((await styleDemos({refresh:true})).every(r=>!r.changes.length));
+});

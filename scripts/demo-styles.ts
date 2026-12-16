@@ -5,6 +5,9 @@
 //
 // Change the look in DEMO_STYLES. Command: scripts/style-demos.ts.
 import { readFile } from 'node:fs/promises';
+import { addMedia } from '../src/domain/media.ts';
+import { parseClientSpec } from '../src/domain/provision.ts';
+import { mapSectionPhotos } from '../src/domain/sections.ts';
 import { join } from 'node:path';
 import { sql, type Tx } from '../src/db.ts';
 import { config } from '../src/config.ts';
@@ -146,7 +149,34 @@ async function makePlatformPrimary(tx: Tx, tenantId: string, slug: string, repor
   report.changes.push(`primary address: ${domain}${old ? ` (${old.domain} stays attached)` : ''}`);
 }
 
-async function styleOne(tx: Tx, style: DemoStyle): Promise<DemoReport> {
+// Older installations used a different gallery and placeholder reviews.
+// Refresh only the demo pages and missing photos. Never re-provision a business.
+async function sourcePages(tx: Tx, id: string, style: DemoStyle, apply: boolean, report: DemoReport) {
+  const { slug } = style;
+  if (!DEMO_STYLES.includes(style)) throw new DemoStyleError(['Only the bundled examples can be refreshed']);
+  const spec = parseClientSpec(JSON.parse(await readFile(join(CLIENTS_DIR, slug + '.json'), 'utf8')));
+  if (spec.slug !== slug || spec.status !== 'demo' || spec.name !== style.name || spec.business_type !== style.businessType)
+    throw new DemoStyleError(['Invalid bundled demo']);
+  const files = new Map<string,string>();
+  for (const path of spec.site.images.paths) {
+    if (!path.startsWith(slug + '/') || !/^[a-z]+\/[a-z]+\.jpg$/.test(path)) throw new DemoStyleError(['Unexpected demo image path']);
+    const data = await readFile(join(CLIENTS_DIR, path));
+    const file = contentFileName(data);
+    files.set(path, file);
+    const [existing] = await tx`select 1 from media where tenant_id=${id} and file=${file}`;
+    if (!existing) {
+      report.changes.push('add demo photo ' + path);
+      if (apply) await addMedia(id, data, { tx, name: path.split('/')[1], by: STYLED_BY, contentHash: true });
+    }
+    if ((existing || apply) && !(await isStored(id, file))) throw new DemoStyleError([path + ' could not be verified']);
+  }
+  const layout = spec.site.layout;
+  return { files, site: { ...layout, pages: layout.pages.map(p => ({
+    ...p, sections: p.sections.map(s => mapSectionPhotos(s, path => files.get(path) ?? path)),
+  })) }};
+}
+
+async function styleOne(tx: Tx, style: DemoStyle, refresh: boolean, apply: boolean): Promise<DemoReport> {
   const fail = (...problems: string[]) => new DemoStyleError(problems.map((p) => `${style.slug}: ${p}`));
   const design: FamilyDesign = { family: style.family, ...familyPick(style) };
   const unreadable = tokenProblems(tokensFor(design));
@@ -161,17 +191,20 @@ async function styleOne(tx: Tx, style: DemoStyle): Promise<DemoReport> {
   const current = await publishedVersion(t.id, tx);
   if (!current) throw fail('no published version to keep in the history');
 
-  const photo = await resolvePhoto(tx, t.id, style.slug, style.hero.photo);
+  const report: DemoReport = { slug: style.slug, name: style.name, changes: [], warnings: [] };
+  const source = refresh ? await sourcePages(tx, t.id, style, apply, report) : null;
+  const resolve = (name: string) => source ? source.files.get(style.slug + '/' + name) ?? null : resolvePhoto(tx, t.id, style.slug, name);
+  const photo = await resolve(style.hero.photo);
   if (!photo) throw fail(`${style.hero.photo} is not in the photo library`);
-  if (!(await isStored(t.id, photo))) throw fail(`${style.hero.photo} is in the library but its file can't be read`);
-  const previousHero = style.previousHero ? await resolvePhoto(tx, t.id, style.slug, style.previousHero.photo) : null;
+  if (!source && !(await isStored(t.id, photo))) throw fail(`${style.hero.photo} is in the library but its file can't be read`);
+  const previousHero = style.previousHero ? await resolve(style.previousHero.photo) : null;
 
-  const site = styledSite(siteOf(current), style, photo, previousHero);
+  const site = styledSite(source?.site ?? siteOf(current), style, photo, previousHero);
   const library = new Set((await tx<{ file: string }[]>`select file from media where tenant_id = ${t.id}`).map((m) => m.file));
+  if (source && !apply) for (const file of source.files.values()) library.add(file);
   const { problems } = checkSite(site, { strict: true, isPhoto: (f) => library.has(f) });
   if (problems.length) throw fail(...problems);
 
-  const report: DemoReport = { slug: style.slug, name: style.name, changes: [], warnings: [] };
   const look = `${FAMILY_INFO[style.family].en}, ${style.scheme}, ${style.fontPair}`;
   const theme = { ...current.theme, ...familyTheme(design) };
   const v = await publishFields(tx, t.id, { name: current.name, content: current.content, theme, site }, STYLED_BY, `Demo: ${look}`);
@@ -192,7 +225,7 @@ async function styleOne(tx: Tx, style: DemoStyle): Promise<DemoReport> {
  * wrong. Without `apply` it does the same work and rolls it back, so the
  * report is what would really happen. Running it again changes nothing.
  */
-export async function styleDemos(opts: { apply?: boolean; styles?: readonly DemoStyle[] } = {}): Promise<DemoReport[]> {
+export async function styleDemos(opts: { apply?: boolean; styles?: readonly DemoStyle[]; refresh?: boolean } = {}): Promise<DemoReport[]> {
   try {
     const reports = await sql.begin(async (tx) => {
       const done: DemoReport[] = [];
@@ -200,7 +233,7 @@ export async function styleDemos(opts: { apply?: boolean; styles?: readonly Demo
       // Always in the same order, so two runs can't lock each other out.
       for (const style of [...(opts.styles ?? DEMO_STYLES)].sort((a, b) => a.slug.localeCompare(b.slug))) {
         try {
-          done.push(await styleOne(tx, style));
+          done.push(await styleOne(tx, style, !!opts.refresh, !!opts.apply));
         } catch (err) {
           if (!(err instanceof DemoStyleError)) throw err;
           problems.push(...err.problems);
