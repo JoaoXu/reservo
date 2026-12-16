@@ -7,11 +7,11 @@ import { HttpError, readBody, redirect, type Ctx, type Reply } from '../../http/
 import { listServices, listStaff } from '../../domain/bookings.ts';
 import { listMedia } from '../../domain/media.ts';
 import { SiteError } from '../../domain/sites.ts';
-import { addSection, deleteSection, duplicateSection, findSection, moveSection, saveSection, siteVariants, undoSection, undoable, updatePage } from '../../domain/site-edit.ts';
+import { addSection, deleteSection, duplicateSection, findSection, layoutForPhoto, moveSection, saveSection, siteVariants, undoSection, undoable, updatePage } from '../../domain/site-edit.ts';
 import { SECTION_TYPES, type Section, type SectionType } from '../../domain/sections.ts';
 import type { Page, SiteConfig } from '../../domain/tenants.ts';
 import { ID_RE, editorState, fresh, guard, moveButton, problemsBox, saveCtxDraft, siteShell } from './site.ts';
-import { problemText, readSectionFields, sectionFields, sectionSummary, sectionTypeName, variantName, variantSketch, type FormSources } from './fields.ts';
+import { photoLayoutNote, problemText, readSectionFields, sectionFields, sectionSummary, sectionTypeName, variantName, variantSketch, type FormSources } from './fields.ts';
 import { csrfField, tr } from './layout.ts';
 
 function ids(ctx: Ctx): { pid: string; sid: string } {
@@ -167,6 +167,7 @@ export async function sectionEditor(ctx: Ctx, rejected?: { section: Section; pro
   const base = `/admin/site/pages/${page.id}/sections/${sid}`;
   const body = html`
   ${rejected ? problemsBox(ctx, rejected.problems.map((p) => problemText(s.type, p, l))) : ''}
+  ${!rejected && s.type === 'hero' && ctx.query.get('ok') === 'photo_layout' ? html`<p class="flash flash-ok" role="status">${tr(l, 'Guardado no rascunho.', 'Saved to the draft.')} ${photoLayoutNote(s.variant, l, tr(l, 'Disposição', 'Layout'))}</p>` : ''}
   <form method="post" action="${base}" class="form section-form">${csrfField(ctx)}
     ${siteVariants(state.site, s.type).length > 1 ? html`<fieldset><legend>${tr(l, 'Disposição', 'Layout')}</legend>
       <div class="variant-choices">${siteVariants(state.site, s.type).map((v) => html`<label class="variant-choice">
@@ -192,8 +193,13 @@ export async function sectionSave(ctx: Ctx): Promise<Reply> {
   const state = await editorState(ctx);
   const current = findSection(state.site, pid, sid);
   if (!current) throw new HttpError(404, 'Not found');
+  const submitted = String(body.variant ?? current.variant);
+  const data = readSectionFields(current.type, body);
   const next = {
-    variant: String(body.variant ?? current.variant), visible: body.visible === 'on', data: readSectionFields(current.type, body),
+    // The visual editor changes the layout in the form itself, where the owner sees it, and says so
+    // (photo_layout=chosen): its layout is final. Other forms get the layout their new photo needs.
+    variant: body.photo_layout === 'chosen' ? submitted : layoutForPhoto(state.site, current, { variant: submitted, data }),
+    visible: body.visible === 'on', data,
     // The band behind the section (absent from older forms: keep what it had).
     background: body.background === undefined ? current.background : (String(body.background) as Section['background']),
   };
@@ -201,9 +207,10 @@ export async function sectionSave(ctx: Ctx): Promise<Reply> {
     await fresh(ctx, (expect) => saveSection(ctx.tenant!.id, pid, sid, () => next, ctx.session!.name, expect));
   } catch (err) {
     if (!(err instanceof SiteError)) throw err;
-    return sectionEditor(ctx, { section: { ...current, ...next }, problems: err.problems });
+    return sectionEditor(ctx, { section: { ...current, ...next, variant: submitted }, problems: err.problems });
   }
-  return (await editorReturn(ctx, pid, sid, 'draft')) ?? redirect(`/admin/site/pages/${pid}/sections/${sid}?ok=draft`);
+  const ok = next.variant === submitted ? 'draft' : 'photo_layout';
+  return (await editorReturn(ctx, pid, sid, ok)) ?? redirect(`/admin/site/pages/${pid}/sections/${sid}?ok=${ok}`);
 }
 
 export async function sectionMove(ctx: Ctx): Promise<Reply> {

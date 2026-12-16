@@ -24,6 +24,17 @@ export const list = (d: Obj, key: string): Obj[] => (Array.isArray(d[key]) ? (d[
 export const nameOf = (o: unknown, l: Locale): string => loc(o as Obj, 'name', l);
 export const initials = (name: string): string => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
+export function navMark(sh: Shell): SafeHtml {
+  if (sh.logo) return html`<img src="${sh.logo}" alt="${sh.name}">`;
+  return sh.shortMark ? html`<span class="f-initials" role="img" aria-label="${sh.name}">${sh.shortMark}</span>` : html`${sh.name}`;
+}
+
+// Keep existing markup and inline editing targets for sites with no overline.
+export function heroHeading(s: Section, l: Locale, heading: SafeHtml): SafeHtml {
+  const kicker = tx(s.data, 'kicker', l);
+  return kicker ? html`<div class="f-identity"><p class="f-kicker" data-mc-field="kicker">${kicker}</p>${heading}</div>` : heading;
+}
+
 /** A section's heading: the owner's title or the family's default wording. */
 export function title(s: Section, rc: RenderCtx, ids: Ids, fallback: string, cls = 'f-h2'): SafeHtml {
   return html`<h2 class="${cls}" id="${ids.title}" data-mc-field="title">${tx(s.data, 'title', rc.l) || fallback}</h2>`;

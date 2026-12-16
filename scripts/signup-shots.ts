@@ -35,6 +35,9 @@ async function checkProposals(page: Page, name: string, who: string): Promise<vo
       if (!await link.isVisible()) await page.click('.creator-more summary');
       await link.click();
       const text = await page.frameLocator('.creator-canvas iframe').locator('body').innerText();
+      const playing = await page.frameLocator('.creator-canvas iframe').locator('main').evaluate(el =>
+        el.getAnimations({ subtree: true }).filter(animation => animation instanceof CSSAnimation).length);
+      assert.equal(playing, 0, 'every design should be immediately visible');
       if (!text.includes(name)) problems.push(`${who}: the preview is missing the business name`);
     }
     return;
@@ -76,8 +79,12 @@ async function flow(browser: Browser, base: string, dir: string, who: 'phone' | 
     if (!await page.locator('.creator-more').evaluate(el => el.hasAttribute('open'))) await page.click('.creator-more summary');
     await page.click('.creator-more a >> nth=1');
     await page.locator('.creator-palettes a').last().click();
+    if (who === 'desktop') {
+      await page.click('.creator-device a:last-child');
+      assert.equal(await page.frameLocator('.creator-canvas iframe').locator('body').evaluate(el => el.ownerDocument.defaultView!.innerWidth), 390);
+    }
     const selected = new URL(page.url()).search;
-    await page.click('.creator-stage header a');
+    await page.click('.creator-stage header > a');
     await page.click('.preview-bar a');
     assert.equal(new URL(page.url()).search, selected);
     await page.click('.creator-photos');

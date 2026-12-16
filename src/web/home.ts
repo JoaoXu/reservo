@@ -2,7 +2,8 @@
 // in three designs, the demos to visit and book on, a booking from both sides
 // (booking-story.ts), the editor, how sign-up goes, prices, questions, contact.
 // On platform.css with its own home.css; the same CSP as everything else.
-// Nothing in this file needs JavaScript. Every picture is a capture of the real
+// Nothing in this file needs JavaScript: public/js/home-nav.js only floats the
+// bar on scroll and closes the phone menu. Every picture is a capture of the real
 // product (public/img/home); every claim is a shipped feature.
 import { html, type SafeHtml } from '../lib/html.ts';
 import { config } from '../config.ts';
@@ -63,6 +64,12 @@ function page(ctx: Ctx, body: SafeHtml, hasDemos: boolean, status = 200): Reply 
   const share = families
     ? { file: `casa-noir-${l}-wide`, w: 1200, h: 750, alt: tr(l, 'O site de um salão de demonstração, com o botão para marcar', 'A demo salon’s website, with its booking button') }
     : { file: 'editor', w: 1280, h: 800, alt: tr(l, 'O editor do site, com um estúdio de demonstração', 'The site editor, with a demo studio') };
+  /** The bar's links, also in the phone menu. */
+  const sections: [string, string][] = [
+    ...(hasDemos ? [['#exemplos', tr(l, 'Exemplos', 'Examples')] as [string, string]] : []),
+    ['#como', tr(l, 'Como funciona', 'How it works')],
+    ['#precos', tr(l, 'Preços', 'Prices')],
+  ];
   return htmlReply(html`<!doctype html>
 <html lang="${l === 'en' ? 'en' : 'pt-PT'}" class="mc">
 <head>
@@ -91,18 +98,25 @@ function page(ctx: Ctx, body: SafeHtml, hasDemos: boolean, status = 200): Reply 
 <link rel="stylesheet" href="/static/css/home.css?v=${ASSET_VERSION}">
 <link rel="stylesheet" href="/static/css/booking-story.css?v=${ASSET_VERSION}">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+<script src="/static/js/home-nav.js?v=${ASSET_VERSION}" defer></script>
 </head>
 <body class="home${families ? ' home-families' : ''}">
 <a class="skip" href="#main">${tr(l, 'Saltar para o conteúdo', 'Skip to content')}</a>
 <header class="bar${families ? ' night' : ''}">
   ${wordmark('/')}
   <nav aria-label="${tr(l, 'Principal', 'Main')}">
-    ${hasDemos ? html`<a class="bar-more" href="#exemplos">${tr(l, 'Exemplos', 'Examples')}</a>` : ''}
-    <a class="bar-more" href="#como">${tr(l, 'Como funciona', 'How it works')}</a>
-    <a class="nav-price" href="#precos">${tr(l, 'Preços', 'Prices')}</a>
+    ${sections.map(([href, label]) => html`<a class="bar-more" href="${href}">${label}</a>`)}
     <a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>
-    <a href="/?lang=${other}" hreflang="${other}" lang="${other === 'en' ? 'en' : 'pt-PT'}" aria-label="${other === 'en' ? 'EN, English' : 'PT, Português'}">${other === 'en' ? 'EN' : 'PT'}</a>
+    <a class="bar-more" href="/?lang=${other}" hreflang="${other}" lang="${other === 'en' ? 'en' : 'pt-PT'}" aria-label="${other === 'en' ? 'EN, English' : 'PT, Português'}">${other === 'en' ? 'EN' : 'PT'}</a>
     <a class="mc-btn mc-btn-sm" href="/criar">${tr(l, 'Criar site', 'Create site')}</a>
+    <details class="menu">
+      <summary class="menu-btn" aria-label="Menu"><span aria-hidden="true"></span></summary>
+      <ul class="menu-list">
+        ${sections.map(([href, label]) => html`<li><a href="${href}">${label}</a></li>`)}
+        <li><a href="#contacto">${tr(l, 'Contacto', 'Contact')}</a></li>
+        <li class="menu-lang"><a href="/?lang=${other}" hreflang="${other}" lang="${other === 'en' ? 'en' : 'pt-PT'}">${other === 'en' ? 'English' : 'Português'}</a></li>
+      </ul>
+    </details>
   </nav>
 </header>
 <main id="main" tabindex="-1">${body}</main>

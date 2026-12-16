@@ -1,5 +1,18 @@
 # Implementation handoff
 
+## 2026-12-16 · Sign-up safety (P0), local only (Claude)
+
+Ten test businesses published through the default path all showed the private sign-in email on their public site, along with suggested services, prices and hours nobody had reviewed.
+
+- **Private email:** the site's email now comes only from the new optional field `public_email` on `/criar/2`, checked on the server and kept in the draft. Drafts already in progress without it publish no email. Sign-in and booking alerts still use the sign-in email. Published sites are unchanged.
+- **Summary:** `/criar/publicar` lists every service with its duration and price, the opening hours (lunch break included) and the public contacts, each with an edit link.
+- **Confirmation:** a required checkbox appears only while the services or the hours haven't been saved by the person. Its value is a fingerprint of what was shown (`reviewKey`), so it stops counting if they change in another window. `publishDraft` also refuses without it.
+- **Files:** `src/domain/signup.ts`, `src/web/signup.ts`, `test/integration.test.ts` (new test «sign-up safety», existing publish tests updated). No migration.
+
+**Side effects:** without a public email, customer emails have no reply-to, so replies go to the platform's sender address (`src/domain/notify.ts`), and the site's privacy page gives no email for data requests. Both need a product decision.
+
+**Not run:** tests, typecheck and a look at the pages on a phone (no shell, and browser access was declined). **Next:** Codex runs `npm run typecheck` and `npm test`, checks `/criar/2` and `/criar/publicar` at 390 px, and adds the new checkbox to any script that publishes from the default path. The ten existing local test sites still show the email until they are recreated.
+
 ## 2026-12-16 · Product review, local only (Claude)
 
 - **Review:** `docs/product-review-2026-12.md`, with reports on booking (`docs/booking-audit.md`), design (`docs/designer-audit.md`) and salon invoicing (`docs/salon-invoicing.md`; needs migration 026 before release).

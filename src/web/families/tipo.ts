@@ -2,13 +2,13 @@
 import { html, paragraphs, type SafeHtml } from '../../lib/html.ts';
 import { t, tb } from '../../lib/i18n.ts';
 import type { Renderer } from '../sections.ts';
-import { a, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, list, nameOf, people, phoneNav, price, serviceGroups, title, tx } from './shared.ts';
+import { a, heroHeading, navMark, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, list, nameOf, people, phoneNav, price, serviceGroups, title, tx } from './shared.ts';
 import { categoryIndex } from './category-index.ts';
 import type { FamilyModule, Shell } from './index.ts';
 
 function nav(sh: Shell): SafeHtml {
   return html`<header class="tp-nav">
-  <a class="tp-mark" href="/">${sh.logo ? html`<img src="${sh.logo}" alt="${sh.name}">` : sh.name}</a>
+  <a class="tp-mark" href="/">${navMark(sh)}</a>
   <nav class="tp-links" aria-label="${sh.navLabel}">${sh.links.map((x) => html`<a href="${x.href}">${x.label}</a>`)}${sh.lang ? html`<a href="${sh.lang.href}" hreflang="${sh.lang.code}">${sh.lang.label}</a>` : ''}</nav>
   <a class="tp-book" href="/marcar">${sh.book}</a>
   ${phoneNav(sh)}
@@ -33,7 +33,7 @@ const hero: Renderer = (s, rc) => {
   <div class="tp-block">
     ${photo ? html`<div class="tp-cover">${photo}</div>` : ''}
     <div class="wrap tp-copy">
-      <h1 class="tp-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>
+      ${heroHeading(s, l, html`<h1 class="tp-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>`)}
       ${intro ? html`<p class="tp-hero-intro" data-mc-field="intro">${intro}</p>` : ''}
       <div class="tp-actions">${heroActions(rc)}</div>
     </div>

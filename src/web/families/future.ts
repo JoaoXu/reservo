@@ -6,12 +6,12 @@
 import { html, paragraphs, type SafeHtml } from '../../lib/html.ts';
 import { t, tb } from '../../lib/i18n.ts';
 import type { Renderer } from '../sections.ts';
-import { a, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, initials, list, nameOf, people, price, serviceGroups, title, tx, anyPortrait, phoneNav } from './shared.ts';
+import { a, heroHeading, navMark, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, initials, list, nameOf, people, price, serviceGroups, title, tx, anyPortrait, phoneNav } from './shared.ts';
 import type { FamilyModule, Shell } from './index.ts';
 
 function nav(sh: Shell): SafeHtml {
   return html`<header class="fu-nav">
-  <a class="fu-mark" href="/">${sh.logo ? html`<img src="${sh.logo}" alt="${sh.name}">` : sh.name}</a>
+  <a class="fu-mark" href="/">${navMark(sh)}</a>
   <nav class="fu-links" aria-label="${sh.navLabel}">${sh.links.map((x) => html`<a href="${x.href}">${x.label}</a>`)}${sh.lang ? html`<a href="${sh.lang.href}" hreflang="${sh.lang.code}">${sh.lang.label}</a>` : ''}</nav>
   <a class="fu-book" href="/marcar">${sh.book}</a>
   ${phoneNav(sh)}
@@ -34,7 +34,7 @@ const hero: Renderer = (s, rc) => {
   const free = freeTimes(s, rc);
   const intro = tx(s.data, 'intro', l);
   return html`<section class="fu-hero${photo ? ' has-photo' : ''}"><div class="wrap">
-  <h1 class="fu-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>
+  ${heroHeading(s, l, html`<h1 class="fu-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>`)}
   <div class="fu-hero-grid">
     <div class="fu-hero-text">
       ${intro ? html`<p class="fu-hero-intro" data-mc-field="intro">${intro}</p>` : ''}

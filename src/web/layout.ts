@@ -2,7 +2,7 @@ import { html, raw, type SafeHtml } from '../lib/html.ts';
 import { familyFontFiles, familyModule, familyTokensCss, type Shell } from './families/index.ts';
 import { contact } from './families/shared.ts';
 import { tokensFor, type FamilyDesign } from '../domain/families.ts';
-import { t, tb, type Locale } from '../lib/i18n.ts';
+import { loc, t, tb, type Locale } from '../lib/i18n.ts';
 import type { Ctx } from '../http/core.ts';
 import { publicAddress, type SiteConfig, type Tenant } from '../domain/tenants.ts';
 import { homeHas, siteOf } from '../domain/sites.ts';
@@ -18,7 +18,7 @@ function platformHome(): string {
   return `${local ? 'http' : 'https'}://app.${config.platformDomain}${local ? `:${config.port}` : ''}/criar`;
 }
 
-export const ASSET_VERSION = '42';
+export const ASSET_VERSION = '43';
 
 /**
  * The strip at the top of a demo business's public pages: the business is
@@ -150,7 +150,13 @@ function familySitePage(ctx: Ctx, opts: PageOpts, tenant: Tenant, site: SiteConf
   const demo = demoStrip(ctx, opts);
   const at = contact({ tenant, l });
   const link = (href: string, label: string, external = false) => ({ href, label, external });
+  // The hero already identifies the business. Use a short mark only on that home page.
+  const hero = opts.bodyClass === 'home' && site.pages.find(p => !p.slug)?.sections.find(s => s.visible && s.type === 'hero');
+  const shortMark = hero && loc(hero.data, 'kicker', l) && loc(hero.data, 'headline', l) === tenant.name
+    ? (tenant.name.match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase()
+    : '';
   const shell: Shell = {
+    shortMark,
     name: tenant.name,
     logo: mediaUrl(tenant.id, tenant.theme.logo_file),
     navLabel: l === 'en' ? 'Main' : 'Principal',
@@ -187,7 +193,7 @@ ${demo?.css ?? ''}
 ${opts.editing ? html`<link rel="stylesheet" href="/static/css/editor-frame.css?v=${ASSET_VERSION}">` : ''}
 ${raw(`<style id="family-design" nonce="${ctx.nonce}">${familyTokensCss(design)}</style><style nonce="${ctx.nonce}">:root{--name-n:${Math.max(4, [...tenant.name].length)}}${opts.css ?? ''}</style>`)}
 </head>
-<body class="${opts.bodyClass ?? ''} fam fam-${design.family}${sections ? ' fam-page' : ''}">
+<body class="${opts.bodyClass ?? ''} fam fam-${design.family}${sections ? ' fam-page' : ''}"${opts.editing || opts.embeddedProposal ? html` data-design-preview` : ''}${opts.editing && shortMark ? html` data-short-mark="${shortMark}"` : ''}>
 <a class="skip" href="#main">${l === 'en' ? 'Skip to content' : 'Saltar para o conteúdo'}</a>
 ${opts.preview && !opts.editing ? html`<div class="preview-bar" role="status">${t(l, 'site.preview_banner')} <a href="/admin/site">${t(l, 'site.preview_back')}</a></div>` : ''}
 ${demo?.strip ?? ''}

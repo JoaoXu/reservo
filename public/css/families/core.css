@@ -176,3 +176,30 @@ body.fam-page { margin: 0; background: var(--bg); color: var(--text); font: 400 
 @media (prefers-reduced-motion: reduce) {
   .fam *, .fam *::before, .fam *::after { animation: none !important; transition: none !important; }
 }
+
+/* Unbroken customer text must participate in grid and flex min-content sizing. */
+.fam-page :is(h1,h2,h3,p,a,li,dd,dt,figcaption) { overflow-wrap:anywhere; }
+
+.f-identity { min-width:0; }
+.f-identity .f-kicker {
+  margin:0 0 clamp(14px,1.5vw,24px);
+  font: 550 .8125rem/1.45 var(--body);
+  letter-spacing:.075em;
+  text-wrap:balance;
+}
+.f-identity .f-kicker::before {
+  content:""; display:inline-block; vertical-align:middle;
+  width:1.75rem; height:1px; background:currentColor; margin-inline-end:.8rem;
+}
+.f-identity h1 { overflow-wrap:anywhere; }
+@media (max-width: 520px) {
+  .f-identity .f-kicker { font-size:.75rem; letter-spacing:.045em; }
+  .f-identity .f-kicker::before { width:1.1rem; margin-inline-end:.55rem; }
+}
+.f-initials { display:inline-block; font:500 1.65rem/1.1 var(--display); letter-spacing:-.06em; padding-inline-end:.06em; }
+.f-initials::after { content:"."; color:currentColor; }
+
+/* A style comparison reloads the frame on each choice. Show the result immediately. */
+.fam-page[data-design-preview] main *,
+.fam-page[data-design-preview] main *::before,
+.fam-page[data-design-preview] main *::after { animation:none !important; }

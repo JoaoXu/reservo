@@ -6,7 +6,7 @@
 import { html, paragraphs, type SafeHtml } from '../../lib/html.ts';
 import { t, tb } from '../../lib/i18n.ts';
 import type { Renderer } from '../sections.ts';
-import { a, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, initials, list, nameOf, people, price, serviceGroups, title, tx, anyPortrait, phoneNav } from './shared.ts';
+import { a, heroHeading, navMark, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, initials, list, nameOf, people, price, serviceGroups, title, tx, anyPortrait, phoneNav } from './shared.ts';
 import { categoryIndex } from './category-index.ts';
 import type { FamilyModule, Shell } from './index.ts';
 
@@ -14,7 +14,7 @@ function nav(sh: Shell): SafeHtml {
   const half = Math.ceil(sh.links.length / 2);
   return html`<header class="et-nav">
   <nav class="et-links et-links--a" aria-label="${sh.navLabel}">${sh.links.slice(0, half).map((x) => html`<a href="${x.href}">${x.label}</a>`)}</nav>
-  <a class="et-mark" href="/">${sh.logo ? html`<img src="${sh.logo}" alt="${sh.name}">` : sh.name}</a>
+  <a class="et-mark" href="/">${navMark(sh)}</a>
   <nav class="et-links et-links--b" aria-label="${sh.navLabel} 2">${sh.links.slice(half).map((x) => html`<a href="${x.href}">${x.label}</a>`)}${sh.lang ? html`<a href="${sh.lang.href}" hreflang="${sh.lang.code}">${sh.lang.label}</a>` : ''}<a class="et-book" href="/marcar">${sh.book}</a></nav>
   ${phoneNav(sh)}
 </header>`;
@@ -38,7 +38,7 @@ const hero: Renderer = (s, rc) => {
   const free = freeTimes(s, rc);
   const intro = tx(s.data, 'intro', l);
   return html`<section class="et-hero${photo ? ' has-photo' : ''}"><div class="wrap">
-  <h1 class="et-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>
+  ${heroHeading(s, l, html`<h1 class="et-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>`)}
   <div class="et-hero-grid">
     <div class="et-hero-text">
       ${intro ? html`<p class="et-hero-intro" data-mc-field="intro">${intro}</p>` : ''}

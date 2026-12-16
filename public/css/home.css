@@ -8,7 +8,17 @@ html:has(> body.home) { background: #09090b; }
 body.home {
   --mc-paper: #f7f3ea; --mc-surface: #eee8db; --mc-ink: #17181a; --mc-ink-2: #4c4a44; --mc-ink-3: #67635a;
   --mc-line: #dcd5c6; --mc-line-strong: #8a8373;
-  --gutter: max(20px, calc((100% - 1240px) / 2));
+  --measure: 1240px;
+  --gutter: max(clamp(16px,5.25vw,96px),calc((100% - var(--measure)) / 2));
+  --section: clamp(52px,6.2vw,92px);
+  --surface-radius: 14px;
+  --preview-shadow: 0 20px 56px -16px rgb(0 0 0 / 48%);
+  --mc-fast: 160ms;
+  --mc-slow: 260ms;
+  --home-reveal: 380ms;
+  --home-ease: cubic-bezier(.2,.72,.24,1);
+  --home-shift: 5px;
+  --home-press: .985;
   --lap: clamp(36px, 8vw, 120px); /* how far the editor hangs over the next section */
   margin: 0; background: var(--mc-paper); color: var(--mc-ink); font: 400 var(--mc-t-16)/1.55 var(--mc-font);
 }
@@ -37,20 +47,67 @@ body.home {
 .quiet { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-underline-offset: 4px; }
 
 /* Bar */
-.bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px var(--gutter); border-bottom: 1px solid var(--mc-line); }
-.bar nav { display: flex; align-items: center; gap: clamp(14px, 2.6vw, 32px); font-size: var(--mc-t-14); }
-.bar nav a { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 44px; text-decoration: none; }
-.bar nav a:not(.mc-btn):hover { text-decoration: underline; }
+/* Sticky, and always the same height. Past the first 48px home-nav.js adds
+   .floating: the full-width background gives way to the panel in ::before,
+   which is out of the flow, so nothing on the page moves. Without JavaScript
+   a still-open menu scrolls away with the page. */
+html:has(> body.home) { scroll-padding-top: 80px; }
+/* These sections bring their own space above the heading. */
+.home #exemplos, .home #como { scroll-margin-top: -44px; }
+.home #contacto { scroll-margin-top: 16px; }
+/* What shows behind the floating bar until the page has scrolled past it. */
+.home.home-families { background-image: linear-gradient(#09090b, #09090b); background-size: 100% 100px; background-repeat: no-repeat; }
+.bar { --inset: 8px; --side: max(8px, calc(var(--gutter) - 16px)); position: sticky; top: 0; z-index: 9; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px var(--gutter); border-bottom: 1px solid var(--mc-line); background: var(--mc-paper); color: var(--mc-ink); }
+.bar::before { content: ""; position: absolute; z-index: -1; inset: var(--inset) var(--side); border: 1px solid #34343b; border-radius: 14px; background: #121215; box-shadow: 0 10px 28px -8px rgb(0 0 0 / 0.45), 0 2px 6px rgb(0 0 0 / 0.2); opacity: 0; transform: translateY(-4px); }
+.bar.floating { background: transparent; border-bottom-color: transparent; pointer-events: none; }
+.bar.floating::before { opacity: 1; transform: none; }
+.bar.floating::before, .bar.floating > * { pointer-events: auto; }
+.bar nav { display: flex; align-items: center; gap: clamp(14px, 2.6vw, 32px); font-size: var(--mc-t-14); white-space: nowrap; }
+.bar nav a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; text-decoration: none; }
+.bar nav a:not(.mc-btn) { color: var(--mc-ink-2); font-weight: 500; }
+.bar nav a:not(.mc-btn):hover { color: var(--mc-ink); text-decoration: underline; }
 .bar nav .mc-btn { padding-inline: 14px; }
+/* The phone menu: a <details>, so it opens without JavaScript. */
+.bar .menu { display: none; }
+.bar .menu-btn { justify-content: center; width: 44px; height: 44px; border-radius: 8px; }
+.home .bar .menu-btn::after { content: none; }
+.menu-btn span, .menu-btn span::before { display: block; width: 20px; height: 2px; border-radius: 1px; background: currentColor; }
+.menu-btn span { transform: translateY(-3px); }
+.menu-btn span::before { content: ""; transform: translateY(6px); }
+.menu[open] .menu-btn span { transform: rotate(45deg); }
+.menu[open] .menu-btn span::before { transform: rotate(-90deg); }
+.bar .menu-list { position: absolute; top: 100%; right: var(--side); width: min(calc(100% - 2 * var(--side)), 360px); max-height: calc(100vh - 84px); max-height: calc(100dvh - 84px); overflow-y: auto; margin: 0; padding: 8px; list-style: none; background: var(--mc-paper); border: 1px solid var(--mc-line); border-radius: 14px; box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.5); }
+.bar.night .menu-list { background: #121215; border-color: #34343b; }
+.bar .menu-list a { display: flex; justify-content: flex-start; min-height: 48px; padding: 0 12px; border-radius: 8px; font-size: var(--mc-t-16); }
+.home .bar .menu-list a:not(.mc-btn) { color: var(--mc-ink); }
+.bar .menu-list a:not(.mc-btn):hover { background: var(--mc-surface); text-decoration: none; }
+.bar .menu-list a:focus-visible { outline-offset: -2px; }
+.bar .menu-lang { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--mc-line); }
+@media (prefers-reduced-motion: no-preference) {
+  .bar { transition: background-color var(--mc-fast) ease, border-color var(--mc-fast) ease; }
+  .bar::before { transition: opacity 140ms ease, transform 200ms var(--mc-ease); }
+  .menu-btn span, .menu-btn span::before { transition: transform 160ms ease; }
+}
 .home .mc-wordmark { display: inline-flex; align-items: center; gap: 1px; min-height: 44px; font: 600 var(--mc-t-18)/1 var(--mc-font); color: var(--mc-ink); text-decoration: none; }
 .home .mc-wordmark svg { width: 0.62em; height: 0.95em; color: var(--mc-accent); }
 .home .bar.night .mc-wordmark svg { color: currentColor; }
-/* On a phone: sign in, language and sign-up. The first screen links to the examples and prices. */
-@media (max-width: 759px) { .bar nav .bar-more, .bar nav .mc-btn { display: none; } }
-@media (max-width: 359px) { .bar nav .mc-btn { display: none; } }
+/* On a phone: sign in, sign-up and the menu, which has the sections and the language. */
+@media (max-width: 759px) {
+  .bar { --inset: 6px; gap: 8px; padding-block: 12px; }
+  .bar nav { gap: clamp(6px, 2.4vw, 16px); }
+  .bar nav > .bar-more { display: none; }
+  .bar .menu { display: block; margin-right: -8px; }
+  .bar:not(.enhanced) { position: relative; }
+}
+@media (max-width: 359px) {
+  .home .bar .mc-wordmark { font-size: var(--mc-t-16); }
+  .bar nav { gap: 4px; }
+  .bar nav .mc-btn { padding-inline: 10px; }
+}
 
-/* First screen */
-.family-hero, .hero { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 28px; padding: clamp(28px, 5vw, 80px) var(--gutter) clamp(40px, 6vw, 96px); }
+/* The still glow follows the product rather than the pointer. */
+.family-hero { background: radial-gradient(ellipse at 79% 50%, #1a302c 0%, transparent 54%), var(--mc-paper); }
+.family-hero, .hero { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 28px; padding: clamp(28px, 5vw, 80px) var(--gutter) clamp(28px, 4vw, 64px); }
 .home .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin: 0; }
 .home .offer { list-style: none; margin: 10px 0 0; padding: 12px 0 0; border-top: 1px solid var(--mc-line); display: flex; flex-wrap: wrap; gap: 2px 20px; color: var(--mc-ink-2); font-size: var(--mc-t-14); }
 /* On a phone the photo has to show before any scrolling. */
@@ -88,11 +145,18 @@ body.home {
 .family-demo input:checked + label { color: var(--mc-ink); border-bottom-color: var(--mc-ink); }
 .family-demo input:focus-visible + label { outline: 2px solid var(--mc-accent); outline-offset: 3px; }
 .demo-view { display: none; order: -1; flex: 0 0 100%; min-width: 0; margin-bottom: 4px; }
-.demo-view img { width: 100%; aspect-ratio: 1200 / 750; border: 1px solid var(--mc-line); border-radius: 8px; }
+.demo-view img { width: 100%; aspect-ratio: 1200 / 750; border: 1px solid #444740; border-radius: var(--surface-radius); box-shadow: var(--preview-shadow); }
 #demo-noir:checked ~ .view-noir, #demo-editorial:checked ~ .view-editorial, #demo-aura:checked ~ .view-aura { display: block; }
 .home .demo-note { margin: 0; color: var(--mc-ink-2); font-size: var(--mc-t-13); }
 @media (min-width: 601px) { .home .demo-note { margin-left: auto; } }
-@media (max-width: 600px) { .demo-view img { aspect-ratio: 390 / 580; } }
+@media (max-width: 600px) {
+  .family-hero { background: radial-gradient(ellipse at 50% 68%, #1b3430, transparent 48%), var(--mc-paper); }
+  /* A phone owner needs to see the choices before scrolling past the example. */
+  .demo-view { order: 0; margin-top: 6px; }
+  .demo-view img { aspect-ratio: 390 / 580; }
+  .home .family-demo { justify-content:center; }
+  .home .demo-note { flex-basis:100%; text-align:center; }
+}
 
 /* The first screen while the design families are off: three phones */
 .trio { margin: 0; min-width: 0; }
@@ -105,9 +169,9 @@ body.home {
 .trio figcaption { margin-top: 16px; }
 
 /* Sections */
-.band { padding: clamp(64px, 9vw, 136px) var(--gutter); }
+.band { padding: var(--section) var(--gutter); }
 .home .band p { max-width: 58ch; }
-.head { display: grid; gap: 16px; margin-bottom: clamp(32px, 5vw, 64px); }
+.head { display: grid; gap: 16px; margin-bottom: clamp(24px, 3.2vw, 46px); }
 .head p { color: var(--mc-ink-2); }
 .head p a { font-weight: 600; }
 @media (min-width: 900px) {
@@ -117,7 +181,7 @@ body.home {
 /* The demos, one at a time on a stage lit in the colour of the chosen site.
    Radios again: each .biz is display:contents, so its tab, links and preview
    sit directly on the grid and the three previews share one cell. */
-.showcase { --mc-line: rgb(255 255 255 / 0.2); background: linear-gradient(180deg, #09090b 10%, var(--stage) 100%); }
+.showcase { padding-top:clamp(36px,4vw,64px); --mc-line: rgb(255 255 255 / 0.2); background: linear-gradient(180deg, #09090b 10%, var(--stage) 100%); }
 .showcase:has(#biz-esmalte:checked) { --stage: #481927; }
 .showcase:has(#biz-navalha:checked) { --stage: #1d2c52; }
 .showcase:has(#biz-mare:checked) { --stage: #1d4a3d; }
@@ -130,7 +194,7 @@ body.home {
 .biz label:hover, .biz input:checked + label strong { color: var(--mc-ink); }
 .biz input:checked + label { border-top-color: var(--mc-ink); }
 .biz input:focus-visible + label { outline: 2px solid var(--mc-accent); outline-offset: 4px; }
-.biz-view { grid-area: 2 / 1 / auto / -1; justify-self: center; width: min(100%, 320px); margin: 12px 0 28px; overflow: hidden; border: 1px solid rgb(255 255 255 / 0.18); border-radius: 22px; background: #17171b; box-shadow: 0 40px 80px -24px rgb(0 0 0 / 0.7); opacity: 0; visibility: hidden; }
+.biz-view { grid-area: 2 / 1 / auto / -1; justify-self: center; width: min(100%, 280px); margin: 12px 0 28px; overflow: hidden; border: 1px solid rgb(255 255 255 / 0.18); border-radius: 22px; background: #17171b; box-shadow: 0 40px 80px -24px rgb(0 0 0 / 0.7); opacity: 0; visibility: hidden; }
 .biz input:checked ~ .biz-view { opacity: 1; visibility: visible; }
 .biz-view img { width: 100%; aspect-ratio: 390 / 800; object-fit: cover; object-position: top; }
 .biz-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 40px; padding: 0 16px; color: #c9c9d0; font-size: var(--mc-t-12); }
@@ -151,8 +215,8 @@ body.home {
   .home .biz input:checked ~ .demo-links, .demo-links a:hover { color:var(--mc-ink); }
   .home .biz input:checked ~ .demo-links .book, .home .biz .demo-links .book:hover { background:var(--mc-ink); border-color:var(--mc-ink); color:#09090b; }
   /* The browser stands on the section's bottom edge. */
-  .biz-view { grid-row: 3; width: 100%; margin: clamp(28px, 4vw, 48px) 0 0; border-bottom: 0; border-radius: 14px 14px 0 0; box-shadow: 0 -10px 120px rgb(0 0 0 / 0.5); }
-  .biz-view img { aspect-ratio: 1280 / 720; }
+  .biz-view { grid-row: 3; width: 100%; margin: clamp(20px, 2.3vw, 32px) 0 0; border-bottom: 0; border-radius: var(--surface-radius) var(--surface-radius) 0 0; box-shadow: 0 -12px 64px -16px rgb(0 0 0 / 0.38); }
+  .biz-view img { aspect-ratio: 1280 / 720; max-height: max(420px, 58svh); }
 }
 
 /* The editor, on forest: it hangs over the edge of the next section */
@@ -162,7 +226,7 @@ body.home {
 .edit-tour label { display:inline-flex; align-items:center; min-height:44px; margin:0 3px 22px; padding:0 21px; border-radius:30px; border:1px solid #91b9b4; cursor:pointer; font-weight:600; }
 .edit-tour input:checked + label { background:#f9f6ef; border-color:#f9f6ef; color:#072b29; }
 .edit-tour input:focus-visible + label { outline:2px solid #f9f6ef; outline-offset:3px }
-.edit-frame { margin:0 auto calc(-1 * var(--lap)); padding:12px; background:#1b5652; border:1px solid #397470; border-radius:20px; box-shadow:0 18px 36px -10px rgb(4 24 22 / 0.4),0 60px 110px -30px rgb(4 24 22 / 0.45); }
+.edit-frame { max-width:1100px; margin:0 auto calc(-1 * var(--lap)); padding:12px; background:#1b5652; border:1px solid #397470; border-radius:20px; box-shadow:0 18px 36px -10px rgb(4 24 22 / 0.4),0 60px 110px -30px rgb(4 24 22 / 0.45); }
 .edit-frame picture { display:none; }
 .edit-frame img { display:block; width:100%; height:auto; border-radius:10px; }
 #see-style:checked ~ .edit-frame .show-style, #see-edit:checked ~ .edit-frame .show-edit { display:block; }
@@ -173,7 +237,7 @@ body.home {
 .home .biz-view { text-decoration:none; }
 .home .biz-view:hover { border-color:#e4e6ed; }
 .home .biz-view:focus-visible { outline-offset: -3px; }
-.edit + .band { padding-top: calc(var(--lap) + clamp(64px, 9vw, 136px)); }
+.edit + .band { padding-top: calc(var(--lap) + var(--section)); }
 
 /* Sign-up, step by step */
 .steps ol { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; }
@@ -185,7 +249,7 @@ body.home {
 @media (min-width: 1000px) {
   .steps ol { grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 32px; }
   .steps li { display: block; padding-bottom: 0; }
-  .steps li::before { display: block; margin-bottom: 56px; font-size: 5rem; }
+  .steps li::before { display: block; margin-bottom: 34px; font-size: 4.5rem; }
 }
 
 /* Prices: one list read top to bottom, one button, then what every plan has */
@@ -260,7 +324,15 @@ body.home {
 /* Motion only for those who haven't asked for less */
 @media (prefers-reduced-motion: no-preference) {
   html:has(> body.home) { scroll-behavior: smooth; }
-  .showcase { transition: --stage 500ms ease; }
+  .showcase { transition: --stage 460ms var(--home-ease); }
+  .family-demo label, .edit-tour label, .bs-hours span, .home .mc-btn {
+    transition: color var(--mc-fast), background-color var(--mc-fast), border-color var(--mc-fast), transform var(--mc-fast) var(--home-ease);
+  }
+  .family-demo label:active, .edit-tour label:active, .bs-hours label:active span, .home .mc-btn:active { transform:scale(var(--home-press)); }
+  .edit-tour label:hover { border-color:currentColor; }
+  .demo-view, .edit-frame picture { animation: home-preview var(--home-reveal) var(--home-ease); }
+  .menu[open] .menu-list, .faq details[open] > p, .brief[open] > label, .included[open] > ul { animation: home-preview var(--mc-slow) var(--home-ease); }
+  @keyframes home-preview { from { opacity:.78; transform:translateY(var(--home-shift)); } }
   .biz-view { transition: opacity 420ms ease, visibility 0s 420ms; }
   .biz input:checked ~ .biz-view { transition: opacity 420ms ease, visibility 0s; }
   .biz label, .demo-links a { transition: color var(--mc-slow) ease, background var(--mc-slow) ease, border-color var(--mc-slow) ease; }

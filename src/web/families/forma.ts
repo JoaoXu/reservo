@@ -8,12 +8,12 @@ import { html, paragraphs, type SafeHtml } from '../../lib/html.ts';
 import { t, tb } from '../../lib/i18n.ts';
 import type { Service } from '../../domain/bookings.ts';
 import type { RenderCtx, Renderer } from '../sections.ts';
-import { a, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, initials, list, nameOf, people, phoneNav, price, serviceGroups, title, tx } from './shared.ts';
+import { a, heroHeading, navMark, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, initials, list, nameOf, people, phoneNav, price, serviceGroups, title, tx } from './shared.ts';
 import type { FamilyModule, Shell } from './index.ts';
 
 function nav(sh: Shell): SafeHtml {
   return html`<header class="fm-nav">
-  <a class="fm-mark" href="/">${sh.logo ? html`<img src="${sh.logo}" alt="${sh.name}">` : sh.name}</a>
+  <a class="fm-mark" href="/">${navMark(sh)}</a>
   <nav class="fm-links" aria-label="${sh.navLabel}">${sh.links.map((x) => html`<a href="${x.href}">${x.label}</a>`)}${sh.lang ? html`<a href="${sh.lang.href}" hreflang="${sh.lang.code}" lang="${sh.lang.code}">${sh.lang.label}</a>` : ''}</nav>
   <a class="fm-book" href="/marcar">${sh.book}</a>
   ${phoneNav(sh)}
@@ -60,7 +60,7 @@ const hero: Renderer = (s, rc) => {
   return html`<section class="fm-hero${photo ? ' has-photo' : first.length ? ' has-menu' : ''}"><div class="wrap">
   <div class="fm-hero-grid">
     <div class="fm-hero-text">
-      <h1 class="fm-hero-title${headline.length > 44 ? ' is-long' : ''}" data-mc-field="headline">${headline}</h1>
+      ${heroHeading(s, l, html`<h1 class="fm-hero-title${headline.length > 44 ? ' is-long' : ''}" data-mc-field="headline">${headline}</h1>`)}
       ${intro ? html`<p class="fm-hero-intro" data-mc-field="intro">${intro}</p>` : ''}
       <div class="fm-actions">${heroActions(rc)}</div>
     </div>

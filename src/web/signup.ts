@@ -31,13 +31,14 @@ import { PRESETS, TRADES, uniqueNames, type Trade } from '../domain/presets.ts';
 import { parsePriceList } from '../domain/price-list.ts';
 import {
   CHECKLIST, DPA_DATE, DPA_VERSION, PLACES, SignupError, TERMS_VERSION, checkSlug, createDraft, draftSpec, emailResumeLink, emailSignInLinks, findDraft,
-  hasGaps, presetLook, presetServices, presetTeam, publishDraft, reconcileTeam, saveDraftServices, saveDraftStep, saveDraftTeam, teamGaps, setDraftEmail, suggestSlug, useToken,
+  hasGaps, openShifts, presetLook, presetServices, presetTeam, publishDraft, reconcileTeam, reviewKey, saveDraftServices, saveDraftStep, saveDraftTeam, teamGaps, setDraftEmail, suggestSlug, unreviewed, useToken,
   type ChecklistItem, type Draft, type DraftBusiness, type DraftLook, type DraftPerson, type DraftService, type DraftTeam, type Place, type TeamGaps,
 } from '../domain/signup.ts';
 import { sql } from '../db.ts';
 import { invalidateTenantCache, tenantBaseUrl, type Tenant } from '../domain/tenants.ts';
 import type { Service, Staff } from '../domain/bookings.ts';
-import { sitePage } from './layout.ts';
+import { formatMoney } from '../lib/time.ts';
+import { displayPhone, sitePage } from './layout.ts';
 import { photos, renderPage } from './sections.ts';
 import { tr } from './admin/layout.ts';
 import { ASSET_VERSION } from './layout.ts';
@@ -248,6 +249,7 @@ export async function signupSave(ctx: Ctx): Promise<Reply> {
   if (page === 2) {
     const errs = new FieldErrors();
     const b = readBusiness(body, d!, errs);
+    if (errs.errors.public_email) errs.errors.public_email = tr(ctx.locale, 'Escreva um email válido, por exemplo ola@exemplo.pt, ou deixe vazio.', 'Enter a valid email, for example hello@example.com, or leave it empty.');
     const brief = body.brief === undefined ? d!.data.brief : str(body, 'brief', errs, { max: 300, required: false });
     if (!errs.ok) return stepBusiness(ctx, d!, errs.errors, body);
     // A new or changed trade starts from that trade's services, hours and look.
@@ -314,7 +316,7 @@ function stepEmail(ctx: Ctx, d: Draft | null, errors: Record<string, string>, va
   const inner = html`
     <input type="hidden" name="brief" value="${brief}">
     <label>Email<input name="email" type="email" value="${value}" required autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false">${fieldErr(ctx, errors, 'email')}
-      <small>${tr(l, 'Para entrar no painel e receber as marcações. Enviamos-lhe já um link para continuar noutro telemóvel ou computador.', 'To sign in to the dashboard and get bookings. We email you a link right away to carry on on another phone or computer.')}</small></label>`;
+      <small>${tr(l, 'Para entrar no painel e receber as marcações. Não aparece no site. Enviamos-lhe já um link para continuar noutro telemóvel ou computador.', 'To sign in to the dashboard and get bookings. It isn’t shown on your site. We email you a link right away to carry on on another phone or computer.')}</small></label>`;
   return stepPage(ctx, d, 1, inner, {
     errors, languageSwitch,
     intro: tr(l, 'Em poucos minutos tem um site com marcações online, feito com o que nos contar. Pode mudar tudo depois.', 'In a few minutes you’ll have a website with online booking, made from what you tell us. You can change everything later.'),
@@ -336,6 +338,8 @@ function readBusiness(body: Record<string, unknown>, d: Draft, errs: FieldErrors
     owner_name: str(body, 'owner_name', errs, { max: 80 }),
     phone, whatsapp: sameWa ? phone : phoneField(body, 'whatsapp', errs, !sameWa && !!String(body.whatsapp ?? '').trim()),
     owner_email: d.email ?? before?.owner_email ?? '',
+    // A form opened before this field existed doesn't send it: what was saved stays.
+    public_email: body.public_email === undefined ? before?.public_email ?? '' : emailField(body, 'public_email', errs, false) ?? '',
     // Asked later, on «Onde atende»: kept if this step is done again.
     place: before?.place ?? 'studio', address: before?.address ?? '', postal_code: before?.postal_code ?? '', instagram: before?.instagram ?? '',
   };
@@ -345,7 +349,8 @@ function stepBusiness(ctx: Ctx, d: Draft, errors: Record<string, string>, values
   const l = ctx.locale;
   const b = (values ?? d.data.business ?? {}) as Partial<DraftBusiness> & Record<string, unknown>;
   const v = (k: string) => String(b[k] ?? '');
-  const sameWa = values ? values.whatsapp_same === 'on' : !b.whatsapp || b.whatsapp === b.phone;
+  const sameWa = values ? values.whatsapp_same === 'on' : !!b.whatsapp && b.whatsapp === b.phone;
+  // The public email has autocomplete off: the browser would fill in the private one.
   const inner = html`
     <label>${tr(l, 'Nome do negócio', 'Business name')}<input name="name" value="${v('name')}" maxlength="80" required autocomplete="organization">${fieldErr(ctx, errors, 'name')}</label>
     <fieldset><legend>${tr(l, 'O que faz', 'What you do')}</legend>
@@ -358,7 +363,9 @@ function stepBusiness(ctx: Ctx, d: Draft, errors: Record<string, string>, values
     <label>${tr(l, 'O seu nome', 'Your name')}<input name="owner_name" value="${v('owner_name')}" maxlength="80" required autocomplete="name">${fieldErr(ctx, errors, 'owner_name')}</label>
     <label>${tr(l, 'Telefone para os clientes', 'Phone for customers')}<input name="phone" value="${v('phone')}" type="tel" required autocomplete="tel">${fieldErr(ctx, errors, 'phone')}</label>
     <label class="check"><input type="checkbox" name="whatsapp_same" ${sameWa ? 'checked' : ''}> ${tr(l, 'Também é o meu WhatsApp', 'It’s my WhatsApp too')}</label>
-    <label class="wa-other">${tr(l, 'WhatsApp, se for outro número', 'WhatsApp, if it’s another number')}<input name="whatsapp" value="${sameWa ? '' : v('whatsapp')}" type="tel" autocomplete="tel">${fieldErr(ctx, errors, 'whatsapp')}</label>`;
+    <label class="wa-other">${tr(l, 'WhatsApp, se for outro número', 'WhatsApp, if it’s another number')}<input name="whatsapp" value="${sameWa ? '' : v('whatsapp')}" type="tel" autocomplete="off">${fieldErr(ctx, errors, 'whatsapp')}</label>
+    <label>${tr(l, 'Email público para os clientes (opcional)', 'Public email for customers (optional)')}<input name="public_email" value="${v('public_email')}" type="email" maxlength="254" autocomplete="off" inputmode="email" autocapitalize="off" spellcheck="false" ${errors.public_email ? raw('aria-invalid="true"') : ''}>${fieldErr(ctx, errors, 'public_email')}
+      <small>${tr(l, 'Aparece no site. Se deixar vazio, o site não mostra nenhum email. O email com que entra no painel fica privado.', 'Shown on your site. If you leave it empty, the site shows no email. The email you sign in with stays private.')}</small></label>`;
   return stepPage(ctx, d, 2, inner, { errors, submit: tr(l, 'Ver o meu site', 'See my site'), intro: config.siteFamiliesEnabled
     ? tr(l, 'A seguir vê o seu site já com estes dados e escolhe o estilo e as cores. A morada, os preços e a equipa vêm depois.', 'Next you see your site with these details and pick its style and colours. The address, prices and team come later.')
     : tr(l, 'Com isto fazemos três propostas do seu site. A morada e o resto vêm depois.', 'With this we make three proposals of your site. The address and the rest come later.') });
@@ -399,14 +406,20 @@ async function familyCreator(ctx: Ctx, d: Draft): Promise<Reply> {
   const preferred = ctx.query.get('cores') ?? (saved?.family === family ? saved.scheme : undefined);
   const palette = preferred && SCHEMES.includes(preferred) ? preferred : choices.find((item) => item.family === family)?.palette ?? info.palettes[0];
   const preview = `/criar/previa?familia=${family}&cores=${palette}`;
+  const phone = ctx.query.get('vista') === 'mobile';
+  const view = phone ? '&vista=mobile' : '';
+  // Keep the owner's chosen colours when comparing compositions, never a default from another family.
+  const explicit = ctx.query.get('cores');
+  const sameColours = explicit && SCHEMES.includes(explicit) ? `&cores=${explicit}` : '';
   function option(f: Family) {
     const item = FAMILY_INFO[f];
-    return html`<a class="creator-option option-${f}" href="/criar/3?familia=${f}" ${f === family ? html`aria-current="true"` : ''}>${tr(l, item.pt, item.en)}</a>`;
+    return html`<a class="creator-option option-${f}" href="/criar/3?familia=${f}${sameColours}${view}" ${f === family ? html`aria-current="true"` : ''}>${tr(l, item.pt, item.en)}</a>`;
   }
   const featured = [...new Set([...info.palettes, palette])];
+  const device = (mobile: boolean) => html`<a href="/criar/3?familia=${family}${sameColours}${mobile ? '&vista=mobile' : ''}" ${phone === mobile ? html`aria-current="true"` : ''}>${mobile ? tr(l,'Telemóvel','Phone') : tr(l,'Computador','Desktop')}</a>`;
   function paletteLink(key: string) {
     const colours = FAMILY_PALETTES[key];
-    return html`<a href="/criar/3?familia=${family}&amp;cores=${key}" ${key === palette ? html`aria-current="true"` : ''}>
+    return html`<a href="/criar/3?familia=${family}&amp;cores=${key}${view}" ${key === palette ? html`aria-current="true"` : ''}>
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="${colours.bg}"/><path d="M8 0a8 8 0 0 1 0 16Z" fill="${colours.accent}"/></svg>
       ${tr(l, colours.pt, colours.en)}</a>`;
   }
@@ -419,17 +432,19 @@ async function familyCreator(ctx: Ctx, d: Draft): Promise<Reply> {
       <details class="creator-more"><summary>${tr(l, 'Mais estilos', 'More styles')}${choices.some(c => c.family === family) ? '' : ' · ' + tr(l,info.pt,info.en)}</summary>
         <div class="creator-options">${FAMILIES.filter(f => !choices.some(c => c.family === f)).map(option)}</div></details>
     </aside>
-    <div class="creator-stage"><header><strong>${tr(l,info.pt,info.en)}</strong><a href="${preview}">${tr(l,'Ver em grande','Full preview')} ↗</a></header>
-      <div class="creator-canvas"><iframe src="${preview}&amp;moldura=1" title="${tr(l,'Pré-visualização de','Preview of')} ${name}"></iframe></div>
+    <div class="creator-stage"><header><strong>${tr(l,info.pt,info.en)}</strong>
+      <nav class="creator-device" aria-label="${tr(l,'Pré-visualização','Preview')}">${device(false)}${device(true)}</nav>
+      <a href="${preview}${view}">${tr(l,'Ver em grande','Full preview')} ↗</a></header>
+      <div class="creator-canvas" ${phone ? html`data-phone` : ''}><iframe src="${preview}&amp;moldura=1" title="${tr(l,'Pré-visualização de','Preview of')} ${name}"></iframe></div>
       <div class="creator-settings">
       <h2 class="creator-palette-label">${tr(l,'Paleta','Palette')}</h2>
       <nav class="creator-palettes" aria-label="${tr(l,'Paleta','Palette')}">${featured.map(paletteLink)}</nav>
       <details class="creator-extra"><summary>${tr(l,'Mais cores','More colours')}</summary>
         <div class="creator-colours">${SCHEMES.filter(k => !featured.includes(k)).map(paletteLink)}</div>
       </details>
-      <a class="creator-photos" href="/criar/fotos?familia=${family}&amp;cores=${palette}">${tr(l,'Fotografias do negócio','Business photos')} ↗</a>
+      <a class="creator-photos" href="/criar/fotos?familia=${family}&amp;cores=${palette}${view}">${tr(l,'Fotografias do negócio','Business photos')} ↗</a>
       </div>
-      <footer><span>${tr(l, info.hint_pt, info.hint_en)}</span><form method="post" action="/criar/3"><input type="hidden" name="family" value="${family}"><input type="hidden" name="palette" value="${palette}"><button type="submit">${tr(l,'Usar este estilo','Use this style')} →</button></form></footer>
+      <footer><span>${tr(l, info.hint_pt, info.hint_en)}<small>${tr(l,'As próximas vagas aparecem quando publicar o horário.', 'Available times appear once you publish your hours.')}</small></span><form method="post" action="/criar/3"><input type="hidden" name="family" value="${family}"><input type="hidden" name="palette" value="${palette}"><button type="submit">${tr(l,'Usar este estilo','Use this style')} →</button></form></footer>
     </div></div>
   </section>${await aiSection(ctx,d)}<p class="wizard-aside"><a href="/criar/2">${tr(l,'Voltar','Back')}</a></p>`;
   return platformPage(ctx, { title: tr(l,'Escolher estilo','Choose a style'), body, wizard:true, noindex:true, scripts: signupAiOn() ? ['/static/js/signup-ai.js'] : [] });
@@ -884,7 +899,7 @@ function photoStyleQuery(ctx: Ctx): string {
   const family = ctx.query.get('familia');
   if (!config.siteFamiliesEnabled || !isFamily(family)) return '';
   const palette = ctx.query.get('cores') ?? '';
-  return '?familia=' + family + (SCHEMES.includes(palette) ? '&cores=' + palette : '');
+  return '?familia=' + family + (SCHEMES.includes(palette) ? '&cores=' + palette : '') + (ctx.query.get('vista') === 'mobile' ? '&vista=mobile' : '');
 }
 
 async function stepPhotos(ctx: Ctx, d: Draft, errors: Record<string, string>): Promise<Reply> {
@@ -990,7 +1005,7 @@ export async function signupPreview(ctx: Ctx): Promise<Reply> {
   const pics = photos(new Map((await draftMedia(d.id, d.tenant_id)).map((m) => [m.file, m])));
   ctx.tenant = tenant;
   const { body } = renderPage(spec.site.layout.pages[0], { tenant, site: spec.site.layout, l: ctx.locale, services, staff, hours, openings: [], pics });
-  const back = !ai && config.siteFamiliesEnabled && isFamily(family) ? `/criar/3?familia=${family}&cores=${look.scheme}` : d.step >= 4 && !ai && !asked ? '/criar/4' : '/criar/3';
+  const back = !ai && config.siteFamiliesEnabled && isFamily(family) ? `/criar/3?familia=${family}&cores=${look.scheme}${ctx.query.get('vista') === 'mobile' ? '&vista=mobile' : ''}` : d.step >= 4 && !ai && !asked ? '/criar/4' : '/criar/3';
   // A proposal made from details the draft no longer has says so, framed or not: it can't be chosen any more.
   const obsolete = found?.stale ? html`<p class="preview-bar preview-obsolete" role="alert"><strong>${tr(ctx.locale, 'Proposta desatualizada.', 'Out-of-date proposal.')}</strong> ${tr(ctx.locale, 'Foi criada antes de alterar os seus dados e já não pode ser escolhida. Mostramos o site com os dados atuais.', 'It was made before you changed your details and can no longer be chosen. The site is shown with your current details.')} ${framed ? '' : html`<a href="${back}">${tr(ctx.locale, 'Pedir de novo', 'Ask again')}</a>`}</p>` : '';
   const bar = framed ? obsolete : html`${obsolete}<p class="preview-bar" role="status">${tr(ctx.locale, 'Pré-visualização: o site ainda não está publicado.', 'Preview: the site isn’t published yet.')} <a href="${back}">${tr(ctx.locale, 'Voltar', 'Back')}</a></p>`;
@@ -1000,6 +1015,56 @@ export async function signupPreview(ctx: Ctx): Promise<Reply> {
 }
 
 // --- Address and publish -------------------------------------------------------------------
+/** The week in as few lines as it takes: «Segunda a sábado: 10:00–20:00», «Domingo: Fechado». */
+function scheduleLines(l: Locale, team: DraftTeam): string[] {
+  const groups: { from: number; to: number; text: string }[] = [];
+  WEEKDAYS.forEach(([wd], i) => {
+    const text = openShifts(team, wd).map(([a, b]) => `${hhmm(a)}–${hhmm(b)}`).join(', ') || tr(l, 'Fechado', 'Closed');
+    const last = groups.at(-1);
+    if (last?.text === text) last.to = i;
+    else groups.push({ from: i, to: i, text });
+  });
+  return groups.map(({ from, to, text }) => {
+    const first = tr(l, WEEKDAYS[from][1], WEEKDAYS[from][2]), last = tr(l, WEEKDAYS[to][1].toLowerCase(), WEEKDAYS[to][2]);
+    return `${from === to ? first : to === from + 1 ? `${first} ${tr(l, 'e', 'and')} ${last}` : `${first} ${tr(l, 'a', 'to')} ${last}`}: ${text}`;
+  });
+}
+
+/** What customers will see and book, from the draft as it would be published, with where to change each part. */
+function publishSummary(l: Locale, d: Draft): SafeHtml {
+  const b = d.data.business!;
+  const pending = unreviewed(d.data);
+  const part = (key: string, href: string, [pt, en]: [string, string], lines: (string | SafeHtml)[], toReview = false) => html`<div data-summary="${key}">
+      <div class="mc-spread"><div class="mc-row"><h3 class="mc-label">${tr(l, pt, en)}</h3>${toReview ? html`<span class="mc-tag mc-tag-warning">${tr(l, 'Por rever', 'To review')}</span>` : ''}</div>
+        <a class="mc-btn mc-btn-quiet" href="${href}" aria-label="${tr(l, `Alterar: ${pt.toLowerCase()}`, `Change: ${en.toLowerCase()}`)}">${tr(l, 'Alterar', 'Change')}</a></div>
+      <ul>${lines.map((line) => html`<li>${line}</li>`)}</ul>
+    </div>`;
+  return html`<section class="mc-panel summary-panel mc-stack" id="publish-summary" aria-labelledby="publish-summary-title">
+      <h2 class="mc-h3" id="publish-summary-title">${tr(l, 'O que os clientes vão ver', 'What customers will see')}</h2>
+      ${part('servicos', '/criar/servicos', PAGE_TITLES.servicos, (d.data.services ?? []).map((s) => html`${l === 'en' && s.name_en ? s.name_en : s.name_pt} · ${s.duration_min} min · <strong>${formatMoney(Math.round(s.price_eur * 100), l)}</strong>`), pending.services)}
+      ${part('horario', '/criar/equipa', ['Horário', 'Opening hours'], scheduleLines(l, d.data.team!), pending.hours)}
+      ${part('contactos', '/criar/2', ['Contactos públicos', 'Public contacts'], [
+        `${tr(l, 'Telefone', 'Phone')}: ${displayPhone(b.phone)}`,
+        ...(b.whatsapp ? [`WhatsApp: ${displayPhone(b.whatsapp)}`] : []),
+        b.public_email ? `Email: ${b.public_email}` : tr(l, 'Email: nenhum. O email com que entra no painel fica privado.', 'Email: none. The email you sign in with stays private.'),
+      ])}
+    </section>`;
+}
+
+/** The confirmation asked for only while suggested services or hours were never saved by the person. */
+function reviewCheck(ctx: Ctx, d: Draft, errors: Record<string, string>, values?: Record<string, unknown>): SafeHtml | '' {
+  const l = ctx.locale;
+  const { services, hours } = unreviewed(d.data);
+  if (!services && !hours) return '';
+  const key = reviewKey(d.data);
+  const text = services && hours ? tr(l, 'Confirmo que os serviços, as durações, os preços e o horário acima estão corretos.', 'I confirm that the services, durations, prices and opening hours above are correct.')
+    : services ? tr(l, 'Confirmo que os serviços, as durações e os preços acima estão corretos.', 'I confirm that the services, durations and prices above are correct.')
+    : tr(l, 'Confirmo que o horário acima está correto.', 'I confirm that the opening hours above are correct.');
+  return html`<p class="mc-notice mc-notice-warning" id="review-note">${tr(l, 'O que está «Por rever» ainda não foi confirmado por si. Os clientes vão poder marcar com estes dados.', 'You haven’t confirmed what is marked “To review” yet. Customers will be able to book with these details.')}</p>
+    <label class="check"><input type="checkbox" name="reviewed" value="${key}" ${values?.reviewed === key ? 'checked' : ''} required aria-describedby="review-note" ${errors.reviewed ? raw('aria-invalid="true"') : ''}> <span>${text}</span></label>
+    ${fieldErr(ctx, errors, 'reviewed')}`;
+}
+
 async function stepPublish(ctx: Ctx, d: Draft, errors: Record<string, string>, values?: Record<string, unknown>): Promise<Reply> {
   const l = ctx.locale;
   const b = d.data.business!;
@@ -1009,6 +1074,8 @@ async function stepPublish(ctx: Ctx, d: Draft, errors: Record<string, string>, v
       <span class="slug-field"><input name="slug" value="${slug}" maxlength="40" minlength="2" required pattern="[a-z0-9]+(-[a-z0-9]+)*" autocapitalize="off" spellcheck="false" class="js-slug"><span class="slug-domain">.${config.platformDomain}</span></span>
       <small class="js-slug-status" aria-live="polite">${tr(l, 'Letras minúsculas, números e hífenes. Mais tarde pode usar o seu próprio domínio.', 'Lowercase letters, digits and hyphens. Later you can use your own domain.')}</small>
       ${fieldErr(ctx, errors, 'slug')}</label>
+    ${publishSummary(l, d)}
+    ${reviewCheck(ctx, d, errors, values)}
     <section class="mc-panel summary-panel"><h2 class="mc-h3">${tr(l, 'O que acontece a seguir', 'What happens next')}</h2>
       <ul>
         <li>${tr(l, 'O site fica online neste endereço, com marcações online.', 'The site goes online at this address, with online booking.')}</li>
@@ -1047,12 +1114,17 @@ async function publish(ctx: Ctx, d: Draft, body: Record<string, unknown>): Promi
   const slug = String(body.slug ?? '').trim().toLowerCase();
   const check = await checkSlug(slug);
   if (check !== 'ok') errs.add('slug', tr(l, SLUG_MESSAGES[check][0], SLUG_MESSAGES[check][1]));
+  const pending = unreviewed(d.data);
+  const reviewed = String(body.reviewed ?? '');
+  // Something was confirmed, but not what the draft says now: it changed in another window.
+  const changed = tr(l, 'Os serviços ou o horário mudaram entretanto. Reveja-os acima e confirme outra vez.', 'The services or opening hours changed in the meantime. Check them above and confirm again.');
+  if ((pending.services || pending.hours) && reviewed !== reviewKey(d.data)) errs.add('reviewed', reviewed ? changed : tr(l, 'Reveja os dados acima e confirme para publicar.', 'Check the details above and confirm them to publish.'));
   if (body.terms !== 'on') errs.add('terms', tr(l, 'Aceite os termos para continuar.', 'Accept the terms to continue.'));
   if (body.dpa !== 'on') errs.add('dpa', tr(l, 'Aceite o acordo de tratamento de dados para continuar.', 'Accept the data processing agreement to continue.'));
   if (!errs.ok) return stepPublish(ctx, d, errs.errors, body);
   await saveDraftStep(d, { slug }, 4);
   try {
-    const r = await publishDraft(d);
+    const r = await publishDraft(d, reviewed);
     const clear = cookie(COOKIE, '', { maxAge: 0, secure: isSecureRequest(ctx.req) });
     const site = `${tenantBaseUrl({ slug: r.slug, primary_domain: null })}/`;
     // A page, not a redirect: the CSP (form-action 'self') rightly blocks a form
@@ -1071,6 +1143,7 @@ async function publish(ctx: Ctx, d: Draft, body: Record<string, unknown>): Promi
     if (!(err instanceof SignupError)) throw err;
     if (err.code === 'slug') return stepPublish(ctx, d, { slug: tr(l, SLUG_MESSAGES.taken[0], SLUG_MESSAGES.taken[1]) }, body);
     if (err.code === 'providers') return redirect('/criar/4', 303);
+    if (err.code === 'review') return stepPublish(ctx, d, { reviewed: changed }, body);
     if (err.code === 'limit') return stepPublish(ctx, d, { _: tr(l, 'Este email já criou vários negócios hoje. Tente amanhã ou fale connosco.', 'This email has already created several businesses today. Try tomorrow or contact us.') }, body);
     return redirect('/criar', 303);
   }

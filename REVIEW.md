@@ -1,5 +1,11 @@
 # Independent review
 
+## 16 December 2026 · Creator field test and homepage refinement, local only
+
+Reproduction on edc78b9 in a disposable local environment. Accept the first design, skip optional checklist pages and publish. The owner's login address appears in public contact information and the business accepts the preset rates and hours. From a text-only hero, upload a cover, save and publish. The picture remains hidden on all eight tested businesses. Paste a single 190-character token in the introduction to reproduce clipping across all ten families. When switching themes on a phone the heading fades in from empty again on every preview.
+
+Reproductions and fixes are covered in the [creator evaluation](docs/creator-field-test.md). Private sign-in address, explicit public opt-in, server-side confirmation of unreviewed rates and hours, photo placement with undo, long-word wrapping, new-site identity and motion-safe preview. A private home studio was tested separately with the new lashes preset. Existing sites were left in place. The [marketing review](docs/homepage-refinement.md) covers navigation, layout, three colour treatments and motion. I independently checked Chromium 320–2560 and WebKit phone flows, plus the wizard, build, typecheck and 161 tests. Known limits include sparse photography, team setup, fabricated menu risk when owners approve suggestions without reading, and a 68 ms rise in median throttled homepage LCP. No production changes.
+
 ## 16 December 2026 · Creator showcase
 
 The three live examples on 7abf6e7 still served the old direction stylesheets. The previous visual review tested that the examples worked but failed to verify their design generation. Added a check for each named demo's actual family, real editor captures and site conversion tests. See [visual review](docs/showcase-review.md). Protect the demo data by styling in place. Never use seed on live businesses.

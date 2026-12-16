@@ -7,7 +7,7 @@ import type { BusinessType } from './tenants.ts';
 import type { Direction } from './design.ts';
 import { inTown } from '../lib/i18n.ts';
 
-export const TRADES = ['massagem', 'cabeleireiro', 'barbearia', 'unhas', 'depilacao', 'rosto'] as const;
+export const TRADES = ['massagem', 'cabeleireiro', 'barbearia', 'unhas', 'depilacao', 'rosto', 'olhar'] as const;
 export type Trade = (typeof TRADES)[number];
 
 export interface PresetService { category: string; category_en: string; name_pt: string; name_en: string; duration_min: number; price_eur: number; buffer_min: number }
@@ -33,6 +33,7 @@ const cortes = svc('Cortes', 'Cuts', 5), barba = svc('Barba', 'Beard', 5);
 const sCortes = svc('Cortes', 'Cuts', 10), sCor = svc('Cor', 'Colour', 10), sTrat = svc('Tratamentos', 'Treatments', 10);
 const maos = svc('Mãos', 'Hands', 10), pes = svc('Pés', 'Feet', 10);
 const depRosto = svc('Rosto', 'Face', 5), depCorpo = svc('Corpo', 'Body', 10);
+const pestanas = svc('Pestanas', 'Lashes', 10);
 const faciais = svc('Tratamentos de rosto', 'Facials', 15), olhar = svc('Sobrancelhas', 'Eyebrows', 5);
 const massagens = svc('Massagens', 'Massages', 15), terapias = svc('Terapias', 'Therapies', 15);
 
@@ -80,6 +81,19 @@ export const PRESETS: Record<Trade, Preset> = {
     ],
     headline: { pt: 'Depilação em {town}.', en: 'Waxing studio in {town}.' },
     intro: { pt: 'Escolha a zona, veja o preço e marque a hora que lhe convém.', en: 'Choose an area, check the price and book a time at {name}.' },
+  },
+  olhar: {
+    pt: 'Pestanas e sobrancelhas', en: 'Lashes and brows', business_type: 'beauty', direction: 'soft',
+    hours: days(2, 6, '10:00', '19:00'),
+    services: [
+      olhar('Design de sobrancelhas', 'Eyebrow shaping', 20, 12),
+      olhar('Laminação de sobrancelhas', 'Brow lamination', 45, 30),
+      pestanas('Lifting de pestanas', 'Lash lift', 60, 35),
+      pestanas('Extensão de pestanas', 'Lash extensions', 90, 50),
+      pestanas('Manutenção de pestanas', 'Lash infill', 60, 30),
+    ],
+    headline: { pt: 'Pestanas e sobrancelhas em {town}.', en: 'Lashes and brows in {town}.' },
+    intro: { pt: 'Escolha o serviço e consulte as horas disponíveis.', en: 'Choose a service and see available times.' },
   },
   rosto: {
     pt: 'Cuidados de rosto', en: 'Facial studio', business_type: 'beauty', direction: 'organic',

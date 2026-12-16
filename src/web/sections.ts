@@ -154,6 +154,7 @@ const RENDER: Record<Section['type'], Renderer> = {
     return html`<div class="sec-hero v-${s.variant}${photo ? ' has-photo' : ''}">
 <section class="hero">
   <div class="hero-copy">
+    ${text(d, 'kicker', l) ? html`<p data-mc-field="kicker">${text(d, 'kicker', l)}</p>` : ''}
     <h1 class="hero-title">${headline}</h1>
     ${intro ? html`<p class="hero-intro">${intro}</p>` : ''}
     <div class="hero-actions">

@@ -10,11 +10,11 @@ import { config } from '../../config.ts';
 import { html, raw, type SafeHtml } from '../../lib/html.ts';
 import { HttpError, htmlReply, type Ctx, type Reply } from '../../http/core.ts';
 import { SECTION_SPECS, SECTION_TYPES, type Section } from '../../domain/sections.ts';
-import { siteVariants, undoable } from '../../domain/site-edit.ts';
+import { heroPhotoVariant, hidesHeroPhoto, siteVariants, undoable } from '../../domain/site-edit.ts';
 import type { Page, SiteConfig } from '../../domain/tenants.ts';
 import { businessTab, editorState, lookTab, staleMessage } from './site.ts';
 import { sources } from './pages.ts';
-import { sectionFields, sectionSummary, sectionTypeName, variantName, variantSketch, type FormSources } from './fields.ts';
+import { photoLayoutNote, sectionFields, sectionSummary, sectionTypeName, variantName, variantSketch, type FormSources } from './fields.ts';
 import { csrfField, flashFrom, tr } from './layout.ts';
 import { ASSET_VERSION } from '../layout.ts';
 import { mark } from '../brand.ts';
@@ -49,6 +49,9 @@ function sectionPanel(ctx: Ctx, site: SiteConfig, page: Page, s: Section, i: num
   const variants = siteVariants(site, s.type);
   const base = `/admin/site/pages/${page.id}/sections/${s.id}`;
   const bg = s.background ?? 'default';
+  // A hero's layouts say whether they show its photo: editor.js moves to one that does when a photo is chosen.
+  const photoVariant = s.type === 'hero' ? heroPhotoVariant(site) : '';
+  const photoRole = (v: string) => (!photoVariant ? '' : v === photoVariant ? raw('data-shows-photo') : hidesHeroPhoto(v) ? raw('data-hides-photo') : '');
   // The section's photos, each with its framing (a separate form: forms can't nest).
   const photos = spec.fields.filter((f) => f.kind === 'photo')
     .map((f) => src.media.find((m) => m.file === s.data[f.key]))
@@ -76,11 +79,12 @@ function sectionPanel(ctx: Ctx, site: SiteConfig, page: Page, s: Section, i: num
   <form method="post" action="${base}" class="form ed-form mc-stack" data-for="${s.id}">${csrfField(ctx)}
     <input type="hidden" name="return" value="editor">
     <input type="hidden" name="visible" value="${s.visible ? 'on' : ''}">
+    ${photoVariant ? html`<input type="hidden" name="photo_layout" value="auto">` : ''}
     <details class="ed-design">
       <summary><span>${tr(l, 'Design da secção', 'Section design')}</span><small></small></summary>
     ${variants.length > 1 ? html`<fieldset class="ed-group"><legend class="mc-label">${tr(l, 'Disposição', 'Layout')}</legend>
       <div class="variant-choices">${variants.map((v) => html`<label class="variant-choice">
-        <input type="radio" name="variant" value="${v}" ${s.variant === v ? 'checked' : ''}>${variantSketch(s.type, v, own)}<span>${variantName(s.type, v, l)}</span></label>`)}</div>
+        <input type="radio" name="variant" value="${v}" ${s.variant === v ? 'checked' : ''} ${photoRole(v)}>${variantSketch(s.type, v, own)}<span>${variantName(s.type, v, l)}</span></label>`)}</div>
     </fieldset>` : html`<input type="hidden" name="variant" value="${s.variant}">`}
     <fieldset class="ed-group"><legend class="mc-label">${tr(l, 'Fundo', 'Background')}</legend>
       <div class="ed-bgs">${BACKGROUNDS.map(([k, pt, en]) => html`<label class="ed-bg"><input type="radio" name="background" value="${k}" ${bg === k ? 'checked' : ''}><span class="ed-bg-swatch ed-bg-${k}" aria-hidden="true"></span><span>${tr(l, pt, en)}</span></label>`)}</div>
@@ -88,7 +92,7 @@ function sectionPanel(ctx: Ctx, site: SiteConfig, page: Page, s: Section, i: num
     </details>
     ${sectionFields(ctx, s, src)}
     <div class="ed-error mc-notice mc-notice-danger" role="alert" hidden><p>${tr(l, 'Não foi possível guardar:', 'Couldn’t save:')}</p><ul class="ed-problems"></ul></div>
-    <div class="ed-actions"><button class="mc-btn" type="submit">${tr(l, 'Guardar', 'Save')}</button></div>
+    <div class="ed-actions">${photoVariant ? html`<div class="ed-photo-note" role="status"><p class="mc-notice" hidden>${photoLayoutNote(photoVariant, l, tr(l, 'Design da secção', 'Section design'))}</p></div>` : ''}<button class="mc-btn" type="submit">${tr(l, 'Guardar', 'Save')}</button></div>
   </form>
   ${photos.map((m, n) => html`<div class="ed-group ed-focal"><p class="mc-label">${photos.length > 1 ? tr(l, `Enquadramento da foto ${n + 1}`, `Framing of photo ${n + 1}`) : tr(l, 'Enquadramento da foto', 'Photo framing')}</p>
     ${focalControl(ctx, m, { page: page.id, section: s.id })}</div>`)}
@@ -129,7 +133,11 @@ export async function editorPage(ctx: Ctx): Promise<Reply> {
   const asked = ctx.query.get('try');
   const trying = config.siteFamiliesEnabled && isFamily(asked) && asked !== state.site.design.family ? asked : null;
   const onFamily = !!state.site.design.family;
-  const flash = flashFrom(ctx);
+  // Saved without JavaScript: the server changed the hero's layout to show its new photo.
+  const adapted = ctx.query.get('ok') === 'photo_layout' ? page.sections.find((s) => s.id === selected && s.type === 'hero') : undefined;
+  const flash = adapted
+    ? `${tr(l, 'Guardado no rascunho.', 'Saved to the draft.')} ${photoLayoutNote(adapted.variant, l, tr(l, 'Design da secção', 'Section design'))}`
+    : flashFrom(ctx)?.text;
   const changes = state.draft?.changes ?? 0;
   // The preview shows the site in its main language: the fields typed first, and mirrored live.
   const lang = t.default_locale === 'en' ? 'en' : 'pt';
@@ -230,7 +238,7 @@ export async function editorPage(ctx: Ctx): Promise<Reply> {
     <div class="mc-dialog-actions"><button type="button" class="mc-btn mc-btn-quiet" data-close>${tr(l, 'Cancelar', 'Cancel')}</button><button type="submit" class="mc-btn">${tr(l, 'Publicar', 'Publish')}</button></div>
   </form>
 </dialog>
-${flash ? html`<p class="mc-toast ed-toast" role="status">${flash.text}</p>` : ''}
+${flash ? html`<p class="mc-toast ed-toast" role="status">${flash}</p>` : ''}
 <script src="/static/js/admin.js?v=${ASSET_VERSION}" defer></script>
 <script src="/static/js/admin-media.js?v=${ASSET_VERSION}" defer></script>
 <script src="/static/js/editor.js?v=${ASSET_VERSION}" defer></script>

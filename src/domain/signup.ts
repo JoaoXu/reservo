@@ -34,7 +34,10 @@ export type Place = (typeof PLACES)[number];
 
 export interface DraftBusiness {
   name: string; trade: Trade; address: string; postal_code: string; city: string;
+  /** `owner_email` signs in and gets the bookings. It is private: never put it on the site. */
   phone: string; whatsapp: string; instagram: string; owner_name: string; owner_email: string;
+  /** The email customers see, only if the owner typed one for that. Missing or empty: the site shows none. */
+  public_email?: string;
   /** Older drafts asked for a separate mobile number; the business phone is the contact now. */
   owner_phone?: string;
   /** Missing on older drafts, which always had an address: read as 'studio'. */
@@ -179,6 +182,29 @@ export function teamGaps(data: DraftData): TeamGaps {
 }
 export const hasGaps = (g: TeamGaps) => g.unassigned.length > 0 || g.idle.length > 0;
 
+/** Which of the trade's suggested details the person has not saved themselves yet. */
+export function unreviewed(data: DraftData): { services: boolean; hours: boolean } {
+  const checked = data.checked ?? [];
+  return { services: !checked.includes('servicos'), hours: !checked.includes('equipa') };
+}
+/**
+ * Stands for the services, prices, durations and hours as they are now. Confirming
+ * them on the publish page sends this back, so a confirmation only counts for what was shown.
+ */
+export function reviewKey(data: DraftData): string {
+  const services = (data.services ?? []).map((s) => [s.name_pt, s.name_en, s.duration_min, s.price_eur]);
+  const hours = WEEKDAYS.map((_, wd) => (data.team ? openShifts(data.team, wd) : []));
+  return createHash('sha256').update(JSON.stringify([services, hours])).digest('hex').slice(0, 32);
+}
+
+/** When a weekday is open, in minutes after midnight: one stretch, two around lunch, none when closed. */
+export function openShifts(team: DraftTeam, wd: number): [number, number][] {
+  const h = team.hours[wd];
+  if (!h) return [];
+  const lunch = [13 * 60, 14 * 60];
+  return team.lunch && h[0] < lunch[0] && h[1] > lunch[1] ? [[h[0], lunch[0]], [lunch[1], h[1]]] : [[h[0], h[1]]];
+}
+
 /**
  * Saves the services and, in the same locked step, carries each person's
  * restricted list over. `origins[i]` is the saved service that row i is ('' for
@@ -269,7 +295,7 @@ export function suggestSlug(name: string): string {
 
 // --- Publishing ----------------------------------------------------------------------
 export class SignupError extends Error {
-  readonly code: 'incomplete' | 'slug' | 'limit' | 'providers';
+  readonly code: 'incomplete' | 'slug' | 'limit' | 'providers' | 'review';
   constructor(code: SignupError['code'], message = code) {
     super(message);
     this.code = code;
@@ -287,9 +313,14 @@ export function starterSite(d: Required<Pick<DraftData, 'business' | 'look'>> & 
   const people = d.team?.people ?? [];
   const theme = directionOf(look.theme);
   const section = (raw: Omit<Section, 'id' | 'visible'>): Section => checkSection({ ...raw, id: raw.type.replace(/_/g, '-'), visible: true }).section!;
+  // The trade and location describe the business. Keep the name as its identity.
+  const branded = config.siteFamiliesEnabled && isFamily(look.family) && !d.ai;
   const sections: Section[] = [
     section({ type: 'hero', variant: look.cover ? (theme === 'soft' ? 'split' : 'photo') : 'text', data: {
-      headline_pt: fill(preset.headline.pt, vars), headline_en: fill(preset.headline.en, vars),
+      ...(branded ? {
+        kicker_pt: `${preset.pt} · ${b.city}`, kicker_en: `${preset.en} · ${b.city}`,
+        headline_pt: b.name, headline_en: b.name,
+      } : { headline_pt: fill(preset.headline.pt, vars), headline_en: fill(preset.headline.en, vars) }),
       intro_pt: d.brief && d.briefLocale !== 'en' ? d.brief : fill(preset.intro.pt, vars),
       intro_en: d.brief && d.briefLocale === 'en' ? d.brief : fill(preset.intro.en, vars), photo: look.cover || undefined, openings: true,
     } }),
@@ -302,6 +333,11 @@ export function starterSite(d: Required<Pick<DraftData, 'business' | 'look'>> & 
     section({ type: 'hours_location', variant: 'columns', data: {} }),
     section({ type: 'cta', variant: 'centred', data: { title_pt: STARTER.cta.title.pt, title_en: STARTER.cta.title.en, text_pt: STARTER.cta.text.pt, text_en: STARTER.cta.text.en } }),
   ];
+  if (branded) {
+    // Keep an editable About section without publishing a duplicate booking invitation.
+    const about = sections.find(s => s.type === 'about')!;
+    about.visible = false;
+  }
   const site = checkSite({ design: { direction: theme, palette: look.palette, font: DIRECTION_INFO[theme].fonts[0] }, pages: [{ id: 'home', slug: '', title_pt: 'Início', title_en: 'Home', sections }] }).site;
   if (!(config.siteFamiliesEnabled && isFamily(look.family))) return site;
   const themed = switchFamily(site, look.family, { scheme: look.scheme });
@@ -392,13 +428,7 @@ export function draftSpec(d: Draft): ClientSpec {
   const palette = PALETTES[look.palette] ?? PALETTES[DIRECTION_INFO[directionOf(look.theme)].palettes[0]];
   const layout = starterSite({ ...d.data, business: b, look });
   const colours = layout.design.family ? familyTheme(layout.design as FamilyDesign) : { ink: palette.ink, paper: palette.paper, accent: palette.accent, soft: palette.soft, palette: look.palette };
-  const lunch = team.lunch ? [13 * 60, 14 * 60] as const : null;
-  const shifts = (wd: number): [number, number, number][] => {
-    const h = team.hours[wd];
-    if (!h) return [];
-    if (lunch && h[0] < lunch[0] && h[1] > lunch[1]) return [[wd, h[0], lunch[0]], [wd, lunch[1], h[1]]];
-    return [[wd, h[0], h[1]]];
-  };
+  const shifts = (wd: number) => openShifts(team, wd).map(([from, to]): [number, number, number] => [wd, from, to]);
   const names = services.map((s) => s.name_pt);
   return {
     slug, name: b.name, business_type: PRESETS[b.trade].business_type, status: 'trial', default_locale: 'pt', timezone: 'Europe/Lisbon',
@@ -412,7 +442,7 @@ export function draftSpec(d: Draft): ClientSpec {
         ...(b.place !== 'mobile' ? { address: b.address, postal_code: b.postal_code } : {}),
         ...(b.place === 'home' ? { address_private: true } : {}),
         ...(b.place === 'mobile' ? { mobile: true } : {}),
-        city: b.city, phone: b.phone, whatsapp: b.whatsapp, email: b.owner_email,
+        city: b.city, phone: b.phone, whatsapp: b.whatsapp, email: b.public_email ?? '',
         instagram: b.instagram, legal_name: b.name,
       },
       theme: { ...colours, font: layout.design.font, ...(look.logo ? { logo_file: look.logo } : {}) },
@@ -439,11 +469,16 @@ export interface Published { tenantId: string; slug: string; loginUrl: string | 
  * the draft's photos. Self-serve owners get a sign-in link valid 5 minutes;
  * assisted sign-ups email the owner a link to choose their password instead.
  * Either way the owner is asked to confirm their email.
+ *
+ * Suggested services or hours the person never saved are not published on their
+ * behalf: `reviewed` must then be the reviewKey of what they confirmed.
  */
-export async function publishDraft(d: Draft): Promise<Published> {
+export async function publishDraft(d: Draft, reviewed = ''): Promise<Published> {
   const spec = draftSpec(d);
   // A service nobody does could never be booked, and a person with no service has an empty diary.
   if (hasGaps(teamGaps(d.data))) throw new SignupError('providers');
+  const pending = unreviewed(d.data);
+  if ((pending.services || pending.hours) && reviewed !== reviewKey(d.data)) throw new SignupError('review');
   if ((await checkSlug(spec.slug)) !== 'ok') throw new SignupError('slug');
   const [{ n }] = await sql<{ n: number }[]>`
     select count(*)::int as n from tenants t join users u on u.tenant_id = t.id and u.role = 'owner'

@@ -96,6 +96,29 @@ export function siteVariants(site: SiteConfig, type: SectionType): readonly stri
   return site.design.family ? familyVariants(site.design.family, type) : SECTION_SPECS[type].variants;
 }
 
+/** The hero layouts made of words only (themes: «type», earlier designs: «text»): a photo saved on one isn't shown. */
+const TEXT_HEROES: readonly string[] = ['type', 'text'];
+export const hidesHeroPhoto = (variant: string): boolean => TEXT_HEROES.includes(variant);
+
+/** The hero layout that shows a photo on this site (the soft direction sets it alongside, as at sign-up). */
+export function heroPhotoVariant(site: SiteConfig): string {
+  const offered = siteVariants(site, 'hero');
+  const usual = !site.design.family && site.design.direction === 'soft' ? 'split' : 'photo';
+  return offered.includes(usual) ? usual : offered.find((v) => !hidesHeroPhoto(v)) ?? offered[0];
+}
+
+/**
+ * The layout a section's form should save with. A photo added to a words-only
+ * hero, or changed there, moves it to the layout that shows photos. Everything
+ * else keeps the submitted layout: other edits, the same photo, no photo, and
+ * a layout changed in the same form.
+ */
+export function layoutForPhoto(site: SiteConfig, before: Section, next: { variant: string; data: Obj }): string {
+  const newPhoto = !!next.data.photo && next.data.photo !== before.data.photo;
+  return before.type === 'hero' && newPhoto && next.variant === before.variant && hidesHeroPhoto(next.variant)
+    ? heroPhotoVariant(site) : next.variant;
+}
+
 export function addSection(site: SiteConfig, pageId: string, type: SectionType, variant: string, position?: number): { site: SiteConfig; section: Section } {
   if (!SECTION_SPECS[type] || !siteVariants(site, type).includes(variant)) throw new SiteError(['unknown section type or variant']);
   const section = { ...blankSection(type), variant };

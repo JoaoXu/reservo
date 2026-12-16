@@ -6,13 +6,13 @@
 import { html, paragraphs, type SafeHtml } from '../../lib/html.ts';
 import { t, tb } from '../../lib/i18n.ts';
 import type { Renderer } from '../sections.ts';
-import { a, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, list, nameOf, people, phoneNav, price, serviceGroups, title, tx } from './shared.ts';
+import { a, heroHeading, navMark, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, list, nameOf, people, phoneNav, price, serviceGroups, title, tx } from './shared.ts';
 import { categoryIndex } from './category-index.ts';
 import type { FamilyModule, Shell } from './index.ts';
 
 function nav(sh: Shell): SafeHtml {
   return html`<header class="au-nav">
-  <a class="au-mark" href="/">${sh.logo ? html`<img src="${sh.logo}" alt="${sh.name}">` : sh.name}</a>
+  <a class="au-mark" href="/">${navMark(sh)}</a>
   <nav class="au-links" aria-label="${sh.navLabel}">${sh.links.map((x) => html`<a href="${x.href}">${x.label}</a>`)}${sh.lang ? html`<a href="${sh.lang.href}" hreflang="${sh.lang.code}">${sh.lang.label}</a>` : ''}<a class="au-book" href="/marcar">${sh.book}</a></nav>
   ${phoneNav(sh)}
 </header>`;
@@ -34,7 +34,7 @@ const hero: Renderer = (s, rc) => {
   const free = freeTimes(s, rc);
   const intro = tx(s.data, 'intro', l);
   return html`<section class="au-hero${photo ? ' has-photo' : ''}"><div class="wrap">
-  <h1 class="au-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>
+  ${heroHeading(s, l, html`<h1 class="au-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>`)}
   ${intro ? html`<p class="au-hero-intro" data-mc-field="intro">${intro}</p>` : ''}
   <div class="au-actions">${heroActions(rc)}</div>
   ${free && free.items.length ? html`<aside class="au-next" aria-labelledby="au-next"><h2 id="au-next">${t(l, 'hero.next')}</h2><p>${free.service}</p>

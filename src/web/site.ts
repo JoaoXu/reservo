@@ -12,7 +12,7 @@ import { getJob } from '../ai/jobs.ts';
 import { loadSession } from '../http/guards.ts';
 import { familyTheme, isFamily, type FamilyDesign } from '../domain/families.ts';
 import { switchFamily } from '../domain/site-edit.ts';
-import { sitePage } from './layout.ts';
+import { displayPhone, sitePage } from './layout.ts';
 import { businessJsonLd } from './seo.ts';
 import { needsOpenings, photos, renderPage } from './sections.ts';
 
@@ -171,7 +171,7 @@ export function privacyPage(ctx: Ctx): Reply {
   <h2>How long</h2>
   <p>We keep booking records while you are a client. Contact details of people who haven't booked for 24 months are deleted automatically.</p>
   <h2>Your rights</h2>
-  <p>You can ask to see, correct or delete your data at any time${c.email ? html` by writing to <a href="mailto:${c.email}">${c.email}</a>` : ''}. You can also complain to the Comissão Nacional de Proteção de Dados (cnpd.pt).</p>
+  <p>You can ask to see, correct or delete your data at any time${c.email ? html` by writing to <a href="mailto:${c.email}">${c.email}</a>` : c.phone ? html` by calling <a href="tel:${c.phone.replace(/\s/g, '')}">${displayPhone(c.phone)}</a>` : ''}. You can also complain to the Comissão Nacional de Proteção de Dados (cnpd.pt).</p>
   <p>Our website is run by ${config.platformName}, which processes this data on our behalf and stores it in the European Union.</p>
 </article>` : html`
 <article class="section prose">
@@ -182,7 +182,7 @@ export function privacyPage(ctx: Ctx): Reply {
   <h2>Durante quanto tempo</h2>
   <p>Guardamos o histórico de marcações enquanto for cliente. Os contactos de quem não marca há 24 meses são apagados automaticamente.</p>
   <h2>Os seus direitos</h2>
-  <p>Pode pedir para consultar, corrigir ou apagar os seus dados a qualquer momento${c.email ? html`, escrevendo para <a href="mailto:${c.email}">${c.email}</a>` : ''}. Pode também apresentar reclamação à Comissão Nacional de Proteção de Dados (cnpd.pt).</p>
+  <p>Pode pedir para consultar, corrigir ou apagar os seus dados a qualquer momento${c.email ? html`, escrevendo para <a href="mailto:${c.email}">${c.email}</a>` : c.phone ? html`, ligando para <a href="tel:${c.phone.replace(/\s/g, '')}">${displayPhone(c.phone)}</a>` : ''}. Pode também apresentar reclamação à Comissão Nacional de Proteção de Dados (cnpd.pt).</p>
   <p>O nosso site é gerido por ${config.platformName}, que trata estes dados em nosso nome e os guarda na União Europeia.</p>
 </article>`;
   return htmlReply(sitePage(ctx, { title: `${l === 'en' ? 'Privacy' : 'Privacidade'} | ${tenant.name}`, body, seo: { path: '/privacidade' } }));

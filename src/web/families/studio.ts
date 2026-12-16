@@ -7,12 +7,12 @@
 import { html, paragraphs, type SafeHtml } from '../../lib/html.ts';
 import { t, tb } from '../../lib/i18n.ts';
 import type { Renderer } from '../sections.ts';
-import { a, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, list, nameOf, people, phoneNav, price, serviceGroups, title, tx } from './shared.ts';
+import { a, heroHeading, navMark, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, list, nameOf, people, phoneNav, price, serviceGroups, title, tx } from './shared.ts';
 import type { FamilyModule, Shell } from './index.ts';
 
 function nav(sh: Shell): SafeHtml {
   return html`<header class="sd-nav"><div class="sd-bar">
-  <a class="sd-mark" href="/">${sh.logo ? html`<img src="${sh.logo}" alt="${sh.name}">` : sh.name}</a>
+  <a class="sd-mark" href="/">${navMark(sh)}</a>
   <nav class="sd-links" aria-label="${sh.navLabel}">${sh.links.map((x) => html`<a href="${x.href}">${x.label}</a>`)}${sh.lang ? html`<a href="${sh.lang.href}" hreflang="${sh.lang.code}">${sh.lang.label}</a>` : ''}</nav>
   <a class="sd-book" href="/marcar">${sh.book}</a>
   ${phoneNav(sh)}
@@ -41,7 +41,7 @@ const hero: Renderer = (s, rc) => {
   </aside>` : '';
   return html`<section class="sd-hero${photo ? ' has-photo' : ''}"><div class="wrap sd-hero-grid">
   <div class="sd-hero-text">
-    <h1 class="sd-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>
+    ${heroHeading(s, l, html`<h1 class="sd-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>`)}
     ${intro ? html`<p class="sd-hero-intro" data-mc-field="intro">${intro}</p>` : ''}
     <div class="sd-actions">${heroActions(rc)}</div>
   </div>

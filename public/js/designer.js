@@ -47,6 +47,13 @@
         img.alt = form.dataset.business;
         img.src = thumb.src;
         mark.replaceChildren(img);
+      } else if (target.ownerDocument.body.dataset.shortMark) {
+        const initials = target.ownerDocument.createElement('span');
+        initials.className = 'f-initials';
+        initials.setAttribute('role', 'img');
+        initials.setAttribute('aria-label', form.dataset.business);
+        initials.textContent = target.ownerDocument.body.dataset.shortMark;
+        mark.replaceChildren(initials);
       } else mark.textContent = form.dataset.business;
     }
     const current = name => hover?.name === name ? hover : q('[name='+name+']:checked');

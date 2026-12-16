@@ -20,6 +20,7 @@ export interface Link { href: string; label: string; external: boolean }
 
 /** What a family's navigation and footer are given (built once by the page shell). */
 export interface Shell {
+  shortMark?: string;
   name: string;
   /** The business's logo image, or '' to show its name. */
   logo: string;

@@ -43,6 +43,7 @@ export const SECTION_SPECS: Record<SectionType, SectionSpec> = {
     pt: 'Destaque (topo da página)', en: 'Hero (top of the page)',
     variants: ['photo', 'split', 'text', 'editorial'],
     fields: [
+      { key: 'kicker', kind: 'text', max: 100, i18n: true },
       { key: 'headline', kind: 'text', max: 120, i18n: true },
       { key: 'intro', kind: 'text', max: 300, i18n: true, multiline: true },
       { key: 'photo', kind: 'photo' },

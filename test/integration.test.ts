@@ -1261,6 +1261,111 @@ const businessForm = (trade: string, name: string) => ({
   name, trade, city: 'Coimbra', owner_name: 'Ana Dona', phone: '912 000 777', whatsapp_same: 'on', website: '',
 });
 
+/** Everything the publish page asks for, confirming the services and hours it shows when it asks for that. */
+async function publishForm(w: ReturnType<typeof wizard>, slug: string): Promise<Record<string, string>> {
+  const reviewed = /name="reviewed" value="([^"]+)"/.exec((await w.get('/criar/publicar')).text)?.[1];
+  return { slug, terms: 'on', dpa: 'on', ...(reviewed ? { reviewed } : {}) };
+}
+
+test('sign-up safety: the sign-in email stays private, and suggested services and hours need confirming before publishing', async () => {
+  await sql`delete from rate_limits`;
+  const { findDraft, publishDraft, SignupError } = await import('../src/domain/signup.ts');
+  const draftOf = async (w: ReturnType<typeof wizard>) => (await findDraft(w.cookie.slice('signup='.length)))!;
+  const english = (w: ReturnType<typeof wizard>, method: string, path: string, form?: Record<string, string>) => call(method, path, { host: APP, cookie: `${w.cookie}; lang=en`, form });
+  const exists = async (slug: string) => (await sql`select 1 from tenants where slug = ${slug}`).length > 0;
+  const toStyle = async (w: ReturnType<typeof wizard>) => assert.equal((await w.post('/criar/3', formValues((await w.get('/criar/3')).text, '/criar/3'))).headers.location, '/criar/4');
+
+  // 1. The default path: nothing reviewed, no public email.
+  const w = wizard();
+  const login = 'privado-login@signup.example';
+  await w.post('/criar/1', { email: login });
+  const step2 = (await w.get('/criar/2')).text;
+  assert.match(step2, /Email público para os clientes \(opcional\)<input name="public_email" value="" type="email"[^>]*autocomplete="off"/, 'empty, and never filled in with the sign-in email');
+  assert.ok(!step2.includes(login));
+  assert.doesNotMatch(step2, /name="whatsapp_same"[^>]+checked/, 'a phone is not automatically WhatsApp');
+  assert.match((await english(w, 'GET', '/criar/2')).text, /Public email for customers \(optional\)/);
+  assert.equal((await w.post('/criar/2', { ...businessForm('massagem', 'Casa Privada'), public_email: '' })).headers.location, '/criar/3');
+  await toStyle(w);
+  assert.ok(!(await w.get('/criar/previa')).text.includes(login), 'the preview does not show it either');
+
+  // The publish page shows exactly what goes online, with links to change it, and asks for a confirmation.
+  const page = (await w.get('/criar/publicar')).text;
+  const summary = /<section[^>]*id="publish-summary"[\s\S]*?<\/section>/.exec(page)![0];
+  const services = (await draftOf(w)).data.services!;
+  assert.equal([.../data-summary="servicos"[\s\S]*?<\/ul>/.exec(summary)![0].matchAll(/<li>/g)].length, services.length);
+  assert.match(summary, /Massagem de relaxamento · 60 min · <strong>45\s€<\/strong>/);
+  assert.match(summary, /<li>Segunda a sábado: 10:00–20:00<\/li><li>Domingo: Fechado<\/li>/);
+  assert.match(summary, /Email: nenhum\./);
+  assert.ok(!summary.includes(login));
+  for (const href of ['/criar/servicos', '/criar/equipa', '/criar/2']) assert.ok(summary.includes(`href="${href}"`), href);
+  assert.match(page, /<input type="checkbox" name="reviewed" value="[0-9a-f]{32}"\s+required/, 'the browser asks for it too');
+  assert.match(page, /Confirmo que os serviços, as durações, os preços e o horário acima estão corretos\./);
+  const en = (await english(w, 'GET', '/criar/publicar')).text;
+  assert.match(en, /Relaxing massage · 60 min · <strong>€45<\/strong>/);
+  assert.match(en, /<li>Monday to Saturday: 10:00–20:00<\/li><li>Sunday: Closed<\/li>/);
+  assert.match(en, /I confirm that the services, durations, prices and opening hours above are correct\./);
+
+  // Going round the page: no confirmation, a made-up one, and the domain called directly.
+  const form = await publishForm(w, 'casa-privada');
+  assert.ok(form.reviewed);
+  const { reviewed: _, ...without } = form;
+  const refused = await w.post('/criar/publicar', without);
+  assert.equal(refused.status, 422);
+  assert.match(refused.text, /Reveja os dados acima e confirme para publicar\./);
+  assert.match((await english(w, 'POST', '/criar/publicar', without)).text, /Check the details above and confirm them to publish\./);
+  assert.equal((await w.post('/criar/publicar', { ...form, reviewed: 'on' })).status, 422);
+  await assert.rejects(async () => publishDraft({ ...(await draftOf(w)), data: { ...(await draftOf(w)).data, slug: 'casa-privada' } }), (e: unknown) => e instanceof SignupError && e.code === 'review', 'refused in the domain too');
+
+  // A confirmation is for what was shown: the trade changed in another window, so it no longer counts.
+  await w.post('/criar/2', businessForm('barbearia', 'Casa Privada'));
+  const stale = await w.post('/criar/publicar', form);
+  assert.equal(stale.status, 422);
+  assert.match(stale.text, /mudaram entretanto/);
+  assert.doesNotMatch(stale.text, /name="reviewed"[^>]* checked/, 'and has to be given again');
+  assert.equal(await exists('casa-privada'), false);
+
+  assert.equal((await w.post('/criar/publicar', await publishForm(w, 'casa-privada'))).status, 200);
+  const [t] = await sql<{ email: string | null; notify: string; owner: string }[]>`
+    select t.content->>'email' as email, t.notify_owner_email as notify, u.email as owner from tenants t join users u on u.tenant_id = t.id where t.slug = 'casa-privada'`;
+  assert.ok(!t.email, 'no public email');
+  assert.deepEqual([t.notify, t.owner], [login, login], 'bookings and sign-in still use it');
+  for (const path of ['/', '/?lang=en', '/privacidade', '/cancelamentos', '/marcar']) {
+    const r = await call('GET', path, { host: 'casa-privada.localhost' });
+    assert.equal(r.status, 200, path);
+    assert.ok(!r.text.includes(login), `${path} does not show the sign-in email`);
+  }
+
+  // 2. Opting in: checked, kept in the draft, shown on the site. Reviewing each page leaves nothing to confirm.
+  const o = wizard();
+  await o.post('/criar/1', { email: 'dona@signup.example' });
+  const bad = await o.post('/criar/2', { ...businessForm('massagem', 'Casa Aberta'), public_email: 'ola@casa' });
+  assert.equal(bad.status, 422);
+  assert.match(bad.text, /Escreva um email válido/);
+  assert.equal(formValues(bad.text, '/criar/2').public_email, 'ola@casa', 'what was typed is kept');
+  assert.match((await english(o, 'POST', '/criar/2', { ...businessForm('massagem', 'Casa Aberta'), public_email: 'ola@casa' })).text, /Enter a valid email/);
+  assert.equal((await o.post('/criar/2', { ...businessForm('massagem', 'Casa Aberta'), public_email: ' Ola@Casa-Aberta.example ' })).headers.location, '/criar/3');
+  assert.equal(formValues((await o.get('/criar/2')).text, '/criar/2').public_email, 'ola@casa-aberta.example', 'kept in the draft');
+  await toStyle(o);
+  await o.post('/criar/local', { place: 'studio', address: 'Rua Direita 1', postal_code: '3000-001', city: 'Coimbra' });
+  assert.equal((await draftOf(o)).data.business!.public_email, 'ola@casa-aberta.example', 'other steps leave it alone');
+
+  const prices = formValues((await o.get('/criar/servicos')).text, '/criar/servicos');
+  assert.equal((await o.post('/criar/servicos', { ...prices, price_0: '47,50', duration_0: '55' })).headers.location, '/criar/4?ok=servicos');
+  const half = (await o.get('/criar/publicar')).text;
+  assert.match(half, /55 min · <strong>47,50\s€<\/strong>/, 'the edited price and duration');
+  assert.match(half, /Confirmo que o horário acima está correto\./, 'only the hours are left to confirm');
+  assert.match(half, /Email: ola@casa-aberta\.example/);
+  const team = formValues((await o.get('/criar/equipa')).text, '/criar/equipa');
+  assert.equal((await o.multi('/criar/equipa', { ...team, lunch: 'on' })).headers.location, '/criar/4?ok=equipa');
+  const ready = (await o.get('/criar/publicar')).text;
+  assert.match(ready, /Segunda a sábado: 10:00–13:00, 14:00–20:00/, 'the lunch break as it will be booked');
+  assert.doesNotMatch(ready, /name="reviewed"|Por rever/, 'everything reviewed: nothing more to tick');
+  assert.equal((await o.post('/criar/publicar', { slug: 'casa-aberta', terms: 'on', dpa: 'on' })).status, 200);
+  const open = (await call('GET', '/', { host: 'casa-aberta.localhost' })).text;
+  assert.match(open, /mailto:ola@casa-aberta\.example/);
+  assert.doesNotMatch(open, /dona@signup\.example/);
+});
+
 test('sign-up: a manual family proposal previews and publishes its own business data', async () => {
   await sql`delete from rate_limits`;
   const w = wizard();
@@ -1281,7 +1386,12 @@ test('sign-up: a manual family proposal previews and publishes its own business 
   const [, family, palette] = /<iframe src="\/criar\/previa\?familia=(noir)&amp;cores=([a-z]+)&amp;moldura=1"/.exec(selected)!;
   const preview = await w.get(`/criar/previa?familia=${family}&cores=${palette}&moldura=1`);
   assert.match(preview.text, new RegExp(`fam-${family}`));
-  assert.match(preview.text, /Estúdio Família/);
+  assert.match(preview.text, /data-mc-field="headline">Estúdio Família<\/h1>/);
+  assert.match(preview.text, /data-mc-field="kicker">Cabeleireiro · Coimbra/);
+  assert.match(preview.text, /class="f-initials" role="img" aria-label="Estúdio Família">EF</);
+  const handset = (await w.get('/criar/3?familia=noir&cores=duna&vista=mobile')).text;
+  assert.match(handset, /class="creator-canvas" data-phone/);
+  assert.match(handset, /familia=studio&amp;cores=duna&amp;vista=mobile/);
   assert.doesNotMatch(preview.text, /class="f-sticky"/);
   const tipo = (await w.get('/criar/3?familia=tipo')).text;
   for (const colour of ['Marfim', 'Sálvia', 'Café']) assert.ok(tipo.includes(colour));
@@ -1294,11 +1404,12 @@ test('sign-up: a manual family proposal previews and publishes its own business 
   const pics = formValues((await w.get('/criar/fotos')).text, '/criar/fotos');
   await w.multi('/criar/fotos', pics, [{ field: 'cover', data: makePng(40, 30) }]);
   assert.match((await w.get('/criar/previa')).text, new RegExp(`fam-${family}`));
-  const result = await w.post('/criar/publicar', { slug: 'familia-manual', terms: 'on', dpa: 'on' });
+  const result = await w.post('/criar/publicar', await publishForm(w, 'familia-manual'));
   assert.equal(result.status, 200);
   const [tenant] = await sql`select site, theme from tenants where slug = 'familia-manual'`;
   assert.equal(tenant.site.schema, 3);
   assert.equal(tenant.site.design.family, family);
+  assert.equal(tenant.site.pages[0].sections.find((s: { type: string }) => s.type === 'about').visible, false);
   assert.equal(tenant.site.design.scheme, palette);
   assert.ok(tenant.site.pages[0].sections.find((s: { type: string }) => s.type === 'hero').data.photo);
   assert.match((await call('GET', '/', { host: 'familia-manual.localhost' })).text, new RegExp(`fam-${family}`));
@@ -1320,6 +1431,7 @@ test('sign-up with the family rollout off: email, business details, three propos
     barbearia: { type: 'barber', theme: 'dark', services: 7, open: [2, 3, 4, 5, 6] },
     cabeleireiro: { type: 'salon', theme: 'soft', services: 7, open: [2, 3, 4, 5, 6] },
     depilacao: { type: 'beauty', theme: 'soft', services: 7, open: [1, 2, 3, 4, 5, 6] },
+    olhar: { type: 'beauty', theme: 'soft', services: 5, open: [2, 3, 4, 5, 6] },
     rosto: { type: 'beauty', theme: 'organic', services: 6, open: [2, 3, 4, 5, 6] },
     unhas: { type: 'nails', theme: 'soft', services: 7, open: [1, 2, 3, 4, 5, 6] },
     massagem: { type: 'massage', theme: 'organic', services: 6, open: [1, 2, 3, 4, 5, 6] },
@@ -1401,7 +1513,7 @@ test('sign-up with the family rollout off: email, business details, three propos
       select id, business_type, status, created_via, email_verified_at, terms_version, dpa_version, terms_accepted_at, payment_mode, content, site from tenants where slug = ${slug}`;
     assert.deepEqual([t.business_type, t.status, t.created_via, t.email_verified_at, t.payment_mode], [want.type, 'trial', 'self', null, 'none']);
     assert.ok(t.terms_version.startsWith('termos-') && t.dpa_version.startsWith('dpa-') && t.terms_accepted_at, 'the accepted documents are recorded');
-    assert.equal(t.content.email, `${trade}@signup.example`, 'the email from the first step');
+    assert.ok(!t.content.email, 'the email from the first step is private');
     assert.deepEqual([t.content.address ?? null, t.content.mobile ?? false, t.content.address_private ?? false, t.content.city],
       mobile ? [null, true, false, 'Coimbra'] : ['Rua Direita 1', false, home, 'Coimbra'], 'the address kept for bookings even when it stays off the site');
     assert.equal(t.site.schema, 2);
@@ -1450,7 +1562,7 @@ test('sign-up: publishing with the trade’s default services untouched works fo
     await w.post('/criar/2', businessForm(trade, `Defaults ${trade}`));
     const props = await w.get('/criar/3');
     assert.equal((await w.post('/criar/3', formValues(props.text, '/criar/3'))).status, 303);
-    const done = await w.post('/criar/publicar', { slug: `defaults-${trade}`, terms: 'on', dpa: 'on' });
+    const done = await w.post('/criar/publicar', await publishForm(w, `defaults-${trade}`));
     assert.equal(done.status, 200, `${trade}: published with the defaults`);
     const names = (await sql<{ name_pt: string }[]>`select s.name_pt from services s join tenants t on t.id = s.tenant_id where t.slug = ${`defaults-${trade}`}`).map((r) => r.name_pt);
     assert.equal(new Set(names).size, names.length, 'every service has its own name');
@@ -1523,7 +1635,7 @@ test('sign-up: addresses, limits, email confirmation, sign-in links, assisted si
       business: { name: slug, trade: 'barbearia', address: 'R', postal_code: '1', city: 'Porto', phone: '+351912000001', whatsapp: '', instagram: '', owner_name: 'Ana', owner_email: 'limite@signup.example', owner_phone: '+351912000002' },
       services: [{ name_pt: 'Corte', name_en: '', category: 'Cortes', category_en: 'Cuts', duration_min: 30, price_eur: 15, buffer_min: 5 }],
       team: { people: [{ name: 'Ana', photo: '', services: 'all' }], hours: { 2: [540, 1140] }, lunch: false },
-      look: { theme: 'dark', palette: 'carvao', logo: '', cover: '', photos: [] }, slug,
+      look: { theme: 'dark', palette: 'carvao', logo: '', cover: '', photos: [] }, slug, checked: ['servicos', 'equipa'],
     };
     return { draft, publish: () => publishDraft(draft) };
   };
@@ -3387,7 +3499,7 @@ test('sign-up AI: off by default; with it on, proposals for the draft only, prev
   // Choose the first (with the photo) and publish: the business is built from the pick and the draft's own details.
   assert.equal((await w.post(`/criar/ia/${job.id}/escolher`, { n: '0' })).headers.location, '/criar/4');
   const services = (await draftOf(w)).data.services!;
-  const published = await w.post('/criar/publicar', { slug: 'ia-estudio', terms: 'on', dpa: 'on' });
+  const published = await w.post('/criar/publicar', await publishForm(w, 'ia-estudio'));
   assert.equal(published.status, 200);
   const [t] = await sql<{ id: string; site: any; name: string }[]>`select id, site, name from tenants where slug = 'ia-estudio'`;
   assert.equal(t.site.schema, 3);
@@ -3568,7 +3680,7 @@ test('sign-up AI: results go stale when the details change; a draft sees only it
   const je = json(await d.post('/criar/ia/gerar', { request_id: 'pb-000000001' }));
   for (let i = 0; i < 100 && !gates.length; i++) await new Promise((r) => setTimeout(r, 20));
   assert.equal((await d.post('/criar/3', { family: 'noir', palette: 'brasa' })).headers.location, '/criar/4');
-  assert.equal((await d.post('/criar/publicar', { slug: 'ia-delta', terms: 'on', dpa: 'on' })).status, 200);
+  assert.equal((await d.post('/criar/publicar', await publishForm(d, 'ia-delta'))).status, 200);
   gates.shift()!(answer()); await drain();
   const row = await getDraftJobRow(je.id);
   assert.equal(row.status, 'cancelled'); assert.equal(row.draft_id, null); assert.equal(row.result, null);
@@ -4102,7 +4214,7 @@ test('sign-up services and team: renames keep who does a service, removals and p
   await saveSvc(remove(remove(f, 'X'), 'Y'));
 
   // 9. Published: each person does exactly the services they were left with.
-  const done = await w.post('/criar/publicar', { slug: 'quem-faz', terms: 'on', dpa: 'on' });
+  const done = await w.post('/criar/publicar', await publishForm(w, 'quem-faz'));
   assert.match(done.text, /O seu site está online/);
   const rows = await sql<{ staff: string; service: string }[]>`
     select st.name as staff, sv.name_pt as service from staff_services ss join staff st on st.id = ss.staff_id join services sv on sv.id = ss.service_id

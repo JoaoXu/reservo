@@ -25,7 +25,7 @@
   var lang = body.getAttribute('data-lang') || 'pt';
   var LIVE = {};
   var legacySelectors = { headline: '.hero-title', intro: '.hero-intro', title: '.section-title', body: '.about p' };
-  ['headline', 'intro', 'title', 'body', 'note', 'text'].forEach(function (field) {
+  ['kicker', 'headline', 'intro', 'title', 'body', 'note', 'text'].forEach(function (field) {
     var selector = '[data-mc-field="' + field + '"]';
     if (legacySelectors[field]) selector += ', ' + legacySelectors[field];
     LIVE['f.' + field + '_' + lang] = selector;
@@ -451,12 +451,56 @@
     designSummary();
     form.addEventListener('change', designSummary);
     var id = form.getAttribute('data-for');
+
+    // A photo chosen on a words-only hero wouldn't show on the site: move to the layout that
+    // shows it, and say so. From here on the form's layout is final (photo_layout), so the
+    // server keeps the words-only one if the owner goes back to it.
+    var showsPhoto = q('[data-shows-photo]', form);
+    var layoutNote = q('.ed-photo-note p', form);
+    var photo = chosenPhoto();
+    var moved = null; // the layout and photo before the move, until it is saved
+    if (showsPhoto) form.elements.namedItem('photo_layout').value = 'chosen';
+    function chosenPhoto() {
+      var radio = q('input[name="f.photo"]:checked', form);
+      return radio ? radio.value : '';
+    }
+    function photoChosen() {
+      var before = photo;
+      photo = chosenPhoto();
+      if (!showsPhoto || photo === before) return;
+      var layout = q('input[name="variant"]:checked', form);
+      if (moved && moved.saves === saves.get(form) && !queued.has(form) && (!photo || photo === moved.photo)) {
+        // The photo went back to what it was before anything was saved: so does the layout.
+        moved.layout.checked = true;
+        moved = null;
+        layoutNote.hidden = true;
+      } else if (photo && layout && layout.matches('[data-hides-photo]')) {
+        moved = { layout: layout, photo: before, saves: saves.get(form) };
+        showsPhoto.checked = true;
+        layoutNote.hidden = false;
+      }
+      designSummary();
+    }
+    // An upload adds its photo already selected, with no event: it counts as an edit once it lands.
+    all('.picker', form).forEach(function (picker) {
+      new MutationObserver(function () {
+        var radio = q('input[type="radio"]:checked', picker);
+        if (radio) noteEdit(form, radio);
+        photoChosen();
+      }).observe(picker, { childList: true });
+    });
+
     form.addEventListener('input', function (e) {
       noteEdit(form, e.target);
       mirror(id, e.target);
+      if (layoutNote && e.target.name !== 'f.photo') layoutNote.hidden = true;
     });
     // A layout or a background is a visual choice: apply it at once.
-    form.addEventListener('change', function (e) { if (e.target.name === 'variant' || e.target.name === 'background') saveInPlace(form, id); });
+    form.addEventListener('change', function (e) {
+      if (e.target.name === 'f.photo') photoChosen();
+      if (e.target.name === 'variant') moved = null;
+      if (e.target.name === 'variant' || e.target.name === 'background') saveInPlace(form, id);
+    });
     form.addEventListener('submit', function (e) { e.preventDefault(); saveInPlace(form, id); });
   });
   // A photo's framing saves as soon as the point is placed, and the preview follows.

@@ -236,3 +236,18 @@ html.mc:has(.wizard-form .sticky-actions:not(.is-static)) { scroll-padding-botto
 .creator .option-forma { background:#e1eeec; color:#195b57; font-weight:500; letter-spacing:-.03em; }
 .creator-extra summary { cursor:pointer; padding:12px 0; color:#e4e3df; }
 .creator-colours { display:flex; flex-wrap:wrap; gap:6px; max-height:220px; overflow:auto; padding:4px; }
+
+/* The phone comparison uses the same preview document with a 390px viewport. */
+.creator-device { display:flex; background:#1b1c20; border-radius:6px; padding:3px; }
+.creator-stage .creator-device a { text-decoration:none; padding:8px 12px; border-radius:4px; }
+.creator-stage .creator-device a[aria-current] { background:#eee9dd; color:#202023; }
+.creator-stage footer small { display:block; font-size:13px; color:#bfc1c6; margin-top:4px; }
+@media (min-width: 901px) {
+  .creator-canvas[data-phone] { background:#17181b; display:flex; justify-content:center; }
+  .creator-canvas[data-phone] iframe { width:390px; transform-origin:top center; }
+}
+@media (max-width: 900px) { .creator-device { display:none; } }
+@media (max-width: 720px) {
+  .creator-canvas iframe { width:100%; height:100%; transform:none; }
+  .creator-canvas { height:clamp(345px,49svh,510px); }
+}

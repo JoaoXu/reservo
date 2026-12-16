@@ -54,6 +54,9 @@ body.ed { margin: 0; display: flex; flex-direction: column; overflow: hidden; ba
 .ed .pair > small { margin-top: 0; }
 .ed-actions { position: sticky; bottom: 0; z-index: 1; background: var(--mc-paper); margin-inline: calc(-1 * var(--mc-s-4)); padding: var(--mc-s-3) var(--mc-s-4); border-top: 1px solid var(--mc-line); margin-top: var(--mc-s-2); }
 .ed-actions .mc-btn { width: 100%; }
+/* The layout changed to show a new photo: said next to the save button, always in view */
+.ed-photo-note p { margin: 0 0 var(--mc-s-3); font-size: var(--mc-t-13); }
+.ed-photo-note p[hidden] { display: none; }
 
 /* The Style and Business forms are long: their save button stays in reach, on a paper band */
 .ed-pane-form .form > button[type="submit"] { position: sticky; bottom: var(--mc-s-3); z-index: 1; width: 100%; box-shadow: 0 0 0 var(--mc-s-3) var(--mc-paper); }

@@ -7,13 +7,13 @@
 import { html, paragraphs, type SafeHtml } from '../../lib/html.ts';
 import { t, tb } from '../../lib/i18n.ts';
 import type { Renderer } from '../sections.ts';
-import { a, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, list, nameOf, people, phoneNav, price, serviceGroups, title, tx } from './shared.ts';
+import { a, heroHeading, navMark, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, list, nameOf, people, phoneNav, price, serviceGroups, title, tx } from './shared.ts';
 import { categoryIndex } from './category-index.ts';
 import type { FamilyModule, Shell } from './index.ts';
 
 function nav(sh: Shell): SafeHtml {
   return html`<header class="ln-nav">
-  <a class="ln-mark" href="/">${sh.logo ? html`<img src="${sh.logo}" alt="${sh.name}">` : sh.name}</a>
+  <a class="ln-mark" href="/">${navMark(sh)}</a>
   <nav class="ln-links" aria-label="${sh.navLabel}">${sh.links.map((x) => html`<a href="${x.href}">${x.label}</a>`)}${sh.lang ? html`<a href="${sh.lang.href}" hreflang="${sh.lang.code}">${sh.lang.label}</a>` : ''}</nav>
   <div class="ln-nav-foot">${sh.where.length ? html`<p>${sh.where.join(', ')}</p>` : ''}<a class="ln-book" href="/marcar">${sh.book}</a></div>
   ${phoneNav(sh)}
@@ -40,7 +40,7 @@ const hero: Renderer = (s, rc) => {
   return html`<section class="ln-hero${photo ? ' has-photo' : ''}"><div class="wrap">
   <div class="ln-hero-grid">
     <div class="ln-hero-text">
-      <h1 class="ln-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>
+      ${heroHeading(s, l, html`<h1 class="ln-hero-title" data-mc-field="headline">${tx(s.data, 'headline', l) || tenant.name}</h1>`)}
       ${intro ? html`<p class="ln-hero-intro" data-mc-field="intro">${intro}</p>` : ''}
       <div class="ln-actions">${heroActions(rc)}</div>
     </div>

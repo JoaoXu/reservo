@@ -21,7 +21,7 @@
 
   // Scroll this page only: scrollIntoView would also scroll the editor around the frame.
   function scrollToEl(el, smooth) {
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY, behavior: smooth ? 'smooth' : 'auto' });
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY, behavior: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
   }
 
   // Capture phase: no link, button or form inside the preview does anything but select.

@@ -19,7 +19,7 @@ export interface FormSources {
 }
 
 const LABELS: Record<string, [string, string]> = {
-  title: ['Título', 'Title'], headline: ['Frase principal', 'Headline'], intro: ['Introdução', 'Intro'], photo: ['Foto', 'Photo'],
+  title: ['Título', 'Title'], kicker: ['Linha acima do título', 'Line above the headline'], headline: ['Frase principal', 'Headline'], intro: ['Introdução', 'Intro'], photo: ['Foto', 'Photo'],
   photo2: ['Segunda foto (opcional)', 'Second photo (optional)'], openings: ['Mostrar as próximas vagas', 'Show the next free times'],
   note: ['Nota', 'Note'], categories: ['Categorias a mostrar', 'Categories to show'], staff: ['Pessoas a mostrar', 'People to show'],
   body: ['Texto', 'Text'], entries: ['Momentos', 'Moments'], label: ['Ano ou data', 'Year or date'], text: ['Texto', 'Text'],
@@ -76,6 +76,13 @@ export function variantName(type: SectionType, variant: string, l: Locale): stri
   };
   const pair = names[variant];
   return pair ? tr(l, pair[0], pair[1]) : variant;
+}
+
+/** Says that the layout changed by itself to show a new photo, and where to change it back. */
+export function photoLayoutNote(variant: string, l: Locale, where: string): string {
+  const name = variantName('hero', variant, l);
+  return tr(l, `A disposição mudou para «${name}», para a foto aparecer no site. Pode escolher outra em «${where}».`,
+    `The layout changed to “${name}” so the photo shows on the site. You can choose another under “${where}”.`);
 }
 
 // --- Sketches: a tiny drawing of each variant (photo blocks, text lines) ---------

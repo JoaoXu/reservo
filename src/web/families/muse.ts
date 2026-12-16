@@ -7,14 +7,14 @@
 import { html, paragraphs, type SafeHtml } from '../../lib/html.ts';
 import { t, tb } from '../../lib/i18n.ts';
 import type { Renderer } from '../sections.ts';
-import { a, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, initials, list, nameOf, people, phoneNav, price, serviceGroups, title, tx } from './shared.ts';
+import { a, heroHeading, navMark, anyPortrait, bookHref, common, contact, duration, freeTimes, heroActions, hoursRows, initials, list, nameOf, people, phoneNav, price, serviceGroups, title, tx } from './shared.ts';
 import { categoryIndex } from './category-index.ts';
 import type { FamilyModule, Shell } from './index.ts';
 
 function nav(sh: Shell): SafeHtml {
   return html`<header class="ms-nav">
   <nav class="ms-links" aria-label="${sh.navLabel}">${sh.links.map((x) => html`<a href="${x.href}">${x.label}</a>`)}</nav>
-  <a class="ms-mark" href="/">${sh.logo ? html`<img src="${sh.logo}" alt="${sh.name}">` : sh.name}</a>
+  <a class="ms-mark" href="/">${navMark(sh)}</a>
   <div class="ms-side">${sh.lang ? html`<a class="ms-lang" href="${sh.lang.href}" hreflang="${sh.lang.code}" lang="${sh.lang.code}">${sh.lang.label}</a>` : ''}<a class="ms-book" href="/marcar">${sh.book}</a></div>
   ${phoneNav(sh)}
 </header>`;
@@ -38,7 +38,7 @@ const hero: Renderer = (s, rc) => {
   const free = freeTimes(s, rc);
   const intro = tx(s.data, 'intro', l);
   const headline = tx(s.data, 'headline', l) || tenant.name;
-  const heading = html`<h1 class="ms-hero-title${headline.length > 44 ? ' is-long' : ''}" data-mc-field="headline">${headline}</h1>`;
+  const heading = heroHeading(s, l, html`<h1 class="ms-hero-title${headline.length > 44 ? ' is-long' : ''}" data-mc-field="headline">${headline}</h1>`);
   const words = html`${intro ? html`<p class="ms-hero-intro" data-mc-field="intro">${intro}</p>` : ''}<div class="ms-actions">${heroActions(rc)}</div>`;
   const next = free && free.items.length ? html`<aside class="ms-next" aria-labelledby="ms-next">
     <h2 id="ms-next">${t(l, 'hero.next')}</h2><p>${free.service}</p>

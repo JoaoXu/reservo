@@ -1,4 +1,4 @@
-.booking-story { background:#f7f4ed; color:#152622; padding:clamp(54px,7vw,110px) var(--gutter); color-scheme:light; }
+.booking-story { background:#f7f4ed; color:#152622; padding:var(--section) var(--gutter); color-scheme:light; }
 .bs-copy { display:flex; align-items:end; flex-wrap:wrap; justify-content:space-between; gap:18px 36px; margin-bottom:clamp(24px,4vw,48px) }
 .home .bs-copy p { margin:0; max-width:45ch; color:#40544f; line-height:1.55; font-size:clamp(1rem,1.3vw,1.175rem) }
 .bs-stage { display:grid; grid-template-columns: minmax(290px, .75fr) minmax(0,1.5fr); align-items:center; gap:4%; padding:clamp(24px,5vw,74px); border-radius:20px; background:radial-gradient(ellipse at 18% 110%,#92b9ac,transparent 65%),linear-gradient(116deg,#d9e8dc,#b7cec1 65%,#91aba3); }
@@ -30,7 +30,7 @@
 .bs-stage:has([value="0"]:checked) .bs-at-0,.bs-stage:has([value="1"]:checked) .bs-at-1,.bs-stage:has([value="2"]:checked) .bs-at-2 { display:flex }
 .home .bs-fine { margin:15px 0 0; text-align:center }
 @media(prefers-reduced-motion:no-preference) {
- .bs-new { animation:bs-confirm .28s ease-out }
+ .bs-new { animation:bs-confirm var(--mc-slow) var(--home-ease) }
  @keyframes bs-confirm { from { opacity:.45; transform:translateY(-5px) } }
 }
 @media(max-width:950px) {
