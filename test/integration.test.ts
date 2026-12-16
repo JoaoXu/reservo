@@ -1580,7 +1580,12 @@ test('platform home page: demos, prices, contact form saved for /ops', async () 
   assert.match(r.text, /barbearia no Porto/, 'Porto takes an article');
   for (const p of PLANS) assert.match(r.text, new RegExp(`${p.price_cents / 100}\\s€`));
   assert.doesNotMatch(r.text, /name="robots"/, 'the home page is indexed');
-  assert.match((await call('GET', '/?lang=en', { host: 'www.localhost' })).text, /Create my site/);
+  const english = (await call('GET', '/?lang=en', { host: 'www.localhost' })).text;
+  assert.match(english, /Create my site/);
+  assert.doesNotMatch(r.text, /\+ IVA<\/li>/);
+  assert.doesNotMatch(english, /\+ VAT<\/li>/);
+  assert.match(r.text, /As subscrições pagas ainda não estão disponíveis/);
+  assert.match(english, /Paid subscriptions aren’t available yet/);
 
   const bad = await call('POST', '/contacto', { host: APP, form: { name: '', contact: '12', message: 'Olá' } });
   assert.equal(bad.status, 422);

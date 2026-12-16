@@ -132,7 +132,7 @@ function offer(l: Locale): SafeHtml {
   const from = formatMoney(PLANS[0].price_cents, l);
   return html`<ul class="offer">
     <li>${tr(l, `${TRIAL_DAYS} dias grátis, sem cartão`, `${TRIAL_DAYS} days free, no card`)}</li>
-    <li>${tr(l, `Planos desde ${from}/mês${vatExempt() ? '' : ' + IVA'}`, `Plans from ${from}/month${vatExempt() ? '' : ' + VAT'}`)}</li>
+    <li>${tr(l, `Planos desde ${from}/mês`, `Plans from ${from}/month`)}${vatExempt() ? '' : tr(l, ' + IVA se aplicável', ' + VAT if applicable')}</li>
     <li>${tr(l, 'Sem comissão sobre marcações', 'No commission on bookings')}</li>
   </ul>`;
 }

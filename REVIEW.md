@@ -1,5 +1,9 @@
 # Independent review
 
+## 16 December 2026 · Production release a78fa2d
+
+Migration 026 succeeded, the service stabilised and all public checks passed. Trial use only. The first-screen price needs the same VAT qualification as the full price table when billing is off. Covered in the follow-up with both language variants. See [production verification](docs/product-review-2026-12.md#production-verification).
+
 ## 16 December 2026 · Product and billing readiness
 
 See the [product review](docs/product-review-2026-12.md) for the updated release checklist and evidence. Earlier snapshots below are historical. The manual salon queue requires migration 026. Keep paid checkout and fiscal issuance off pending identity and fiscal verification.
