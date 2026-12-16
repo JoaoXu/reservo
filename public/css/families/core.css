@@ -21,7 +21,6 @@
 @font-face { font-family: "Oswald"; src: url("/static/fonts/oswald.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
 @font-face { font-family: "Sora"; src: url("/static/fonts/sora.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
 
-@view-transition { navigation: auto; }
 
 .fam {
   --wrap: 1320px;
