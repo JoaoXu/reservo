@@ -24,7 +24,8 @@ function configured() {
   return !!f.apiKey && [f.sequence,f.creditSequence,f.zeroTax].every(n => Number.isSafeInteger(n) && n > 0) &&
     f.sequence !== f.creditSequence &&
     (config.isProd || ![f.sequence,f.creditSequence].some(n => PRODUCTION_SEQUENCES.includes(n))) &&
-    validNif(config.legal.nif) && !!f.webhookSecret && f.webhookSecret !== config.stripe.webhookSecret;
+    validNif(config.legal.nif) && !!config.legal.name.trim() && !!config.legal.address.trim() &&
+    !!f.webhookSecret && f.webhookSecret !== config.stripe.webhookSecret;
 }
 
 export function fiscalReady() {
@@ -74,10 +75,15 @@ interface Work {
   source_id:string; kind:'invoice_receipt'|'credit_note'; attempt:string|null;
   document_id:string|null; state:string; payment_intent:string|null; attempts:number;
 }
+interface FiscalAddress {
+  detail?:string; postal_code?:string; city?:string; country?:string; address_country?:string;
+}
 interface Document {
   id:number; status:string; reference:string; date?:string; sequence_id:number;
   // account is the seller. V3 receipts carry the buyer's NIF in client only.
-  account:{fiscal_id:string}; client?:{fiscal_id?:string|null}|null; fiscal_id?:string|null;
+  account:{fiscal_id:string; organization_name?:string; address?:FiscalAddress};
+  client?:{fiscal_id?:string|null; name?:string; address?:FiscalAddress; country?:string}|null;
+  fiscal_id?:string|null; sequence_number?:string;
   items?:({tax?:{id?:number}|null}|null)[]|null; summary?:{total?:number|string|null;taxes?:number|string|null;currency?:{code?:string}|null};
   tax_exemption:string; atcud?:string; owner_invoice_id?:number;
 }
@@ -91,8 +97,21 @@ function requireMatch(ok:unknown, issue:string): asserts ok {
 // Number(null) and Number('') are 0, which would pass for "no tax".
 const amount = (v:unknown) => typeof v==='number' || (typeof v==='string' && v.trim()) ? Number(v) : NaN;
 
+const present = (v:unknown): v is string => typeof v==='string' && v.trim().length>0;
+const canonical = (v:string) => v.normalize('NFC').trim().replace(/\s+/gu,' ').toLocaleLowerCase('pt-PT');
+const same = (v:unknown, expected:string) => present(v) && canonical(v)===canonical(expected);
+const domestic = (v:unknown) => same(v,'Portugal') || same(v,'PT');
+
+// The seller's configured postal address is one line, in street, postcode,
+// locality order. Ignore separator commas but never missing address fields.
+function sellerAddressMatches(a?:FiscalAddress) {
+  if (!a || !present(a.detail) || !present(a.postal_code) || !present(a.city) || !domestic(a.country)) return false;
+  const line = (s:string) => canonical(s.replaceAll(',', ' '));
+  return line([a.detail,a.postal_code,a.city].join(' '))===line(config.legal.address);
+}
+
 // V3 uses a query-string credential. Never propagate the URL or provider body.
-async function ix(method:string, path:string, data?:unknown) {
+async function ix<T=Document>(method:string, path:string, data?:unknown):Promise<Record<string,T>> {
   const url = new URL('https://api-v3.app.invoicexpress.com/api/v3/' + path);
   url.searchParams.set('api_key',config.fiscal.apiKey);
   const res = await fetch(url,{method,headers:{'content-type':'application/json',accept:'application/json'},
@@ -102,7 +121,7 @@ async function ix(method:string, path:string, data?:unknown) {
     if (res.status === 401 || res.status === 403) throw new AccessRefused('HTTP ' + res.status);
     throw new Review('provider_' + res.status);
   }
-  return res.status === 204 ? {} : await res.json() as Record<string,Document>;
+  return res.status === 204 ? {} : await res.json() as Record<string,T>;
 }
 
 async function processDocument(w:Work) {
@@ -162,8 +181,13 @@ async function processDocument(w:Work) {
     // The buyer's NIF may be at the root, in client or in both: at least one
     // must be there, and each one present must match.
     const buyer = [doc?.fiscal_id,doc?.client?.fiscal_id].filter(v => v !== undefined && v !== null);
-    requireMatch(doc && Number.isSafeInteger(doc.id) && (!id || id===doc.id) && doc.reference===uid &&
+    const client = doc?.client;
+    requireMatch(doc && Number.isSafeInteger(doc.id) && doc.id>0 && (!id || id===doc.id) && doc.reference===uid &&
       Number(doc.sequence_id)===sequence && doc.account?.fiscal_id===config.legal.nif &&
+      same(doc.account.organization_name,config.legal.name) && sellerAddressMatches(doc.account.address) &&
+      same(client?.name,profile.fiscal_name) && domestic(client?.country) &&
+      same(client?.address?.detail,draft.client.address) && same(client?.address?.city,address.city) &&
+      same(client?.address?.postal_code,address.postal_code) && domestic(client?.address?.address_country) &&
       buyer.length>0 && buyer.every(v => v===profile.nif) &&
       (!credit || Number(doc.owner_invoice_id)===Number(original.document_id)),'document_identity');
     requireMatch(doc.date===date,'document_date');
@@ -173,6 +197,15 @@ async function processDocument(w:Work) {
       Math.round(amount(doc.summary?.total)*100)===cents &&
       doc.summary?.currency?.code==='EUR','document_total');
   };
+  // Check the account before disclosing the buyer's details. The account
+  // endpoint uses flat fields, unlike the snapshot on a document.
+  if (!w.document_id) {
+    const {account} = await ix<{fiscal_id:string;organization_name:string;address:string;
+      postal_code:string;city:string;address_country:string}>('GET','accounts');
+    requireMatch(account?.fiscal_id===config.legal.nif && same(account.organization_name,config.legal.name) &&
+      sellerAddressMatches({detail:account.address,postal_code:account.postal_code,
+        city:account.city,country:account.address_country}), 'seller_account');
+  }
   let doc = w.document_id ? await read(Number(w.document_id)) :
     (await ix('POST',collection,{proprietary_uid:uid,[w.kind]:draft}))[w.kind];
   validate(doc,Number(w.document_id));
@@ -190,7 +223,8 @@ async function processDocument(w:Work) {
     doc = await read(doc.id);
     validate(doc,documentId);
   }
-  requireMatch(!!doc.atcud && (credit ? ['final','settled'].includes(doc.status) : doc.status==='settled'),'finalization');
+  requireMatch(present(doc.atcud) && present(doc.sequence_number) &&
+    (credit ? ['final','settled'].includes(doc.status) : doc.status==='settled'),'finalization');
   await sql`update fiscal_documents set state='issued',issue=null where source_id=${w.source_id}`;
   // Delivery has no replay guarantee. An ambiguous timeout needs a human check.
   await sql`update fiscal_documents set state='sending',issue='check_delivery' where source_id=${w.source_id}`;
@@ -224,9 +258,13 @@ export async function jobFiscal() {
         return;
       }
       const review = err instanceof Review || w.attempts>=7;
+      const issue = err instanceof Review ? err.message : 'check_provider';
+      const finalIssue = issue === 'finalization' ? 'number_or_status' : issue;
       await sql`update fiscal_documents set attempts=attempts+1,
         state=case when state='sending' or ${review} then 'review' else state end,
-        issue=case when state='sending' then 'check_delivery' else ${err instanceof Review ? err.message : 'check_provider'} end,
+        issue=case when state='sending' then 'check_delivery'
+          when state in ('issuing','issued') and ${review} then ${'check_final_' + finalIssue}
+          else ${issue} end,
         next_run=now()+make_interval(mins=>least(60,1<<attempts)) where source_id=${w.source_id}`;
     }
   }

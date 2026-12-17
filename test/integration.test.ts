@@ -1367,7 +1367,9 @@ test('sign-up: the email is confirmed with a one-time code before the second ste
   assert.notEqual(tokenOf(w), oldToken);
   assert.equal(await findDraft(oldToken), null, 'the token from before the proof is dead');
   assert.equal((await stranger.get(`/criar/continuar/${oldToken}`)).status, 404);
-  assert.ok(mailbox.slice(from).some((m) => m.text.includes(`/criar/continuar/${tokenOf(w)}`)), 'the resume link carries the new token');
+  const sentLink = /\/criar\/continuar\/d_[\w-]+\?lang=pt/.exec(mailbox.slice(from).map(m=>m.text).join(' '))![0];
+  assert.ok(!sentLink.includes(tokenOf(w)));
+  assert.equal((await stranger.get(sentLink)).headers.location,'/criar/2');
   const proved = (await findDraft(tokenOf(w)))!;
   assert.equal(proved.id, row.id);
   assert.deepEqual([proved.email, !!proved.email_verified_at, proved.step, proved.data.brief, proved.code_hash], ['certo@signup.example', true, 2, brief, null]);
@@ -1389,6 +1391,7 @@ test('sign-up: the email is confirmed with a one-time code before the second ste
   assert.equal(await findDraft(firstToken), null, 'the link sent to the earlier address no longer opens it');
   now = (await findDraft(tokenOf(w)))!;
   assert.deepEqual([now.email, now.data.business!.owner_email], ['novo@signup.example', 'novo@signup.example']);
+  assert.equal((await stranger.get(sentLink)).status,404,'the former mailbox cannot reopen the draft');
   // A save from a page opened before the change can't bring the old address back; nor can publishing from that copy.
   await saveDraftStep(copy, { business: { ...now.data.business!, owner_email: 'certo@signup.example' } }, 4);
   now = (await findDraft(tokenOf(w)))!;
@@ -1432,7 +1435,8 @@ test('sign-up: the email is confirmed with a one-time code before the second ste
   const google = await googleDraft('10.0.0.8', 'Google@Signup.example', ' Olá ', 'en');
   const g = (await findDraft(google))!;
   assert.deepEqual([g.email, !!g.email_verified_at, g.step, g.data.brief, g.data.briefLocale, g.assisted_by], ['google@signup.example', true, 2, 'Olá', 'en', null]);
-  assert.ok(mailbox.at(-1)!.text.includes(`/criar/continuar/${google}`));
+  assert.match(mailbox.at(-1)!.text,/criar\/continuar\/d_[\w-]+\?lang=en/);
+  assert.ok(!mailbox.at(-1)!.text.includes(google));
   assert.equal(await sendEmailCode('x'.repeat(43), 'a@signup.example', 'pt'), 'gone');
 });
 
@@ -1754,7 +1758,10 @@ test('sign-up: the emailed link carries the draft into another browser (started 
 
   const safari = wizard();
   assert.equal((await safari.get('/criar')).headers.location, '/criar/1', 'another browser has nothing yet');
-  const resumed = await safari.get(`/criar/continuar/${token}`);
+  const path = /\/criar\/continuar\/d_[\w-]+\?lang=pt/.exec(mailbox.at(-1)!.text)![0];
+  const resumed = await safari.get(path);
+  assert.notEqual(safari.cookie,inApp.cookie);
+  assert.equal((await wizard().get(`/criar/continuar/${token}`)).status,303,'legacy opaque links remain readable');
   assert.equal(resumed.status, 303);
   assert.equal(resumed.headers.location, '/criar/3', 'straight back to where it was');
   assert.ok(safari.cookie, 'the draft now lives in this browser too');
@@ -4934,7 +4941,7 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
   const { randomUUID } = await import('node:crypto');
   const attempt = randomUUID();
   const late = randomUUID(); // its billing profile only appears after the first webhook
-  const saved = { fiscal:{...config.fiscal}, stripe:{...config.stripe}, nif:config.legal.nif };
+  const saved = { fiscal:{...config.fiscal}, stripe:{...config.stripe}, legal:{...config.legal} };
   const secret = 'whsec_billing_fixture';
   const details = (id:string) => ({subscription:id==='in_late'?'sub_late':'sub_qa',metadata:{
     attempt:id==='in_late'?late:id==='in_malformed'?'not-a-uuid':attempt,tenant_id:tenantId,vat_mode:'pt_article_53'}});
@@ -4967,7 +4974,7 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
     assert.ok(validNif('123456789'));
     assert.equal(validNif('123456780'),false);
     Object.assign(config.fiscal,{webhookSecret:secret,apiKey:'fixture',sequence:10,creditSequence:11,zeroTax:12,mode:'draft'});
-    Object.assign(config.legal,{nif:'123456789'});
+    Object.assign(config.legal,{nif:'123456789',name:'QA Seller',address:'Rua Um, 1000-001 Lisboa'});
     Object.assign(config.stripe,{secretKey:'sk_test_fake',apiBase:'https://api.stripe.com'});
     await sql`insert into billing_profiles (tenant_id,attempt,nif,fiscal_name,price_cents,customer_id,subscription_id)
       values (${tenantId},${attempt},'501964843','Test Salon',3900,'cus_qa','sub_qa')`;
@@ -4985,6 +4992,8 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
       const [, , ,collection,id,action]=u.pathname.split('/');
       const status=deny(action);
       if(status){refused.push(status);return new Response('refused',{status});}
+      if (collection==='accounts') return Response.json({account:{fiscal_id:'123456789',organization_name:'QA Seller',
+        address:'Rua Um',postal_code:'1000-001',city:'Lisboa',address_country:'PT'}});
       const kind=collection==='invoice_receipts'?'invoice_receipt':'credit_note';
       const body=JSON.parse(String(init?.body||'{}'));
       if (!id) {
@@ -4999,8 +5008,10 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
         // client (none at the root), an ISO date and the tax on each item.
         assert.equal(input.date,'2026-12-15');
         assert.equal('fiscal_id' in input,false);
-        const doc={...input,id:docs.size+1,status:'draft',account:{fiscal_id:'123456789'},
-          client:{...input.client,fiscal_id:input.reference.endsWith('wrong')?'000000000':input.client.fiscal_id},
+        const doc={...input,id:docs.size+1,status:'draft',account:{fiscal_id:'123456789',organization_name:'QA Seller',
+          address:{detail:'Rua Um',postal_code:'1000-001',city:'Lisboa',country:'Portugal'}},
+          client:{...input.client,address:{detail:input.client.address,postal_code:input.client.postal_code,
+            city:input.client.city,address_country:'PT'},fiscal_id:input.reference.endsWith('wrong')?'000000000':input.client.fiscal_id},
           summary:{total:input.items[0].unit_price,taxes:0,currency:{code:'EUR'}}};
         docs.set(doc.id,doc);
         if(input.reference.endsWith('timeout')&&!dropped){dropped=true;throw Error('lost response');}
@@ -5011,6 +5022,7 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
       if(action==='change-state.json'){
         assert.equal(init?.method,'PUT');
         assert.equal(body[kind].state,'finalized');
+        d.sequence_number='QA/'+id;
         d.status=kind==='credit_note'?'final':'settled';
         d.atcud='fixture-'+id;
       }
@@ -5172,7 +5184,9 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
     assert.equal(docs.get(1)?.fiscal_id,undefined);
     assert.equal((docs.get(1)?.client as {fiscal_id:string}).fiscal_id,nif);
     for(const [id,change] of [['in_nif_nested',{}],['in_nif_root',{fiscal_id:nif,client:undefined}],['in_nif_both',{fiscal_id:nif}]] as const) {
-      tamper=doc=>({...doc,...change});
+      tamper=doc=>id==='in_nif_root'
+        ? {...doc,fiscal_id:nif,client:{...(doc.client as object),fiscal_id:undefined}}
+        : {...doc,...change};
       await event('invoice.paid',invoice(id)); await jobFiscal();
       assert.equal((await path(id))[0].state,'sent',id);
     }
@@ -5256,7 +5270,7 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
     globalThis.fetch=realFetch;
     Object.assign(config.fiscal,saved.fiscal);
     Object.assign(config.stripe,saved.stripe);
-    Object.assign(config.legal,{nif:saved.nif});
+    Object.assign(config.legal,saved.legal);
     await sql`delete from fiscal_documents where attempt in (${attempt},${late})
       or source_id in ('re_qa','re_undelivered','re_unissued','re_sequence','re_nif_conflict','re_date_next','re_line_tax','in_late','in_malformed')`;
     await sql`delete from billing_profiles where attempt in (${attempt},${late})`;
@@ -5379,6 +5393,8 @@ test('platform privacy is available in both languages and separate from salon pr
       assert.equal(page.status,200);
       assert.match(page.text,lang==='pt'? /Política de privacidade/ : /Privacy policy/);
       assert.match(page.text,/policies.google.com\/privacy/);
+      assert.match(page.text,lang==='pt'? /30 segundos/ : /30 seconds/);
+      assert.match(page.text,lang==='pt'? /última gravação/ : /last save/);
     }
     for (const path of ['/','/entrar','/criar/1']) assert.match((await call('GET',path,{host})).text,/href="\/privacidade"/);
   }
@@ -5606,7 +5622,11 @@ test('resuming a draft gives this browser time to save without renewing the emai
   const d = (await findDraft(original))!;
   t.after(async () => { await sql`delete from signup_drafts where id=${d.id}`; });
   await sql`update signup_drafts set expires_at=now()+interval '1 hour' where id=${d.id}`;
+  const {emailResumeLink} = await import('../src/domain/signup.ts');
+  assert.equal(await emailResumeLink('other@example.invalid',original,'en'),false);
+  assert.equal(await emailResumeLink(email,original,'en'),true);
   const path = new URL((await resumeChoices(email,'en'))[0].url).pathname;
+  assert.ok(mailbox.at(-1)!.text.includes(path+'?lang=en'),'initial email carries the same fixed deadline');
   const w = wizard();
   assert.equal((await w.get(path)).headers.location,'/criar/2');
   const granted = w.cookie.slice('signup='.length);

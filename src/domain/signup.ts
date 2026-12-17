@@ -266,25 +266,25 @@ export async function googleDraft(ip: string, email: string, brief: string, loca
   return token;
 }
 
-/**
- * Emails the link that brings this draft back on any device or browser: the
- * draft's own token, the same secret as the cookie. Someone who started inside
- * Instagram's or Facebook's in-app browser carries on in Safari or Chrome.
- * Only ever to a confirmed address, at most three a day to each.
- */
+/** Email a time-limited alias, never the browser cookie. Reconfirming an
+ * address revokes all previously issued links, even after subsequent saves. */
 export async function emailResumeLink(email: string, token: string, locale: 'pt' | 'en'): Promise<boolean> {
-  // The "another site" action is for new signups. Never email a browser grant.
   if (GRANT.test(token)) return false;
-  if (!(await rateLimit(`resume:${email}`, 3, 86400))) return false;
+  const [proof] = await sql<(ResumeProof & { expires_at: Date })[]>`
+    select tenant_id, email, email_verified_at, coalesce(token_hash,id) as current_hash, expires_at
+    from signup_drafts where coalesce(token_hash,id) = ${sha256(token)}
+      and email = ${email} and email_verified_at is not null and assisted_by is null and expires_at > now()`;
+  if (!proof || !(await rateLimit(`resume:${email}`, 3, 86400))) return false;
   const { emailPlatform } = await import('./notify.ts');
-  const link = `${platformBaseUrl()}/criar/continuar/${token}`;
+  const expiry = Math.min(proof.expires_at.getTime(), Date.now() + 7 * 86400_000);
+  const link = `${platformBaseUrl()}/criar/continuar/${resumeGrant(proof, expiry, 'd')}?lang=${locale}`;
   return locale === 'en'
     ? emailPlatform(email, 'signup_resume', `Continue creating your site (${config.platformName})`, [
-      'Hello,', '', 'To pick up where you left off, on this or another phone or computer, use this link (valid for 7 days):', link,
+      'Hello,', '', 'To pick up where you left off, on this or another phone or computer, use this link (valid for up to 7 days):', link,
       '', 'Don’t share it: anyone with the link can continue creating your site.', '', config.platformName,
     ].join('\n'))
     : emailPlatform(email, 'signup_resume', `Continue a criar o seu site (${config.platformName})`, [
-      'Olá,', '', 'Para continuar a criar o seu site onde parou, neste ou noutro telemóvel ou computador, use este link (válido 7 dias):', link,
+      'Olá,', '', 'Para continuar a criar o seu site onde parou, neste ou noutro telemóvel ou computador, use este link (válido até 7 dias):', link,
       '', 'Não o partilhe: quem tiver o link pode continuar a criar o seu site.', '', config.platformName,
     ].join('\n'));
 }
