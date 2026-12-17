@@ -11,7 +11,7 @@ import { otpauthUrl } from '../lib/totp.ts';
 import { formatDateShort, formatMoney, formatTime } from '../lib/time.ts';
 import {
   IMPERSONATE_MIN, businessDetail, completeSetup, createFounderSession, destroyFounderSession, extendTrial, founderLogin, impersonationUrl,
-  confirmFiscalDelivery, contactRequests, listBusinesses, loadFounder, markContactHandled, opsHistory, reactivateBusiness, setupFor, suspendBusiness, type BusinessRow, type Founder,
+  confirmFiscalDelivery, subscriptionReviews, contactRequests, listBusinesses, loadFounder, markContactHandled, opsHistory, reactivateBusiness, setupFor, suspendBusiness, type BusinessRow, type Founder,
 } from '../domain/ops.ts';
 import { DIRECTION_INFO, directionOf } from '../domain/design.ts';
 import { tenantBaseUrl } from '../domain/tenants.ts';
@@ -222,6 +222,25 @@ export async function opsTermsPreview(ctx: Ctx, f: Founder): Promise<Reply> {
     ${renderMarkdown(proposed)}</article>` });
 }
 
+async function subscriptionPanel(ctx: Ctx, id?: string): Promise<SafeHtml | ''> {
+  const cases = await subscriptionReviews(id);
+  if (!cases.length) return '';
+  const l = ctx.locale;
+  const title = tr(l,'Subscrições a verificar','Subscriptions to review');
+  const content = html`<p>${tr(l,'Confirme o estado na Stripe e reveja as marcações futuras antes de alterar o acesso. A suspensão impede o pagamento pelo painel.',
+    'Check Stripe and upcoming bookings before changing access. Suspension blocks payment through the dashboard.')}</p>
+    ${cases.some(r=>r.reason==='past_due') ? html`<p>${tr(l,
+      'Por falta de pagamento, confirme a entrega do aviso e aguarde pelo menos 15 dias após a entrega. A aceitação pela Brevo não confirma a entrega.',
+      'For missed payments, verify delivery of the warning and wait at least 15 days after delivery. Brevo acceptance alone does not confirm delivery.')}</p>` : ''}
+    <ul>${cases.map(r=>html`<li>${id ? '' : html`<a href="/ops/negocios/${r.id}">${r.name}</a> · `}
+      ${r.reason==='expired' ? tr(l,'Experiência terminada','Trial ended') : r.reason==='canceled'
+        ? tr(l,'Subscrição terminada','Subscription ended') : tr(l,'Pagamento em atraso','Payment overdue')}
+      ${r.reason==='past_due' ? r.sent_at ? tr(l,' · Aviso aceite pela Brevo em ',' · Warning accepted by Brevo on ')+day(ctx,r.sent_at)
+        : tr(l,' · Envio por confirmar',' · Warning unconfirmed') : ''}</li>`)}</ul>`;
+  return id ? html`<section class="panel"><h2>${title}</h2>${content}</section>`
+    : html`<details class="panel" id="subscriptions"><summary><strong>${title} · ${cases.length}</strong></summary>${content}</details>`;
+}
+
 export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
   const l = ctx.locale;
   const q = String(ctx.query.get('q') ?? '');
@@ -250,6 +269,7 @@ export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
     </div>
     ${flash(ctx)}
     ${ctx.query.get('warning')==='held' ? html`<p class="flash flash-error" role="alert">${tr(l,'Envio por confirmar. Consulte a Brevo.','Delivery uncertain. Check Brevo.')}</p>` : ''}
+    ${await subscriptionPanel(ctx)}
     ${holds.length ? html`<section class="panel" id="verification">
       <h2>${tr(l,'Avisos de confirmação a verificar','Verification reminders to check')}</h2>
       <p>${tr(l,'A suspensão automática está em pausa. Algumas falhas temporárias têm nova tentativa automática. Verifique o envio na Brevo antes de contactar o responsável.',
@@ -325,6 +345,7 @@ export async function opsBusiness(ctx: Ctx, f: Founder): Promise<Reply> {
     <p><a href="/ops">← ${tr(l, 'Negócios', 'Businesses')}</a></p>
     <div class="ops-head"><h1>${b.name}</h1>${statusBadge(ctx, b)}</div>
     ${flash(ctx)}
+    ${await subscriptionPanel(ctx,b.id)}
     <p><a href="${site}/" target="_blank" rel="noopener">${site.replace(/^https?:\/\//, '')}</a></p>
     <dl class="ops-facts">
       ${row(tr(l, 'Responsável', 'Owner'), html`${b.owner_name ?? ''}<br><small>${b.owner_email ?? ''}</small>`)}

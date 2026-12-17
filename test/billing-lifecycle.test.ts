@@ -16,7 +16,7 @@ const { migrate } = await import('../scripts/migrate.ts');
 const { DEMO_FILE } = await import('../scripts/seed-demo.ts');
 const { applyClient, parseClientSpec } = await import('../src/domain/provision.ts');
 const { startCheckout, refreshBilling, jobBilling } = await import('../src/domain/billing.ts');
-const { extendTrial } = await import('../src/domain/ops.ts');
+const { extendTrial, subscriptionReviews } = await import('../src/domain/ops.ts');
 const { fiscalEvent } = await import('../src/domain/fiscal.ts');
 
 test('€29 subscription: stale trial, checkout retry, first payment and renewal replay', async t => {
@@ -72,6 +72,9 @@ test('€29 subscription: stale trial, checkout retry, first payment and renewal
       await jobBilling();
     }
     assert.equal(messages.length,3);
+    assert.equal((await subscriptionReviews(id))[0]?.reason,'expired');
+    assert.match(messages[0],/pode ser suspensa/);
+    assert.match(messages[1],/may be suspended/);
     const [pt,en,paused]=messages;
     assert.match(pt,/Marca-me custa 29\s*€ por mês/);
     assert.match(pt,/forma de pagamento na Stripe/);
@@ -134,9 +137,17 @@ test('€29 subscription: stale trial, checkout retry, first payment and renewal
   paid=true;
   await refreshBilling(id);
   assert.equal(await state(),'active');
+  assert.equal((await subscriptionReviews(id)).length,0);
   await event();
   invoiceId=renewal;
   await event();
   await Promise.all([event(),refreshBilling(id)]);
+  await sql`update platform_subscriptions set state='past_due',overdue_since=now() where tenant_id=${id}`;
+  assert.equal((await subscriptionReviews(id))[0]?.reason,'past_due');
+  assert.equal((await subscriptionReviews(id))[0]?.sent_at,null);
+  await sql`update platform_subscriptions set state='canceled' where tenant_id=${id}`;
+  assert.equal((await subscriptionReviews(id))[0]?.reason,'canceled');
+  await sql`update tenants set status='suspended' where id=${id}`;
+  assert.equal((await subscriptionReviews(id)).length,0);
   assert.deepEqual((await docs()).map(r=>[r.source_id,r.state]),[[first,'waiting'],[renewal,'waiting']]);
 });

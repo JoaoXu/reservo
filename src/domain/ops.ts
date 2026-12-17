@@ -268,3 +268,18 @@ export async function confirmFiscalDelivery(f: Founder, source: string, document
     return true;
   });
 }
+
+// Access is a separate decision. A provider acknowledgement does not prove
+// delivery, and the Stripe snapshot can lag a recovery or a new checkout.
+export async function subscriptionReviews(id?: string) {
+  return sql<{id:string;name:string;reason:'expired'|'past_due'|'canceled';sent_at:Date|null}[]>`
+    select t.id,t.name,coalesce(b.state,'expired') as reason,n.sent_at
+    from tenants t left join platform_subscriptions b on b.tenant_id=t.id
+    left join billing_notices n on n.tenant_id=t.id and n.kind='billing_due'
+      and n.event_at=date_trunc('milliseconds',b.overdue_since)
+    where t.status in ('trial','active') and (${id??null}::uuid is null or t.id=${id??null}::uuid)
+      and (b.state='past_due' or (b.state='canceled' and
+        (t.status='active' or t.trial_ends_at is null or t.trial_ends_at<=now()))
+        or (b.tenant_id is null and t.status='trial' and t.trial_ends_at<=now()))
+    order by b.overdue_since nulls last,t.trial_ends_at,t.name`;
+}

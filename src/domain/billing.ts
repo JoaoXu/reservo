@@ -183,7 +183,10 @@ function trialOffer(en: boolean): string {
     : en
       ? 'To subscribe, open Plan in your dashboard and choose a payment method on Stripe. Review the first payment date before confirming. The plan renews monthly until you cancel. Nothing is charged without your confirmation.'
       : 'Para subscrever, abra Plano no painel e escolha a forma de pagamento na Stripe. Confira a data da primeira cobrança antes de confirmar. O plano renova-se mensalmente até cancelar. Sem a sua confirmação, não há cobrança.';
-  return terms + '\n\n' + action;
+  const warning = en
+    ? 'Without a subscription, your account may be suspended once the trial ends.'
+    : 'Sem subscrição, a conta pode ser suspensa após o fim do período experimental.';
+  return [terms, action, warning].join('\n\n');
 }
 
 // Called under runJobs' advisory lock. No automatic suspension or data deletion.
@@ -214,7 +217,7 @@ export async function jobBilling() {
       from tenants t left join platform_subscriptions b on b.tenant_id=t.id
       join lateral (select email,locale from users where tenant_id=t.id and role='owner' order by created_at limit 1) u on true
       where t.status in ('trial','active') and t.email_verified_at is not null and
-        ((t.status='trial' and b.tenant_id is null and t.trial_ends_at between now()-interval '1 day' and now()+interval '3 days')
+        ((t.status='trial' and (b.tenant_id is null or b.state='canceled') and t.trial_ends_at between now()-interval '1 day' and now()+interval '3 days')
         or (b.state='past_due' and b.checked_at > now()-interval '10 minutes'))
     ) select d.* from due d left join billing_notices n on n.tenant_id=d.id and n.kind=d.kind and n.event_at=d.event_at
       where n.sent_at is null and (n.attempts is null or (n.attempts<3 and n.last_attempt < now()-interval '1 hour'))
@@ -238,7 +241,7 @@ export async function jobBilling() {
       where t.id=${n.id} and t.status in ('trial','active') and t.email_verified_at is not null
       and exists (select 1 from users where tenant_id=t.id and role='owner' and email=${n.email})
       and ((${n.kind}='billing_due' and b.state='past_due' and date_trunc('milliseconds',b.overdue_since)=${n.event_at})
-        or (${n.kind}<>'billing_due' and t.status='trial' and b.tenant_id is null
+        or (${n.kind}<>'billing_due' and t.status='trial' and (b.tenant_id is null or b.state='canceled')
           and date_trunc('milliseconds',t.trial_ends_at)=${n.event_at}
           and (t.trial_ends_at>now())=${n.kind==='trial_ending'}))
       on conflict (tenant_id,kind,event_at) do update set attempts=billing_notices.attempts+1,last_attempt=now()
