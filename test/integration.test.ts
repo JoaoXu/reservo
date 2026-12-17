@@ -4893,6 +4893,9 @@ test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scop
     assert.match((await page()).text,/billing\/portal/);
     assert.ok((await post('portal',{customer:'cus_foreign'})).text.includes('content="0;url=https://billing.stripe.com/p/session/fake"'));
     Object.assign(config,{checkoutPaused:false});
+    status='canceled'; await page();
+    assert.equal(await canBook(),true,'cancellation after arrears requires manual review');
+    await sql`update platform_subscriptions set state='past_due' where tenant_id=${tenantId}`;
     invoice='paid'; status='active'; await page();
     assert.equal((await tenantById(tenantId))!.status,'active');
     assert.equal(await canBook(),true,'paid plan reopens bookings');
@@ -4911,6 +4914,11 @@ test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scop
     await sql`update platform_subscriptions set checkout_id=null,accepted_at=now()-interval '62 minutes' where tenant_id=${tenantId}`;
     await jobBilling();
     assert.equal(await canBook(),false,'abandoned checkout with no URL remains restricted');
+    await sql`update platform_subscriptions set overdue_since=now() where tenant_id=${tenantId}`;
+    assert.ok((await post("checkout",standard)).text.includes(checkout));
+    assert.equal(await canBook(),true,"pending recovery preserves manual review");
+    await page();
+    assert.equal(await canBook(),true,"abandoned recovery preserves manual review");
     assert.match((await page()).text,/name="offer" value="canceled"/);
   } finally {
     globalThis.fetch=realFetch;

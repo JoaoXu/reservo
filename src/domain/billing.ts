@@ -31,6 +31,7 @@ interface Session {
 }
 interface Subscription {
   id: string; customer: string; status: string; metadata: { tenant_id: string; attempt: string };
+  cancellation_details?: { reason?: string | null } | null;
   cancel_at: number | null; cancel_at_period_end: boolean; current_period_end?: number;
   trial_end: number | null;
   latest_invoice: { id: string; amount_paid: number; status: string; customer: string; currency: string } | null;
@@ -67,9 +68,9 @@ export async function startCheckout(id: string, user: string, email: string, for
     const name = String(form.fiscalName ?? '').trim();
     if (vatMode === 'pt_article_53' && (!validNif(nif) || !name || name.length > 150)) throw Error('Invalid fiscal identity');
     if (state !== 'pending') {
-      await tx`delete from platform_subscriptions where tenant_id=${id} and state='canceled'`;
-      await tx`insert into platform_subscriptions (tenant_id,accepted_by,plan_id,price_cents,trial_end,state,vat_mode)
-        values (${id},${user},${plan.id},${plan.price_cents},${trialEnd},'pending',${vatMode})`;
+      const [prior] = await tx`delete from platform_subscriptions where tenant_id=${id} and state='canceled' returning overdue_since`;
+      await tx`insert into platform_subscriptions (tenant_id,accepted_by,plan_id,price_cents,trial_end,state,vat_mode,overdue_since)
+        values (${id},${user},${plan.id},${plan.price_cents},${trialEnd},'pending',${vatMode},${prior?.overdue_since ?? null})`;
       await tx`insert into audit_log (tenant_id,user_id,action,details)
         values (${id},${user},'billing.accept',${tx.json({vatMode,plan:plan.id, cents:plan.price_cents, trialEnd:trialEnd?.toISOString() ?? null})})`;
     }
@@ -116,7 +117,12 @@ async function expireCheckout(id: string, attempt: string, checkout: string | nu
     if (!tenant) return;
     const pending = tx`tenant_id=${id} and attempt=${attempt} and state='pending'
       and checkout_id is not distinct from ${checkout}::text`;
-    if (tenant.status==='trial' || (tenant.status==='suspended' && tenant.suspended_from==='trial')) {
+    const [row] = await tx`select overdue_since from platform_subscriptions where ${pending}`;
+    if (!row) return;
+    await tx`delete from billing_profiles where attempt=${attempt} and subscription_id is null
+      and not exists (select 1 from fiscal_documents where attempt=${attempt})`;
+    const trial = tenant.status==='trial' || (tenant.status==='suspended' && tenant.suspended_from==='trial');
+    if (trial && !row.overdue_since) {
       await tx`delete from platform_subscriptions where ${pending}`;
     } else {
       await tx`update platform_subscriptions set state='canceled',checkout_id=null where ${pending}`;
@@ -160,12 +166,17 @@ export async function refreshBilling(id: string): Promise<string | null> {
     case 'incomplete': state = 'processing'; break;
     default: throw Error('Unsupported subscription state');
   }
+  // The provider may end a subscription after failed collection. Keep the
+  // original notice clock and leave access decisions to manual review.
+  const arrears = state==='past_due' || (state==='canceled' && (r.state==='past_due' ||
+    ['payment_failed','payment_disputed'].includes(s.cancellation_details?.reason ?? '') ||
+    invoice?.status==='open' || invoice?.status==='uncollectible'));
   const end = s.cancel_at || (s.cancel_at_period_end && (item.current_period_end || s.current_period_end));
   await sql.begin(async tx => {
     await tx`select id from tenants where id=${id} for update`;
     const updated = await tx`update platform_subscriptions set state=${state}, customer_id=${customer},
       subscription_id=${sub}, checked_at=now(), cancel_at=${end ? new Date(end*1000) : null},
-      overdue_since=case when ${state}='past_due' then coalesce(overdue_since,now()) else null end
+      overdue_since=case when ${arrears} then coalesce(overdue_since,now()) else null end
       where attempt=${r.attempt} and state=${r.state}`;
     if (updated.count && r.vat_mode === 'pt_article_53') {
       await tx`update billing_profiles set customer_id=${customer}, subscription_id=${sub} where attempt=${r.attempt}`;
@@ -200,8 +211,8 @@ function trialOffer(en: boolean): string {
       ? 'To subscribe, open Plan in your dashboard and choose a payment method on Stripe. Review the first payment date before confirming. The plan renews monthly until you cancel. Nothing is charged without your confirmation.'
       : 'Para subscrever, abra Plano no painel e escolha a forma de pagamento na Stripe. Confira a data da primeira cobrança antes de confirmar. O plano renova-se mensalmente até cancelar. Sem a sua confirmação, não há cobrança.';
   const warning = en
-    ? 'Without a subscription, your account may be suspended once the trial ends.'
-    : 'Sem subscrição, a conta pode ser suspensa após o fim do período experimental.';
+    ? 'Without a subscription, new bookings pause when your trial ends. You can still manage existing appointments and subscribe in the dashboard. Your account may be suspended later.'
+    : 'Sem subscrição, as novas marcações ficam em pausa no fim do período experimental. Pode continuar a gerir as marcações existentes e subscrever no painel. Mais tarde, a conta pode ser suspensa.';
   return [terms, action, warning].join('\n\n');
 }
 
@@ -234,7 +245,7 @@ export async function jobBilling() {
       from tenants t left join platform_subscriptions b on b.tenant_id=t.id
       join lateral (select email,locale from users where tenant_id=t.id and role='owner' order by created_at limit 1) u on true
       where t.status in ('trial','active') and t.email_verified_at is not null and
-        ((t.status='trial' and (b.tenant_id is null or b.state='canceled') and t.trial_ends_at between now()-interval '1 day' and now()+interval '3 days')
+        ((t.status='trial' and b.overdue_since is null and (b.tenant_id is null or b.state='canceled') and t.trial_ends_at between now()-interval '1 day' and now()+interval '3 days')
         or (b.state='past_due' and b.checked_at > now()-interval '10 minutes'))
     ) select d.* from due d left join billing_notices n on n.tenant_id=d.id and n.kind=d.kind and n.event_at=d.event_at
       where n.sent_at is null and (n.attempts is null or (n.attempts<3 and n.last_attempt < now()-interval '1 hour'))

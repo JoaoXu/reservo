@@ -146,6 +146,8 @@ test('€29 subscription: stale trial, checkout retry, first payment and renewal
   assert.equal((await subscriptionReviews(id))[0]?.reason,'past_due');
   assert.equal((await subscriptionReviews(id))[0]?.sent_at,null);
   await sql`update platform_subscriptions set state='canceled' where tenant_id=${id}`;
+  assert.equal((await subscriptionReviews(id))[0]?.reason,'past_due');
+  await sql`update platform_subscriptions set overdue_since=null where tenant_id=${id}`;
   assert.equal((await subscriptionReviews(id))[0]?.reason,'canceled');
   await sql`update tenants set status='suspended' where id=${id}`;
   assert.equal((await subscriptionReviews(id)).length,0);
