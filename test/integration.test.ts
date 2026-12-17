@@ -1853,6 +1853,8 @@ test('sign-up: addresses, limits, email confirmation, sign-in links, assisted si
   assert.equal((await call('POST','/api/bookings',{host:assistedHost,form:{}})).status,404);
   const ownerPage = await call('GET','/admin',{host:assistedHost,cookie:ownerCookie});
   assert.match(ownerPage.text,/Aceito os termos e o acordo/);
+  assert.doesNotMatch(ownerPage.text,/class="adm-nav"/);
+  assert.equal((await call('POST','/admin/media/upload',{host:assistedHost,cookie:ownerCookie,form:{}})).status,403);
   const consent = formValues(ownerPage.text,'/admin/legal');
   assert.equal((await call('POST','/admin/bookings/new',{host:assistedHost,cookie:ownerCookie,form:consent})).status,403);
   assert.equal((await call('POST','/admin/legal',{host:assistedHost,cookie:ownerCookie,form:consent})).status,303);

@@ -21,9 +21,27 @@ export function requireAdmin(h: Handler): Handler {
     }
     if (awaitingOwner(ctx.tenant!) && !['/admin/legal', '/admin/dpa', '/admin/logout'].includes(ctx.path)) {
       if (ctx.method === 'POST') throw new HttpError(403, tr(ctx.locale, 'Falta a aceitação do responsável.', 'Owner acceptance is required.'));
-      const title = tr(ctx.locale, 'Ativar o site', 'Activate your site');
-      return htmlReply(adminPage(ctx, { title, body: html`<h1>${title}</h1>
-        <p>${tr(ctx.locale, 'O site e as marcações ficam disponíveis quando o responsável aceitar os documentos acima.', 'The website and bookings become available when the owner accepts the documents above.')}</p>` }));
+      const { TERMS_VERSION, DPA_VERSION } = await import('../../domain/legal.ts');
+      const l = ctx.locale;
+      const title = tr(l, 'Ativar o site', 'Activate your site');
+      const base = platformBaseUrl();
+      return platformPage(ctx, {
+        title, wizard: true, noindex: true, home: base, languageSwitch: html``,
+        nav: html`<form method="post" action="/admin/logout">${csrfField(ctx)}<button type="submit" class="linklike">${tr(l,'Sair','Sign out')}</button></form>`,
+        body: html`<section class="account-entry">
+          <h1 class="mc-h1">${title}</h1>
+          <strong>${ctx.tenant!.name}</strong>
+          ${ctx.session.role === 'owner' && !ctx.session.impersonatedBy ? html`
+            <p>${tr(l, 'Leia os dois documentos antes de aceitar. Ao aceitar, publica o site e começa a receber marcações.', 'Review both documents before accepting. Accepting publishes your website and opens it for bookings.')}</p>
+            <a href="${base}/termos" target="_blank" rel="noopener">${tr(l,'Termos de serviço','Terms of service')} ↗</a>
+            <a href="${base}/dpa" target="_blank" rel="noopener">${tr(l,'Acordo de tratamento de dados','Data processing agreement')} ↗</a>
+            <form method="post" action="/admin/legal">${csrfField(ctx)}
+              <input type="hidden" name="terms" value="${TERMS_VERSION}">
+              <input type="hidden" name="dpa" value="${DPA_VERSION}">
+              <button type="submit" class="mc-btn">${tr(l,'Aceito os termos e o acordo','I accept the terms and the agreement')}</button>
+            </form>` : html`<p>${tr(l,'Só o responsável pelo negócio pode ativar o site.', 'Only the business owner can activate this site.')}</p>`}
+        </section>`,
+      });
     }
     return h(ctx);
   };

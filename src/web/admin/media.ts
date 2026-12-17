@@ -1,6 +1,7 @@
 // The image library: upload (shrunk in the browser when JavaScript runs,
 // processed again on the server), describe, browse, delete. Owner only. Also
 // the picker used by the website and team forms, which can upload in place.
+import { awaitingOwner } from '../../domain/tenants.ts';
 import { extname } from 'node:path';
 import { html, type SafeHtml } from '../../lib/html.ts';
 import { IMAGE_ACCEPT, ImageError, looksHeic } from '../../lib/images.ts';
@@ -24,7 +25,7 @@ export function ownerUpload(h: Handler): Handler {
     const l = ctx.locale;
     if (!ctx.session) throw new HttpError(401, tr(l, 'Inicie sessão outra vez.', 'Please sign in again.'));
     checkSameOrigin(ctx);
-    if (ctx.session.role !== 'owner') throw new HttpError(403, tr(l, 'Só o responsável pode alterar isto.', 'Only the owner can change this.'));
+    if (ctx.session.role !== 'owner' || awaitingOwner(ctx.tenant!)) throw new HttpError(403, tr(l, 'Só o responsável pode alterar isto.', 'Only the owner can change this.'));
     return h(ctx);
   };
 }
