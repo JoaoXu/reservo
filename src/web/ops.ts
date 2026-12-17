@@ -15,7 +15,8 @@ import {
 } from '../domain/ops.ts';
 import { DIRECTION_INFO, directionOf } from '../domain/design.ts';
 import { tenantBaseUrl } from '../domain/tenants.ts';
-import { platformPage, startAssisted, termsText } from './signup.ts';
+import { noticeReport, noticeDate, noticeCopy } from '../domain/terms-notice.ts';
+import { platformPage, startAssisted, proposedTerms } from './signup.ts';
 import { tr } from './admin/layout.ts';
 
 import { renderMarkdown } from '../lib/markdown.ts';
@@ -180,17 +181,29 @@ export async function opsRetryVerification(ctx: Ctx, f: Founder): Promise<Reply>
 }
 
 // Internal comparison only. Retire this proposal when the underlying version changes.
-export function opsTermsPreview(ctx: Ctx, f: Founder): Reply {
+export async function opsTermsPreview(ctx: Ctx, f: Founder): Promise<Reply> {
   const l = ctx.locale;
   const title = tr(l, 'Proposta de alteração aos termos', 'Proposed terms update');
-  const current = termsText();
-  const clause = /^\*\*2\.2\*\* .+$/m;
-  if (TERMS_VERSION !== 'termos-2026-12-13' || !clause.test(current)) throw new HttpError(404, tr(l,'Proposta indisponível.', 'Proposal unavailable.'));
-  const proposed = current.replace(clause, '**2.2** Se criar o site por conta própria, confirme o email com o código de seis algarismos que enviamos por email ou use uma conta Google com email verificado. Se prepararmos o site consigo, confirme o email através da ligação de boas-vindas e ative o site no painel. Se o email continuar por confirmar, enviamos um aviso a partir do 10.º dia. A conta pode ser suspensa a partir do 14.º dia, mas só depois de decorridas 96 horas desde o envio do aviso e de terminado qualquer prazo adicional concedido.');
+  const proposed = proposedTerms();
+  const report = await noticeReport();
+  const date = noticeDate();
+  const pending = report.filter(t=>!t.eligible || !t.posted || t.mail!=='accepted');
   return opsPage(ctx, f, { title, body: html`<article class="prose legal">
     <h1>${title}</h1>
-    <p>${tr(l,'Pré-visualização interna de 17/12/2026. Apenas a secção 2.2 muda. Ainda não há data de entrada em vigor.',
+    <p>${date ? noticeCopy(date,l==='en').subject : tr(l,'Pré-visualização interna de 17/12/2026. Apenas a secção 2.2 muda. Ainda não há data de entrada em vigor.',
       'Internal preview dated 17 December 2026. Only section 2.2 changes. No effective date has been set.')}</p>
+    <details class="panel">
+      <summary>${tr(l,'Avisos aos negócios','Business notices')} · ${report.length}</summary>
+      <p>${date && config.noticeDispatch ? tr(l,'Envio autorizado.','Dispatch enabled.') : tr(l,'Envio desativado.','Dispatch disabled.')}</p>
+      <p>${tr(l,'O painel regista a publicação. Confirme a entrega de cada email na Brevo antes de alterar os termos.',
+        'Dashboard status records publication. Verify each delivery in Brevo before changing the terms.')}</p>
+      <p>${tr(l,'Por resolver','Outstanding')} · ${pending.length}</p>
+      <ul>${report.map(t=>html`<li><a href="/ops/negocios/${t.id}">${t.name}</a> · ${!t.eligible ? tr(l,'Verificar conta','Check account')
+        : !date ? tr(l,'Aguarda data','Awaiting date')
+        : t.late ? tr(l,'Prazo insuficiente','Insufficient notice')
+        : t.posted ? tr(l,'Publicado no painel','Posted on dashboard') : tr(l,'Por publicar','Awaiting publication')}
+        ${t.mail ? tr(l,t.mail==='accepted'?' · Email aceite pela Brevo':' · Verificar envio',t.mail==='accepted'?' · Email accepted by Brevo':' · Check delivery'):''}</li>`)}</ul>
+    </details>
     <p><a href="/termos">${tr(l,'Consultar os termos em vigor','Read the current terms')}</a> · ${TERMS_VERSION}</p>
     ${renderMarkdown(proposed)}</article>` });
 }

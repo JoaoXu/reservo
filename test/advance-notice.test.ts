@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+
+process.env.DATABASE_URL ??= 'postgres://postgres@127.0.0.1:5432/reservo_test';
+const { config } = await import('../src/config.ts');
+const { sql, closeDb } = await import('../src/db.ts');
+const { migrate } = await import('../scripts/migrate.ts');
+const { jobTermsNotices, noticeReport, dashboardNotice, noticeDate, proposalBase } = await import('../src/domain/terms-notice.ts');
+
+test('advance terms notices are gated, deduplicated and scoped to the current owner', async t => {
+  t.after(closeDb);
+  assert.ok(!config.isProd && ['localhost','127.0.0.1','[::1]'].includes(new URL(config.databaseUrl).hostname));
+  await migrate();
+  const ids:string[] = [];
+  const original = globalThis.fetch;
+  const messages:string[]=[];
+  let status=201;
+  globalThis.fetch=async (_,init)=>{
+    messages.push(JSON.parse(String(init?.body)).textContent);
+    return new Response(null,{status});
+  };
+  async function business(locale:string,status:string) {
+    const id=randomUUID();
+    ids.push(id);
+    await sql`insert into tenants(id,name,slug,terms_version,status,email_verified_at)
+      values (${id},'Salon',${'qa-'+id},${proposalBase},${status},now())`;
+    const [u]=await sql`insert into users(tenant_id,email,name,password_hash,locale) values
+      (${id},'owner@example.invalid','Owner','disabled',${locale}) returning id`;
+    return {id,userId:u.id};
+  }
+  try {
+    assert.equal((await noticeReport()).filter(t=>t.eligible).length,0,'requires disposable test database');
+    Object.assign(config,{noticeDate:'2099-02-31',contactEmail:'help@example.invalid',noticeDispatch:false});
+    Object.assign(config.notify,{emailProvider:'brevo',brevoApiKey:'fixture'});
+    assert.equal(noticeDate(),null);
+    const pt=await business('pt','active');
+    await business('pt','demo');
+    await business('pt','suspended');
+    const date='2099-05-01';
+    Object.assign(config,{noticeDate:date});
+    assert.equal(await jobTermsNotices(),0);
+    assert.equal(await dashboardNotice(pt.id,pt.userId),undefined);
+    Object.assign(config,{noticeDispatch:true});
+    await Promise.all([jobTermsNotices(),jobTermsNotices()]);
+    assert.equal(messages.length,1);
+    assert.match(messages[0],/cancelar sem custos/);
+    assert.match(messages[0],/termos\/proposta-2026-12-17/);
+    assert.equal(await dashboardNotice(pt.id,pt.userId),date);
+    const en=await business('en','trial');
+    assert.equal(await dashboardNotice(pt.id,en.userId),undefined);
+    status=429;
+    assert.equal(await jobTermsNotices(),0);
+    assert.match(messages[1],/cancel at no cost/);
+    assert.equal(await dashboardNotice(en.id,en.userId),date);
+    await jobTermsNotices();
+    assert.equal(messages.length,2);
+    await sql`update notifications set created_at=now()-interval '2 hours' where tenant_id=${en.id}`;
+    status=503;
+    await jobTermsNotices();
+    await sql`update notifications set created_at=now()-interval '2 hours' where tenant_id=${en.id}`;
+    await jobTermsNotices();
+    assert.equal(messages.length,3,'no replay after an ambiguous response');
+    await sql`update users set email='new@example.invalid' where id=${pt.userId}`;
+    assert.equal(await dashboardNotice(pt.id,pt.userId),undefined);
+    assert.equal((await noticeReport()).find(r=>r.id===pt.id)?.posted,false);
+    Object.assign(config,{noticeDate:new Date(Date.now()+29*86400000).toISOString().slice(0,10)});
+    assert.equal(await jobTermsNotices(),0);
+    assert.equal(messages.length,3);
+    assert.equal((await sql`select terms_version from tenants where id=${pt.id}`)[0].terms_version,proposalBase);
+  } finally {
+    globalThis.fetch=original;
+    if (ids.length) await sql`delete from tenants where id in ${sql(ids)}`;
+  }
+});

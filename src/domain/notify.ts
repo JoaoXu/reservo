@@ -31,7 +31,7 @@ interface Outgoing {
 
 type Delivery = 'accepted' | 'failed' | 'skipped';
 
-async function deliver(m: Outgoing, reservation?: { id: string; deadline: Date }): Promise<Delivery> {
+async function deliver(m: Outgoing, reservation?: { id: string; deadline?: Date }): Promise<Delivery> {
   const offline = m.channel === 'email' ? config.notify.emailProvider === 'log'
     : m.channel === 'sms' ? config.notify.smsProvider === 'log' : config.notify.whatsappProvider === 'log' || !m.waTemplate;
   // Persist the attempt before dispatch. If the provider accepts and the
@@ -60,11 +60,11 @@ async function deliver(m: Outgoing, reservation?: { id: string; deadline: Date }
   } else if (!config.isProd && offline) {
     log.info('notification (not sent)', { channel: m.channel, to: maskRecipient(m.to), text: m.text });
   }
-  if (reservation && status === 'accepted') {
+  if (reservation?.deadline && status === 'accepted') {
     // Commit both markers together. An interrupted write leaves an uncertain attempt on hold.
     await sql.begin(async tx => {
       await tx`update tenants set verify_warned_at=now(),
-        verify_grace_until=greatest(verify_grace_until,${reservation.deadline})
+        verify_grace_until=greatest(verify_grace_until,${reservation.deadline!})
         where id=${m.tenant.id} and email_verified_at is null and verify_warned_at is null`;
       await tx`update notifications set status='accepted' where id=${attempt.id}`;
     });
@@ -86,6 +86,10 @@ function platformSender(id: string): Tenant {
  */
 export async function emailAccount(t: { id: string }, to: string, template: string, subject: string, text: string): Promise<Delivery> {
   return deliver({ tenant: platformSender(t.id), bookingId: null, template, channel: 'email', to, subject, text });
+}
+
+export function deliverTermsNotice(id: string, attempt: string, template: string, to: string, subject: string, text: string) {
+  return deliver({ tenant: platformSender(id), bookingId: null, channel: 'email', template, to, subject, text }, { id: attempt });
 }
 
 // Reserve under the tenant row lock, then release it before the network call.
@@ -206,7 +210,7 @@ async function sendEmail(m: Outgoing): Promise<void> {
     subject: m.subject,
     textContent: m.text,
     htmlContent: htmlBody,
-  }, m.template !== 'verify_reminder');
+  }, m.template !== 'verify_reminder' && !m.template.startsWith('terms_notice:'));
 }
 
 async function sendSms(m: Outgoing): Promise<void> {

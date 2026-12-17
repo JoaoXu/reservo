@@ -24,7 +24,7 @@ import {
   tokenSignIn, tokenSignInPage,
 } from './web/admin/auth.ts';
 import {
-  dpaPage, signupPreview, signupResume, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
+  dpaPage, signupPreview, signupResume, signupSave, signupSlugCheck, signupStart, signupStep, proposedTermsPage, termsPage, verifyEmail,
 } from './web/signup.ts';
 import { platformPrivacy } from './web/platform-privacy.ts';
 import { recoveryPage, recoverySubmit } from './web/recovery.ts';
@@ -94,6 +94,7 @@ const signup = new Router()
   .get('/verificar/:token', verifyEmail)
   .get('/privacidade', platformPrivacy)
   .get('/termos', termsPage)
+  .get('/termos/proposta-2026-12-17', proposedTermsPage)
   .get('/robots.txt', platformRobotsTxt)
   .get('/sitemap.xml', platformSitemapXml)
   .get('/_design', designGallery)

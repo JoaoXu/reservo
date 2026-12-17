@@ -1,3 +1,4 @@
+import { jobTermsNotices } from './terms-notice.ts';
 // Background jobs. Each job takes a Postgres advisory lock, so any number of
 // app replicas (or a scheduler hitting /internal/cron) can run them safely:
 // only one instance works at a time, the others skip.
@@ -178,6 +179,7 @@ export async function runJobs(): Promise<Record<string, number | boolean>> {
     lastHousekeeping = Date.now();
     out.housekeeping = await withLock(4, jobHousekeeping);
   }
+  if (config.noticeDispatch) out.termsNotices = await withLock(8,jobTermsNotices);
   return out;
 }
 

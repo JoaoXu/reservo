@@ -1,3 +1,4 @@
+import { noticeDate, noticeCopy, proposalBase } from '../domain/terms-notice.ts';
 // The sign-up and the other platform pages (the platform's own domain, not a
 // business's): /criar, /entrar (sign-in links by email), /verificar/:token
 // (confirm the email), /termos and /dpa.
@@ -1307,6 +1308,24 @@ export const dpaText = (): string => fillLegal(DPA_SOURCE);
 
 const legalDate = (l: string, iso: string): string =>
   new Intl.DateTimeFormat(l === 'en' ? 'en-GB' : 'pt-PT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
+
+export function proposedTerms(): string {
+  const current = termsText();
+  const clause = /^\*\*2\.2\*\* .+$/m;
+  if (TERMS_VERSION !== proposalBase || !clause.test(current)) throw new HttpError(404, 'Unavailable');
+  return current.replace(clause, '**2.2** Se criar o site por conta própria, confirme o email com o código de seis algarismos que enviamos por email ou use uma conta Google com email verificado. Se prepararmos o site consigo, confirme o email através da ligação de boas-vindas e ative o site no painel. Se o email continuar por confirmar, enviamos um aviso a partir do 10.º dia. A conta pode ser suspensa a partir do 14.º dia, mas só depois de decorridas 96 horas desde o envio do aviso e de terminado qualquer prazo adicional concedido.');
+}
+
+export function proposedTermsPage(ctx: Ctx): Reply {
+  const date = noticeDate();
+  if (!date) throw new HttpError(404, 'Unavailable');
+  const copy = noticeCopy(date, ctx.locale==='en');
+  return platformPage(ctx, {title:copy.subject,noindex:true,body:html`<article class="prose legal">
+    <h1>${copy.subject}</h1><p>${copy.summary}</p>
+    <p><a href="${copy.current}">${tr(ctx.locale,'Termos em vigor','Current terms')}</a></p>
+    <p>${copy.cancel} <a href="mailto:${copy.contact}">${copy.contact}</a>.</p>
+    ${renderMarkdown(proposedTerms())}</article>`});
+}
 
 export function termsPage(ctx: Ctx): Reply {
   const l = ctx.locale;
