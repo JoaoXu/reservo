@@ -44,7 +44,11 @@ BILL-02/R1 · Claude Code Fable Medium · returned · c4dd933 → 2711e33 · See
 
 **LEGAL-01 · P1 · Engineering safeguards deployed, notice outstanding · Astra**
 
-See [proposed wording and transition](docs/legal-access-review.md). Annex I address corrected with a new DPA version. Terms unchanged. Warning recovery in c61e22a. Notice controls staged in 53b2076, disabled. No notices or terms activation. [Preflight](REVIEW.md) found six legacy draft records excluded from notice, including one ongoing trial. Review individually before publication.
+LEGAL-01/R7 · Astra · 5a29093 · Six internal tests reviewed in production. Zero unresolved legacy records at verification. Recheck for changes before publication.
+
+LEGAL-01/R8 · Claude Code Fable Medium · returned · 20eb193 → 5a29093 · [Review limits](REVIEW.md).
+
+See [proposed wording and transition](docs/legal-access-review.md). Annex I address corrected with a new DPA version. Terms unchanged. Warning recovery in c61e22a. Notice controls staged in 53b2076, disabled. No notices or terms activation. [Review](REVIEW.md) resolved the six internal tests for this proposal. Five other businesses await notice.
 
 LEGAL-01/R1 · Claude Code · returned · dc8ef10 → local candidate · assisted handoff and rollback fixes at 534f512.
 

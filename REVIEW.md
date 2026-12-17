@@ -4,6 +4,12 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## LEGAL-01/R7–R8 · 17 December 2026 · 5a29093
+
+Claude Code Fable Medium static review found no blocker. Confirmed no marker use in eligibility or dispatch. Status and timestamp changes can reopen review. Customer or staff edits alone are not detected. Verify control before publication. Astra inspected the diff and tested typecheck and all 177 tests on disposable PostgreSQL. Local synthetic founder views at 375/390/1280/1440 PT and EN showed the label and correct pending count. No production founder session used.
+
+From 80ac525 to ECS 53, no migration or environment change. Stable with one running task matching ECR 801e6fa06fe60a23f9fdbef0080b2ad93291761ef04df5d3a2953facc9deb58a. Four HTTP smoke checks passed. Live anonymous WebKit PT and Chromium EN redirected to founder login, public proposal 404 and current terms 200. Separate production read confirmed six reviewed, zero unresolved legacy records, five eligible, zero posted. All five past bookings retained, five suspended and one trial unchanged. Rollback 80ac525 ignores audit markers. Revoke a decision by superseding its audit entry per the [guide](docs/legal-access-review.md).
+
 ## BILL-03 and LEGAL-01 · 17 December 2026 · Astra self-check
 
 Hosted sandbox recovery and repeat activation passed on app 80ac525. See [journey](PROGRESS.md). Focused test, typecheck, 177/177 tests on isolated PostgreSQL and diff checks passed. Only test and evidence files changed. No runtime release or independent review for this verification pass.

@@ -43,6 +43,12 @@ For unresolved attempts older than ten minutes, check the founder dashboard and 
 
 For new assisted businesses, the founder prepares the site. The owner activates it in the dashboard. The trial clock still starts at creation. Do not start assisted handoffs during the transition from an older image. Before reverting to a build without activation checks, count unaccepted assisted tenants and active assisted drafts. If any exist, retain the guard and roll forward with a fix. An older image would expose those sites. Never clear historical acceptance records automatically.
 
+## Internal test records · LEGAL-01/R7
+
+Only the founder report for this proposal distinguishes reviewed November draft fixtures from accounts needing investigation. The underlying notice eligibility rules remain unchanged. A reviewed test is neither a delivery nor an acceptance. No owner address is stored in the audit decision. Never apply this classification to unverified users or dormant businesses merely because they look inactive.
+
+The latest `ops.terms_test_20261217` audit entry must match the current owner, email, tenant, status, draft version, tenant update timestamp and booking count. Verification, a Stripe connection, payments, a platform subscription, upcoming appointments or current notice history also prevent that label. A change such as automatic suspension can therefore bring a test record back for review. Investigate again before relying on it. The snapshot does not track unrelated customer or staff edits. Recheck actual control and use before publishing. To revoke a decision append a new entry under the same action with the operator and reason and no snapshot. Preserve the earlier entry.
+
 ## Staged notice controls · 53b2076
 
 Keep both variables absent unless publishing and sending are explicitly approved. No version switch is automated. The founder preview shows non-demo businesses and outstanding evidence without exposing recipient addresses.

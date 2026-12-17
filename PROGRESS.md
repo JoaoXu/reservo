@@ -4,6 +4,10 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-17 · LEGAL-01/R7 · Astra · 5a29093
+
+Preflight found six owner-confirmed November test records, five suspended and one trial. Four historical bookings on one suspended site, one on another, none on the other four. No future bookings, open sessions, Stripe connections, payments, refunds or custom domains. Rechecked the reviewed set and guards in a serializable transaction. Appended six proposal-specific audit entries only. Production report returned six reviewed, zero legacy exceptions, five eligible and zero posted. Review again on a mismatch. See [revocation and limits](docs/legal-access-review.md).
+
 ## 2026-12-17 · BILL-03 · Astra · f78eafa, app 80ac525
 
 Disposable PostgreSQL, synthetic expired trial, Chromium in English and Stripe CLI sandbox transport. Confirmed no booking form before payment. Submitted the local owner Plan form and the hosted card form. Return to Plan showed active, the public booking form reappeared and the hosted portal displayed the €29 amount. Ended the test subscription.
