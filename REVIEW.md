@@ -1,5 +1,13 @@
 # Independent review
 
+## 17 December 2026 · Production release 7b846bb
+
+Applied migrations 027 and 028 and deployed ECS revision 37. The web role gained read access to two Google credential entries. Billing remains paused and fiscal issuance is off. AWS reported a completed rollout and all four release smoke checks returned 200.
+
+Typecheck and 166 tests passed. Checked PT mobile and EN desktop on live sign-in, signup and privacy with no axe findings in the selected WCAG checks, browser errors or failed resources. Verified redirect parameters and invalid state rejection on all three hosts. Completed real Google sign-in to a test dashboard and logout, Google signup to step two and email verification to step two via an owner-controlled mailbox. No site published. Two test drafts expire automatically.
+
+Google Auth Platform remains in Testing with basic identity scopes. Review branding before public promotion. Section 2.2 of the terms still describes link confirmation. Align that wording in the next versioned terms update. The new bilingual privacy notice has not received legal review.
+
 ## 17 December 2026 · Account access, local only
 
 Previously an unverified email could reach publication. The first message carried the draft credential. Self-service now requires email proof before business details, and publishing checks the stored proof and locks the draft. Existing unfinished drafts must confirm before continuing. Assisted signup keeps its founder workflow.
