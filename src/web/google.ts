@@ -142,12 +142,13 @@ async function enter(ctx: Ctx, email: string, password?: string, clear?: string)
   }
   const links = await dashboardLinks(users, password !== undefined);
   if (password && !links.length) return signInPage(ctx, false, true);
-  const title = users.length ? tr(l,'Abrir o painel','Open dashboard') : tr(l,'Ainda não há nenhum negócio','No business found');
+  const title = users.length ? tr(l,'Boas-vindas','Welcome back') : tr(l,'Ainda não há nenhum negócio','No business found');
   return platformPage(ctx,{title,wizard:true,noindex:true,languageSwitch:html``,nav:html``,
     headers:{'referrer-policy':'no-referrer',...(clear ? {'set-cookie':clear} : {})},
-    body:html`<section class="account-entry"><h1 class="mc-h1">${title}</h1>
-    ${users.length ? links : html`<p>${tr(l,'Ainda não publicou um site com este email. Se tem um rascunho, use o link que recebeu por email.','There’s no published site for this email yet. To resume a draft, use the link in your inbox.')}</p><a class="mc-btn" href="/criar">${tr(l,'Criar o meu site','Create my site')}</a>`}
-    <a href="/entrar">${tr(l,'Usar outra conta','Use a different account')}</a></section>`});
+    body:html`<section class="${users.length ? 'account-entry business-picker' : 'account-entry'}"><h1 class="mc-h1">${title}</h1>
+    ${users.length ? html`<p>${users.length === 1 ? tr(l,'Abra o painel do seu negócio.','Open your business dashboard.') : tr(l,'Escolha o negócio que quer abrir.','Choose a business to open.')}</p>
+    <div class="business-list">${links}</div>` : html`<p>${tr(l,'Ainda não publicou um site com este email. Se tem um rascunho, use o link que recebeu por email.','There’s no published site for this email yet. To resume a draft, use the link in your inbox.')}</p><a class="mc-btn" href="/criar">${tr(l,'Criar o meu site','Create my site')}</a>`}
+    <a class="switch-account" href="/entrar">${tr(l,'Usar outra conta','Use a different account')}</a></section>`});
 }
 
 async function dashboardLinks(users: Awaited<ReturnType<typeof businesses>>, recheckPassword = false) {
@@ -160,7 +161,12 @@ async function dashboardLinks(users: Awaited<ReturnType<typeof businesses>>, rec
     }) : await createToken(u.tenant_id, u.id, 'login', 120);
     if (!token) return null;
     const base = tenantBaseUrl({slug:u.slug,primary_domain:null});
-    return html`<a class="mc-btn" href="${base}/admin/entrar/${token}">${u.name} →</a>`;
+    const initial = ([...u.name.trim()][0] ?? '').toLocaleUpperCase('pt');
+    return html`<a class="business-row" href="${base}/admin/entrar/${token}">
+      <span class="business-mark" aria-hidden="true">${initial}</span>
+      <span class="business-info"><strong>${u.name}</strong> <small>${new URL(base).host}</small></span>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </a>`;
   }));
   return links.filter(link => link !== null);
 }
@@ -180,10 +186,10 @@ export async function afterSignupProof(ctx: Ctx, email: string, token: string, c
   const page = platformPage(ctx, { title, wizard: true, noindex: true, nav: html``, languageSwitch: html``,
     // Preserve Origin on the same-site form POST without leaking a callback query.
     headers: { 'referrer-policy': 'origin' },
-    body: html`<section class="account-entry">
+    body: html`<section class="account-entry business-picker">
       <h1 class="mc-h1">${title}</h1>
       <p>${tr(l,'Este email já tem acesso ao painel. Escolha um negócio ou crie outro site.','This email already has dashboard access. Choose a business or create another site.')}</p>
-      ${await dashboardLinks(users)}
+      <div class="business-list">${await dashboardLinks(users)}</div>
       <form method="post" action="/criar/1">
         <input type="hidden" name="action" value="another">
         <button class="mc-btn mc-btn-secondary" type="submit">${tr(l,'Criar outro site','Create another site')}</button>

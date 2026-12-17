@@ -1,5 +1,9 @@
 # Independent review
 
+## 17 December 2026 · Dashboard chooser, local
+
+Checked the sign-in and returning signup screens in Chromium 1440 EN and WebKit 375 PT. Verified keyboard access to the account switch and Enter through to the demo dashboard. Exercised long names using extra synthetic rows in the browser for layout only. No horizontal overflow or axe findings on the tested main regions. Typecheck and all 168 tests passed.
+
 ## 17 December 2026 · Production release 0dd5621
 
 ECS revision 38 completed with one healthy task. All four release smoke checks returned 200. No migrations or changes to terms, billing or issuance. Previous image 7b846bb remains available for rollback.
