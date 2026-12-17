@@ -133,3 +133,12 @@ This does not recover a finalization, delivery or ambiguous create. Inspect the 
 For `earlier_draft`, `future_date` or `unknown_preflight`, keep issuance paused. Use the existing document ID. Inspect all earlier drafts in that series in sequence, verify the Lisbon issue date and reconcile with the original Stripe source. Never finalize test documents to clear a warning. The founder deleted the two internal drafts and a live read showed zero documents on 17 December. Resolve test drafts separately before processing genuine payments. Check the provider response for each document, including linked credits. Both warning flags must be explicitly false.
 
 If the worker already attempted finalization, reconcile the provider status first, including any `check_final_*` hold. Only after manual confirmation that the original document is still a draft, both flags are false and all identity, amount and date checks pass, restore that one reviewed row to draft with its original document ID and reference, preserving attempt history. Do not requeue a batch. Resume in order and verify each outcome before processing the next. If already issued, reconcile it without creating or finalizing a replacement.
+
+## Subscription access review
+
+Use the subscriptions list in /ops and the individual business record. Each entry is a prompt for investigation. The last Stripe snapshot may be stale. Review upcoming appointments, outstanding refunds and the owner's ability to pay before changing access. Platform subscriptions are distinct from the salon's Connect payments.
+
+- For an expired trial, check for a completed or pending Checkout and any agreed extension.
+- For an ended plan, verify the paid period has elapsed and the business has no replacement subscription. Scheduled cancellation alone does not end access.
+- For arrears, verify the same invoice remains unpaid, confirm email delivery with Brevo and wait at least 15 days from verified delivery before considering suspension. When delivery is uncertain, keep access and investigate.
+- Existing manual suspension takes the dashboard, booking page and site offline. It prevents self-service recovery. Coordinate payment recovery and protect existing appointments before intervening. No automatic suspension or data deletion is part of this release.

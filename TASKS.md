@@ -28,9 +28,9 @@ FISC-01/R1 + R2 and ACCESS-03 · Claude Code Fable Medium · returned · 8021f77
 
 **BILL-01 · P1 · Hosted sandbox lifecycle passed · Astra**
 
-See [sandbox evidence](PROGRESS.md). Production portal settings checked and aligned. Verify a live portal session only for a genuine subscription. Repeat a single uninterrupted consent-to-Checkout journey using test keys for regression coverage.
+BILL-01/R1 · Claude Code Fable Medium · returned · 782b2e6 → b599822 · [Manual access review and fixes](REVIEW.md).
 
-Prove the current single plan from publication to conversion and renewal. Exercise 30-day no-card trial, notices, expiry, extension, portal, decline, late payment, replay and refunds with Stripe test mode. Verify displayed totals, entitlements and exactly one outcome per event. Preserve legacy agreements. Earlier sandbox evidence used older prices. No staging backlog at activation. Check [Terraform switch behaviour](deploy/aws/billing.tf) before any rollout.
+[One continuous browser journey](PROGRESS.md) covered hosted consent, first €29 charge, renewal, decline, recovery and end-of-period cancellation. Live portal and real fiscal reconciliation require a genuine subscriber. Keep access review manual. An ended subscription leaves bookings open, while current suspension also locks out payment recovery. Design owner recovery, customer booking continuity and verified arrears notice evidence before enforcing access automatically. [Runbook](deploy/aws/BILLING.md).
 
 **LEGAL-01 · P1 · Engineering safeguards deployed, notice outstanding · Astra**
 

@@ -4,6 +4,12 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-17 · BILL-01 · Astra · 4230ddd
+
+Disposable local PostgreSQL, synthetic verified trial and PT Chromium. From the actual Plan consent form, Stripe CLI transported app requests in test mode. Substituted a sandbox customer attached to a test clock for customer_email. No production key, card, invoice issuance or outbound customer email. Hosted Checkout returned to Marca-me on the same subscription. Trial end date matched. Checkout rounded remaining time down to 29 days. Initial charge €0, draft displayed as processing, first €29 paid, next €29 paid, following renewal declined with no new receipt. Corrected the payment method and paid that invoice via the sandbox API. For each of three paid invoices, used actual provider invoice payloads in locally signed events, replayed against the local webhook alongside polling. Six HTTP 200 responses and three waiting receipts. One consent. No webhook delivery through production tested.
+
+Opened Stripe portal from the dashboard, confirmed end-of-period cancellation and advanced beyond it. Both systems recorded cancellation. No extra charge observed. Public booking still opened after trial and cancellation. Deleted the sandbox test clock and its fixture. Hosted test started from an existing trial. The automated test covers separate 30-day provisioning and extension. PT WebKit 375 and EN Chromium 1440 local founder list and detail checks passed. Trial reminder tests cover concurrent jobs, VAT, price, Stripe instructions and paused enrollment.
+
 ## 2026-12-17 · LEGAL-01 · Astra · 53b2076
 
 Implemented staged PT/EN notice copy, founder coverage report, owner dashboard publication and Brevo delivery reconciliation. No approval, schedule or email is implied by deploying the code. No new schema or services. Tests used a disposable PostgreSQL database and synthetic provider responses. Typecheck and all 177 tests passed. Checked competing claims, throttling, identity drift, ambiguous provider responses, late dates and retry replay. [Operating guide](docs/legal-access-review.md) and [review evidence](REVIEW.md).

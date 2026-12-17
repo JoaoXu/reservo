@@ -4,6 +4,12 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## BILL-01/R1 · 17 December 2026 · subscription review
+
+Claude Code Fable Medium reviewed 782b2e6 to b599822 statically. No high-severity regression. Flagged missing suspension explanation, canceled trials excluded from reminders, manual enforcement and ambiguous mail replay. Astra added the explanation, included canceled trials and introduced an operator review list in 4230ddd. Duplicate concurrent claims are prevented. An uncertain mail outcome can still cause a duplicate on a later retry. The operations warning is not an enforcement mechanism. Verify delivery before any decision. [Sandbox evidence](PROGRESS.md).
+
+Astra · 4230ddd. Typecheck and all 177 tests passed with isolated PostgreSQL. Terraform changes reviewed, image updates only with equivalent port mapping. No schema, billing configuration or terms dispatch change. ECS 51 completed with the expected ECR digest and zero failed tasks. Production read-only review query returned zero expired, ended and overdue cases. Health, Maré home, booking and sign-in returned 200. Unauthenticated PT WebKit 375 and EN Chromium 1440 requested /ops and /admin/billing and reached the corresponding sign-in pages. No live payment or fiscal issuance tested. Rollback image 53b2076 retains the earlier notice behavior.
+
 ## LEGAL-01 · 17 December 2026 · staged notices
 
 R5 · Claude Code Fable Medium · static diff a2c7d42 to 233591f. Identified incomplete audience, missing provider evidence and date drift. Astra added provider reconciliation, minimal unverified-account copy, guarded retries, expired-banner handling and a stop on conflicting schedule dates. Suspended and ambiguous accounts remain visible for separate resolution. No automated cutover.
