@@ -214,7 +214,7 @@ export async function opsTermsPreview(ctx: Ctx, f: Founder): Promise<Reply> {
         ${t.mail==='delivered'?tr(l,' · Entrega confirmada',' · Delivery confirmed'):t.mail ? tr(l,t.mail==='accepted'?' · Email aceite pela Brevo':' · Verificar envio',t.mail==='accepted'?' · Email accepted by Brevo':' · Check delivery'):''}
         ${t.retry ? html`<form method="post" action="/ops/termos/repetir" class="form">${csrf(f)}
           <input type="hidden" name="attempt" value="${t.retry}">
-          <label class="check"><input type="checkbox" name="confirm" value="yes" required> ${tr(l,'Confirmei na Brevo que o aviso não foi enviado.','I checked Brevo and confirmed the notice was not sent.')}</label>
+          <label class="check"><input type="checkbox" name="confirm" value="yes" required> ${tr(l,'Confirmei na Brevo que a entrega falhou e resolvi a causa.','I confirmed delivery failed in Brevo and resolved the cause.')}</label>
           <button type="submit" class="btn btn-quiet">${tr(l,'Reenviar aviso','Retry notice')}</button>
         </form>` : ''}</li>`)}</ul>
     </details>

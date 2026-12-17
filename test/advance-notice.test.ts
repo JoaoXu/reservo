@@ -16,13 +16,14 @@ test('advance terms notices are gated, deduplicated and scoped to the current ow
   const original = globalThis.fetch;
   const messages:string[]=[];
   let status=201;
+  let missing=false;
   let recipient='wrong@example.invalid';
   globalThis.fetch=async (url,init)=>{
     if (String(url).includes('/statistics/events?')) return Response.json({events:[{
       event:'delivered',messageId:'fixture',date:new Date().toISOString(),email:recipient,
     }]});
     messages.push(JSON.parse(String(init?.body)).textContent);
-    return Response.json({messageId:'fixture'},{status});
+    return Response.json(missing ? {} : {messageId:'fixture'},{status});
   };
   async function business(locale:string,status:string) {
     const id=randomUUID();
@@ -81,6 +82,15 @@ test('advance terms notices are gated, deduplicated and scoped to the current ow
     assert.equal(await jobTermsNotices(retry),1);
     assert.equal(await jobTermsNotices(retry),0);
     assert.equal(messages.length,4);
+    assert.equal((await noticeReport()).find(r=>r.id===en.id)?.retry,null);
+    await sql`update notifications set created_at=now()-interval '8 days' where tenant_id=${en.id} and status='accepted'`;
+    const unresolved=(await noticeReport()).find(r=>r.id===en.id)?.retry;
+    assert.ok(unresolved);
+    missing=true;
+    assert.equal(await jobTermsNotices({...retry,attempt:unresolved}),0);
+    assert.equal((await noticeReport()).find(r=>r.id===en.id)?.mail,'unconfirmed');
+    await jobTermsNotices();
+    assert.equal(messages.length,5,'malformed provider receipt is not replayed');
     await sql`update users set email='new@example.invalid' where id=${pt.userId}`;
     assert.equal(await dashboardNotice(pt.id,pt.userId),undefined);
     assert.equal((await noticeReport()).find(r=>r.id===pt.id)?.posted,false);
@@ -88,7 +98,7 @@ test('advance terms notices are gated, deduplicated and scoped to the current ow
     assert.equal(await jobTermsNotices(),0,'a changed date cannot start another mailing');
     Object.assign(config,{noticeDate:new Date(Date.now()+29*86400000).toISOString().slice(0,10)});
     assert.equal(await jobTermsNotices(),0);
-    assert.equal(messages.length,4);
+    assert.equal(messages.length,5);
     assert.equal((await sql`select terms_version from tenants where id=${pt.id}`)[0].terms_version,proposalBase);
   } finally {
     globalThis.fetch=original;

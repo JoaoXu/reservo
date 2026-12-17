@@ -53,6 +53,12 @@ function enoughTime(date: string) {
   return Date.parse(date) - Date.now() >= (30*24 + 2)*3600000;
 }
 
+function canRetry(attempt: {status:string; created_at:Date}) {
+  const age = Date.now()-attempt.created_at.getTime();
+  if (attempt.status==='accepted') return age>7*86400000;
+  return ['unconfirmed','skipped','failed'].includes(attempt.status) && age>3600000;
+}
+
 export async function noticeReport() {
   const date = noticeDate();
   const businesses = await sql<Recipient[]>`${recipients()} order by t.name`;
@@ -63,7 +69,7 @@ export async function noticeReport() {
     const mail = history.find(e => e.channel==='email');
     return { id:t.id, name:t.name, eligible:eligible(t), posted:history.some(e=>e.channel==='dashboard'),
       retry:date && config.noticeDispatch && eligible(t) && enoughTime(date) && mail &&
-        ['unconfirmed','skipped','failed'].includes(mail.status) && Date.now()-mail.created_at.getTime()>3600000 ? String(mail.id) : null,
+        canRetry(mail) ? String(mail.id) : null,
       mail:mail?.status as string|undefined, late:!!date && !enoughTime(date) && mail?.status!=='delivered' };
   });
 }
@@ -99,10 +105,10 @@ export async function jobTermsNotices(retry?:Retry) {
       const [t] = await tx<Recipient[]>`${recipients()} and t.id=${id} for update of t skip locked`;
       if (!t || !eligible(t)) return;
       const template = key(t,date);
-      const past = await tx`select id,status,error,created_at<now()-interval '1 hour' as cooled from notifications
+      const past = await tx`select id,status,error,created_at,created_at<now()-interval '1 hour' as cooled from notifications
         where tenant_id=${id} and template=${template} and channel='email' order by created_at desc limit 3`;
       if (retry) {
-        if (past[0]?.id!==retry.attempt || !past[0].cooled || !['unconfirmed','skipped','failed'].includes(past[0].status)) return;
+        if (past[0]?.id!==retry.attempt || !canRetry(past[0])) return;
         await tx`insert into audit_log(tenant_id,action,details) values
           (${id},'ops.retry_terms',${tx.json(retry)})`;
       } else if (past.length>=3 || past.some(r=>r.status!=='failed'||r.error!=='HTTP 429'||!r.cooled)) return;
@@ -127,7 +133,7 @@ export async function jobTermsNotices(retry?:Retry) {
 // A successful send is only an acknowledgement. Verify the provider reference,
 // actual recipient and delivery event before counting the email as delivered.
 async function reconcileDelivery(date:string) {
-  const due = await sql`select n.id,n.tenant_id,n.template,a.details->>'messageId' as ref
+  const due = await sql`select n.id,n.tenant_id,n.template,n.created_at,a.details->>'messageId' as ref
     from notifications n join audit_log a on n.tenant_id=a.tenant_id and a.action='terms.submitted'
       and a.details->>'attempt'=n.id::text
     where n.template like ${'terms_notice:20261217:'+date+':%'} and n.status='accepted'
@@ -138,7 +144,7 @@ async function reconcileDelivery(date:string) {
   for (const n of due) {
     const [t] = await sql<Recipient[]>`${recipients()} and t.id=${n.tenant_id}`;
     await sql`insert into audit_log(tenant_id,action,details) values
-      (${t.id},'terms.checked',${sql.json({attempt:n.id})})`;
+      (${n.tenant_id},'terms.checked',${sql.json({attempt:n.id})})`;
     if (!t || !eligible(t) || key(t,date)!==n.template) continue;
     try {
       const query = new URLSearchParams({messageId:n.ref,event:'delivered',days:'8'});
@@ -147,7 +153,7 @@ async function reconcileDelivery(date:string) {
       if (!res.ok) { await res.body?.cancel(); continue; }
       const data = await res.json() as {events?: {messageId:string;email:string;event:string;date:string}[]};
       const event = data.events?.find(e=>e.messageId===n.ref && e.event==='delivered' && e.email.toLowerCase()===t.email!.toLowerCase());
-      if (!event || !Number.isFinite(Date.parse(event.date)) || Date.parse(event.date)>Date.now()) continue;
+      if (!event || !Number.isFinite(Date.parse(event.date)) || Date.parse(event.date)>Date.now() || Date.parse(event.date)<n.created_at.getTime()-60000) continue;
       const timely = Date.parse(date)-Date.parse(event.date) >= (30*24+1)*3600000;
       await sql.begin(async tx=>{
         const changed = await tx`update notifications set status=${timely?'delivered':'late'}

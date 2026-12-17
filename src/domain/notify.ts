@@ -45,12 +45,14 @@ async function deliver(m: Outgoing, reservation?: { id: string; deadline?: Date 
     select ${m.tenant.id}, ${m.bookingId}, ${m.channel}, ${m.template}, ${maskRecipient(m.to)}, 'unconfirmed'
     ${current} returning id`;
   if (!attempt) return 'skipped';
+  let noticeAcknowledged = false;
   let status: Delivery = 'skipped', error: string | null = null;
   if (!offline && m.tenant.status !== 'demo' && m.tenant.status !== 'suspended') {
     try {
       if (m.channel === 'email') {
         const response = await sendEmail(m);
         if (m.template.startsWith('terms_notice:') && response) {
+          noticeAcknowledged = true;
           const receipt = await response.json() as { messageId?: unknown };
           if (typeof receipt.messageId !== 'string' || !receipt.messageId || receipt.messageId.length>300)
             throw new Error('Missing notice reference');
@@ -62,6 +64,11 @@ async function deliver(m: Outgoing, reservation?: { id: string; deadline?: Date 
       else await sendWhatsapp(m);
       status = 'accepted';
     } catch (err) {
+      if (noticeAcknowledged) {
+        // Keep the reservation unconfirmed. No automatic replay after a 2xx.
+        log.warn('Notice accepted without a recorded reference', { attempt: attempt.id });
+        return 'failed';
+      }
       status = 'failed';
       error = String((err as Error).message).slice(0, 300);
       log.warn('notification failed', { tenant: m.tenant.slug, channel: m.channel, template: m.template, err });
