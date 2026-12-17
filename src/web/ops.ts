@@ -8,10 +8,10 @@ import { config } from '../config.ts';
 import { HttpError, checkSameOrigin, readBody, redirect, type Ctx, type Handler, type Reply } from '../http/core.ts';
 import { enforceRateLimit, rateLimit } from '../http/guards.ts';
 import { otpauthUrl } from '../lib/totp.ts';
-import { formatDateShort, formatTime } from '../lib/time.ts';
+import { formatDateShort, formatMoney, formatTime } from '../lib/time.ts';
 import {
   IMPERSONATE_MIN, businessDetail, completeSetup, createFounderSession, destroyFounderSession, extendTrial, founderLogin, impersonationUrl,
-  contactRequests, listBusinesses, loadFounder, markContactHandled, opsHistory, reactivateBusiness, setupFor, suspendBusiness, type BusinessRow, type Founder,
+  confirmFiscalDelivery, contactRequests, listBusinesses, loadFounder, markContactHandled, opsHistory, reactivateBusiness, setupFor, suspendBusiness, type BusinessRow, type Founder,
 } from '../domain/ops.ts';
 import { DIRECTION_INFO, directionOf } from '../domain/design.ts';
 import { tenantBaseUrl } from '../domain/tenants.ts';
@@ -49,7 +49,8 @@ const FLASH: Record<string, [string, string]> = {
   suspended: ['Negócio suspenso: o site e o painel estão offline.', 'Business suspended: the site and dashboard are offline.'],
   reactivated: ['Negócio reativado.', 'Business reactivated.'],
   extended: ['Experiência prolongada.', 'Trial extended.'],
-  configured: ['Conta configurada. Entre com a palavra-passe e um código da app.', 'Account set up. Sign in with the password and a code from the app.'],
+  delivered: ['Envio registado. Não foi enviado outro email.', 'Delivery recorded. No further email was sent.'],
+  configured: ['Conta configurada. Aguarde o próximo código na app e entre com a palavra-passe.', 'Account set up. Wait for the next code in your app, then sign in with your password.'],
 };
 
 function flash(ctx: Ctx): SafeHtml | '' {
@@ -95,7 +96,7 @@ function setupExpired(ctx: Ctx): Reply {
   const l = ctx.locale;
   return opsPage(ctx, null, { status: 404, title: tr(l, 'Link inválido', 'Invalid link'), body: html`<section class="login">
     <h1>${tr(l, 'Este link já foi usado ou expirou', 'This link was used already or has expired')}</h1>
-    <p>${tr(l, 'Gere outro com', 'Make a new one with')} <code>npm run ops:founder -- email</code>.</p></section>` });
+    <p>${tr(l, 'Peça uma nova ligação de configuração.', 'Request a new setup link.')}</p></section>` });
 }
 
 /** /ops/configurar/<token>: choose a password and add the two-factor key to an authenticator app. */
@@ -154,15 +155,25 @@ function statusBadge(ctx: Ctx, b: Pick<BusinessRow, 'status' | 'trial_ends_at'>)
     ? html` <small class="${ended ? 'field-error' : 'muted'}">${ended ? tr(l, 'terminou', 'ended') : tr(l, 'até', 'until')} ${day(ctx, b.trial_ends_at)}</small>` : ''}`;
 }
 
+export async function opsDelivery(ctx: Ctx, f: Founder): Promise<Reply> {
+  const body = await readBody(ctx);
+  if (body.confirm!=='yes') throw new HttpError(400,tr(ctx.locale,'Confirme o envio.','Confirm delivery.'));
+  if (!await confirmFiscalDelivery(f,String(body.source??''),String(body.document??''))) {
+    throw new HttpError(409,tr(ctx.locale,'O estado mudou. Atualize a página.','Status changed. Refresh the page.'));
+  }
+  return redirect('/ops?ok=delivered');
+}
+
 export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
   const l = ctx.locale;
   const q = String(ctx.query.get('q') ?? '');
   const status = String(ctx.query.get('estado') ?? '');
-  const exceptions = await sql<{source_id:string;issue:string;tenant_id:string|null;name:string|null}[]>`
-    select d.source_id,d.issue,p.tenant_id,t.name from fiscal_documents d
+  const page = Math.max(1,Math.min(100000,Math.floor(Number(ctx.query.get('page'))||1)));
+  const exceptions = await sql<{kind:string;created_at:Date;amount_cents:number|null;state:string;document_id:string|null;source_id:string;issue:string;tenant_id:string|null;name:string|null}[]>`
+    select d.kind,d.created_at,d.amount_cents,d.state,d.document_id,d.source_id,d.issue,p.tenant_id,t.name from fiscal_documents d
     left join billing_profiles p on p.attempt=d.attempt left join tenants t on p.tenant_id=t.id
     where d.state='review' or d.issue in ('provider_access','manual_issue','awaiting_receipt') or (d.state='sending' and d.created_at<now()-interval '10 minutes')
-    order by case when d.issue in ('provider_access','manual_access') then 0 when d.issue='check_delivery' then 2 else 1 end,d.created_at limit 20`;
+    order by case when d.issue in ('provider_access','manual_access') then 0 when d.issue='check_delivery' then 2 else 1 end,d.created_at,d.source_id limit 21 offset ${(page-1)*20}`;
   const rows = await listBusinesses(q, status in STATUS ? status : '');
   return opsPage(ctx, f, { title: tr(l, 'Negócios', 'Businesses'), body: html`
     <div class="ops-head">
@@ -170,13 +181,24 @@ export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
       <form method="post" action="/ops/criar" class="inline">${csrf(f)}<button class="btn" type="submit">${tr(l, 'Criar com o responsável', 'Create with the owner')}</button></form>
     </div>
     ${flash(ctx)}
-    ${exceptions.length ? html`<section class="panel ops-fiscal"><h2>${tr(l,'Faturação a verificar','Billing needs review')}</h2>
+    ${exceptions.length || page>1 ? html`<section id="billing" class="panel ops-fiscal"><h2>${tr(l,'Faturação a verificar','Billing needs review')}</h2>
       ${exceptions.some(e=>['provider_access','manual_access'].includes(e.issue)) ? html`<p class="flash flash-error">${tr(l,'O InvoiceXpress recusou o acesso e a emissão está parada. Verifique a conta e a chave de API. A fila tenta de novo automaticamente a cada 15 minutos.','InvoiceXpress refused access and issuing is on hold. Check the account and the API key. The queue retries automatically every 15 minutes.')}</p>` : ''}
       <p>${tr(l,'Confira a referência na Stripe e no InvoiceXpress antes de emitir ou reenviar documentos.','Check Stripe and InvoiceXpress before issuing or resending documents.')}</p>
-      <ul>${exceptions.map(e=>html`<li>${e.tenant_id ? html`<a href="/ops/negocios/${e.tenant_id}">${e.name}</a> · ` : ''}<code>${e.source_id}</code> · ${e.issue==='manual_issue'
+      <ul>${exceptions.slice(0,20).map(e=>html`<li>
+        <strong>${e.kind==='credit_note'?tr(l,'Nota de crédito','Credit note'):tr(l,'Fatura-recibo','Invoice-receipt')}${e.amount_cents!==null?' · '+formatMoney(e.amount_cents,l):''}</strong> · ${day(ctx,e.created_at)}<br>${e.tenant_id ? html`<a href="/ops/negocios/${e.tenant_id}">${e.name}</a> · ` : ''}<code>${e.source_id}</code> · ${e.issue==='manual_issue'
         ? tr(l,'Reveja, emita e envie o documento no InvoiceXpress.','Review, issue and send the document in InvoiceXpress.')
         : e.issue==='awaiting_receipt' ? tr(l,'A nota de crédito aguarda a emissão da fatura-recibo.','The credit note is waiting for the receipt.')
-        : e.issue==='check_delivery' ? tr(l,'Documento emitido. Confirme o envio antes de reenviar.','Issued. Check delivery before resending.') : e.issue}</li>`)}</ul>
+        : e.issue==='check_delivery' ? tr(l,'Documento emitido. Confirme o envio antes de reenviar.','Issued. Check delivery before resending.') : e.issue}
+        ${e.issue==='check_delivery' && e.state==='review' && e.document_id && e.tenant_id ? html`
+          <form method="post" action="/ops/faturacao/envio" class="form">${csrf(f)}
+            <input type="hidden" name="source" value="${e.source_id}">
+            <input type="hidden" name="document" value="${e.document_id}">
+            <label class="check"><input type="checkbox" name="confirm" value="yes" required> ${tr(l,'Verifiquei que este documento foi enviado ao cliente.','I verified that this document was sent to the customer.')}</label>
+            <button type="submit" class="btn btn-quiet">${tr(l,'Registar envio','Record delivery')}</button>
+          </form>` : ''}
+      </li>`)}</ul>
+      ${page>1 ? html`<a class="btn btn-quiet" href="/ops?page=${page-1}#billing">${tr(l,'Anterior','Previous')}</a>` : ''}
+      ${exceptions.length>20 ? html`<a class="btn btn-quiet" href="/ops?page=${page+1}#billing">${tr(l,'Seguinte','Next')}</a>` : ''}
     </section>` : ''}
     <form method="get" action="/ops" class="form form-inline ops-filter" role="search">
       <label>${tr(l, 'Procurar', 'Search')}<input type="search" name="q" value="${q}" placeholder="${tr(l, 'nome, endereço ou email', 'name, address or email')}"></label>

@@ -2044,6 +2044,33 @@ test('ops: founder setup and sign-in with a code, the business list, suspend/rea
   assert.equal((await call('POST', `/ops/negocios/${b.id}/suspender`, { host: APP, form: { _csrf: token, confirm: 'on' } })).headers.location, '/ops/entrar', 'and a session');
   assert.match((await call('GET', `/ops/negocios/${b.id}`, { host: APP, cookie })).text, /Entrar como responsável/);
 
+  // The founder can record an already-sent document once, never send or finalize it.
+  const deliveryPath='/ops/faturacao/envio';
+  const delivery={source:'in_ops_delivery',document:'850001',confirm:'yes'};
+  const [profile]=await sql`insert into billing_profiles (attempt,tenant_id,nif,fiscal_name,price_cents)
+    values (gen_random_uuid(),${b.id},'501964843','Teste',2900) returning attempt`;
+  try {
+    await sql`insert into fiscal_documents (source_id,kind,state,issue,attempt,document_id,amount_cents)
+      values ('in_ops_delivery','invoice_receipt','review','manual_issue',${profile.attempt},850001,2900)`;
+    assert.equal((await ops(deliveryPath,delivery)).status,409);
+    await sql`update fiscal_documents set issue='check_delivery' where source_id='in_ops_delivery'`;
+    assert.equal((await call('POST',deliveryPath,{host:APP,cookie,form:delivery})).status,403);
+    assert.equal((await call('POST',deliveryPath,{host:APP,form:delivery})).headers.location,'/ops/entrar');
+    assert.equal((await ops(deliveryPath,{...delivery,document:'850002'})).status,409);
+    assert.equal((await ops(deliveryPath,{...delivery,confirm:''})).status,400);
+    await sql`insert into fiscal_documents(source_id,kind,state,issue)
+      select 'in_ops_page_'||i,'invoice_receipt','review','missing_profile' from generate_series(1,20) as i`;
+    assert.match((await call('GET','/ops',{host:APP,cookie})).text,/page=2#billing/);
+    assert.match((await call('GET','/ops?page=2',{host:APP,cookie})).text,/in_ops_delivery/);
+    const results=await Promise.all([ops(deliveryPath,delivery),ops(deliveryPath,delivery)]);
+    assert.deepEqual(results.map(r=>r.status).sort(),[303,409]);
+    assert.equal((await sql`select * from audit_log where tenant_id=${b.id} and action='ops.confirm_fiscal_delivery'`).length,1);
+    assert.equal((await sql`select state from fiscal_documents where source_id='in_ops_delivery'`)[0].state,'sent');
+  } finally {
+    await sql`delete from fiscal_documents where source_id='in_ops_delivery' or starts_with(source_id,'in_ops_page_')`;
+    await sql`delete from billing_profiles where attempt=${profile.attempt}`;
+  }
+
   // Trial: days are added to the end date.
   assert.equal((await ops(`/ops/negocios/${b.id}/prolongar`, { days: '10' })).headers.location, `/ops/negocios/${b.id}?ok=extended`);
   const [{ trial_ends_at }] = await sql<{ trial_ends_at: Date }[]>`select trial_ends_at from tenants where id = ${b.id}`;

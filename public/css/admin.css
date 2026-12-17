@@ -350,7 +350,12 @@ form.panel { margin-top: 24px; }
 .ops-head h1 small { font-weight: 400; font-size: 1rem; margin-left: 6px; }
 .ops-fiscal { margin-top: 16px; overflow-wrap: anywhere; }
 .ops-fiscal ul { padding: 0; list-style: none; }
-.ops-fiscal li + li { margin-top: 12px; }
+.ops-fiscal li + li { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ops-fiscal .form { margin-top: 10px; gap: 8px; }
+.ops-fiscal .check input { flex-shrink: 0; }
+.platform-bar:has(.platform-name[href="/ops"]) { flex-wrap: wrap; }
+.platform-name[href="/ops"] { white-space: nowrap; }
+.platform-bar:has(.platform-name[href="/ops"]) nav { flex-wrap: wrap; align-items: center; }
 .ops-fiscal code { font-size: .85em; }
 .ops-filter { margin: 16px 0; }
 .ops-table td.num { text-align: right; font-variant-numeric: tabular-nums; }

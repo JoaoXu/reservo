@@ -254,3 +254,17 @@ export async function markContactHandled(f: Founder, id: string): Promise<void> 
   if (!/^[0-9a-f-]{36}$/.test(id)) return;
   await sql`update contact_requests set handled_at = now(), handled_by = ${f.email} where id = ${id} and handled_at is null`;
 }
+
+/** Record the founder's delivery check. Never trigger a provider call here. */
+export async function confirmFiscalDelivery(f: Founder, source: string, document: string): Promise<boolean> {
+  return sql.begin(async tx => {
+    const [row] = await tx`update fiscal_documents d set state='sent',issue=null
+      from billing_profiles p where d.attempt=p.attempt and d.source_id=${source}
+        and d.document_id::text=${document} and d.state='review' and d.issue='check_delivery'
+      returning p.tenant_id`;
+    if (!row) return false;
+    await tx`insert into audit_log (tenant_id,action,details)
+      values (${row.tenant_id},'ops.confirm_fiscal_delivery',${tx.json({founder:f.email,source,document})})`;
+    return true;
+  });
+}

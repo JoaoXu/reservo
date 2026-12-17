@@ -18,7 +18,7 @@ function platformHome(): string {
   return `${local ? 'http' : 'https'}://app.${config.platformDomain}${local ? `:${config.port}` : ''}/criar`;
 }
 
-export const ASSET_VERSION = '53';
+export const ASSET_VERSION = '54';
 
 /**
  * The strip at the top of a demo business's public pages: the business is

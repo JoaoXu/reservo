@@ -46,7 +46,7 @@ import { pageAdd, pageDelete, pageDeleteConfirm, pageMove, siteAdminPage, siteDi
 import { hideOnboarding } from './web/admin/onboarding.ts';
 import { contactSubmit, homePage as platformHomePage, tourPage } from './web/home.ts';
 import {
-  opsAssisted, opsBusiness, opsContactHandled, opsContacts, opsExtend, opsHome, opsImpersonate, opsLoginPage, opsLoginSubmit, opsLogout, opsReactivate, opsSetupPage, opsSetupSubmit, opsSuspend,
+  opsAssisted, opsBusiness, opsDelivery, opsContactHandled, opsContacts, opsExtend, opsHome, opsImpersonate, opsLoginPage, opsLoginSubmit, opsLogout, opsReactivate, opsSetupPage, opsSetupSubmit, opsSuspend,
   requireFounder,
 } from './web/ops.ts';
 import {
@@ -103,6 +103,7 @@ const signup = new Router()
 const f = requireFounder;
 const ops = new Router()
   .get('/ops', f(opsHome))
+  .post('/ops/faturacao/envio', f(opsDelivery))
   .get('/ops/entrar', (ctx) => opsLoginPage(ctx))
   .post('/ops/entrar', opsLoginSubmit)
   .post('/ops/sair', f(opsLogout))
