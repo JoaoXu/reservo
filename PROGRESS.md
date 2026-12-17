@@ -6,7 +6,7 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 ## 2026-12-17 · ACCESS-01 · local handoff
 
-b70b8e2 contains the account changes. Salvia shipped separately at c0b55b7. The local combined run passed typecheck and 170 tests. Browser checks used synthetic accounts and intercepted emails. For release review compare the actual source delta against the deployed SHA. Keep the tests for toggle vs submit and the updated sign-in cases. See [review evidence](REVIEW.md#17-december-2026--local-homepage-comparison-and-account-access).
+b70b8e2 introduced the account changes. Salvia shipped separately at c0b55b7. Review the merged result with `git diff c0b55b7 7b6e552`. See [ACCESS-01](TASKS.md) for dispatch status. The local combined run passed typecheck and 170 tests. Browser checks used synthetic accounts and intercepted emails. For release review compare the actual source delta against the deployed SHA. Keep the tests for toggle vs submit and the updated sign-in cases. See [review evidence](REVIEW.md#17-december-2026--local-homepage-comparison-and-account-access).
 
 ## 2026-12-17 · Forgotten password, local only (Claude)
 

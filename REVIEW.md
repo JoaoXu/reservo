@@ -4,6 +4,15 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## ACCESS-01/R1
+
+17 December 2026 · Claude Code (Fable Medium), independent static review of `git diff c0b55b7 7b6e552 -- src public test`. Astra checked all paths against the merged snapshot. Only Markdown changed afterward. **Changes requested.** No production changes.
+
+- **P1 · Resumed access expires despite saving.** Astra reproduced locally using a disposable database. Create a verified synthetic draft with an introduction, set its deadline three seconds ahead, obtain the link through `resumeChoices`, and load it with `findDraft`. Call `saveDraftStep` with new text and wait past the original deadline. The resumed token now fails, although the original token still reads the edit and a new link is available. The row deadline moved but the link deadline stayed fixed. `signupResume` stores that same link token in the browser. Domain-level reproduction only. No lost saved data observed.
+- **Retest criteria.** The active browser can keep working after a save without reopening email. Expired links cannot be freshly redeemed, and changing the verified address still revokes old access. Cover both deadlines in a permanent test and verify the actual browser journey.
+- **Coverage.** The signature test in `test/integration.test.ts` adds a character, exercising a malformed token. Also change one character without changing length. In `src/web/google.ts`, a rate-limited membership is skipped. Test the partial result and ensure the owner has a clear fallback without revealing other businesses. Check the five-password and 50-row boundaries.
+- **Unverified observation.** Email sign-in waits for provider delivery. Assess whether response timing differs materially before calling this a confirmed privacy issue. This review did not exercise external providers or certify a release.
+
 ## 17 December 2026 · Workflow check · local documentation only
 
 Codex authored the workflow and checked links, operating-scope preservation and task IDs. In separate Claude Code 2.1.351 sessions, a tools-disabled check recovered the startup order and limits, and read-only handoffs identified QA-01 without claiming it. After clarifying review ownership, Claude correctly distinguished the deployed release from ACCESS-01 and the fiscal hold from a live incident. The CLI reported that workspace permission entries were ignored due to trust settings. No settings changed. This tested intake, not unattended implementation, application behavior or current production state.

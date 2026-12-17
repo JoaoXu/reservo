@@ -2,12 +2,13 @@
 
 **Objective · 17 December 2026** — Help a Portuguese business publish, return, take a first booking and safely become a paying subscriber. Free onboarding and paid launch are separate.
 
-**Resume here.** No active implementation claim. Astra starts **QA-01** while Claude Code independently reviews **ACCESS-01**. Work on **BILL-01** in isolation while **FISC-01** is blocked. Last verified release [c0b55b7](REVIEW.md) contains Salvia only over 2a13c1d. Local main also contains account changes. Check the actual release diff before shipping anything.
+**Next available** — Astra should resolve **ACCESS-01** first. **QA-01** and isolated **BILL-01** checks are independent. See individual items for claims. Check [last verified production](REVIEW.md#17-december-2026--production-c0b55b7) against local and remote Git before release.
 
 ## How to use this queue
 
 - P0 critical production, security or integrity risk. P1 material customer or business problem. P2 meaningful improvement. P3 optional experiment. A release hold is not evidence of an incident.
 - Use stable IDs. For a claim add `driver · branch or checkout · files · next action` to the item. A suggested owner is not an active claim. Unblock or hand off with a short reason and a link to evidence. Keep one current entry per ID.
+- For delegated reviews, add one line on the item with `review ID · reviewer · state · base → candidate · next owner/action`. Use **prepared** before sending, **dispatched** after launch, **returned** with a result link, or **interrupted** with a recovery step. Check for an existing run before retrying. Returned feedback is not approval.
 - Mark **Planned → Implemented locally → Tested locally → Independently reviewed → Deployed → Production verified** only as evidenced. Note active work or blocks separately. Skip inapplicable stages explicitly. A local check can close a docs task. A production fix stays open through live verification.
 - Keep the latest few completions below. Move durable evidence to [PROGRESS.md](PROGRESS.md) or [REVIEW.md](REVIEW.md) and prune completed rows as newer ones land. Git preserves previous queues. Reopen the same ID for regressions.
 
@@ -23,9 +24,11 @@ Keep issuance and paid checkout off. Reconcile legal seller name, registered add
 
 Three [creator evaluation](docs/creator-field-test.md) scripts submit email and wait directly for step 2. Adapt `scripts/creator-{onboard,themes,stress}-qa.mjs` to intercepted local codes as in `scripts/signup-shots.ts`. Preserve the real verification step. Run each with disposable data and exercise PT/EN phone and desktop paths. Update the repeat instructions in `docs/creator-field-test.md`. Static finding only, no reported runtime failure.
 
-**ACCESS-01 · P1 · Tested locally, independent release review pending · Astra**
+**ACCESS-01 · P1 · Tested locally, changes requested · Astra**
 
-Claude Code reviews the diff independently. Astra handles fixes, retesting and release. Review the [local account changes](REVIEW.md#17-december-2026--local-homepage-comparison-and-account-access) against production, starting with b70b8e2. Check distinct and matching passwords, large portfolios, draft expiration, recovery, same-tab email transfer and bilingual links. A business password must never reveal unrelated businesses or drafts. Verify Google and email with controlled accounts and no customer changes. Release only the reviewed scope and record real delivery, return to saved work and dashboard access separately.
+**Review · ACCESS-01/R1** — Claude Code · returned · c0b55b7 → 7b6e552 · [findings and reproduction](REVIEW.md#access-01r1). **Release held.** Astra to fix resumed access after a save, strengthen signature coverage and verify partial results under rate limits. Request a focused recheck of the revised candidate before release.
+
+Astra handles fixes, retesting and release. See [earlier account checks](REVIEW.md#17-december-2026--local-homepage-comparison-and-account-access). Check distinct and matching passwords, large portfolios, draft expiration, recovery, same-tab email transfer and bilingual links. A business password must never reveal unrelated businesses or drafts. Verify Google and email with controlled accounts and no customer changes. Release only the reviewed scope and record real delivery, return to saved work and dashboard access separately.
 
 **BILL-01 · P1 · Planned, sandbox work available · Astra**
 
