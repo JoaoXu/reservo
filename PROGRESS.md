@@ -4,6 +4,10 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-17 · OPS-01 · e8e1316
+
+The owner opted to retain manual authenticator enrollment. The short-lived QR release was reverted with its dependency. Kept redaction for founder and calendar credentials in application request and error logs. The previous unactivated founder invitation was invalidated before replacement. Never paste or request enrollment keys or links.
+
 ## 2026-12-17 · OPS-01 and PILOT-01 · 07d64f7
 
 Astra renewed only an expired unactivated setup by conditional insert/update. Brevo accepted and reported delivery to the allowlisted owner. Never print setup links or run the reset CLI for an existing active user to check status. Production billing settings unchanged.

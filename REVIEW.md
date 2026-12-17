@@ -4,6 +4,12 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## OPS-01 · founder credential handling
+
+ECS 48 stable at e8e1316, image digest matched. Health, Maré home, booking and admin login returned 200. Live PT and EN sign-in rendered. Only after the manual version replaced the old task was a fresh invitation sent. Brevo confirmed delivery. Owner enrollment unverified.
+
+17 December · Astra. Founder setup and calendar paths had been excluded from log masking. Matched router behavior for repeated slashes. Confirmed no active calendar feeds or pending setup token at the pre-reissue check. Existing logs were not altered. Typecheck and 176 tests passed. Local manual setup, login, logout, spent-link rejection and redaction of all six observed setup requests passed in PT WebKit 375 and EN Chromium 1440. No user secret was used for browser testing. Preserve log masking on any rollback.
+
 ## OPS-01/R1 · 17 December 2026 · 07d64f7
 
 ECS 46 stable, image digest matched, rollback a175fc1. No environment or migration changes. Health, Maré home, booking and admin login returned 200. Live PT mobile and EN desktop login rendered, signed-out GET and POST redirected to login. Founder enrollment pending, no unresolved fiscal rows at last check.
