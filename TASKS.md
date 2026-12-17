@@ -2,7 +2,7 @@
 
 **Objective · 17 December 2026** — Help a Portuguese business publish, return, take a first booking and safely become a paying subscriber. Free onboarding and paid launch are separate.
 
-**Resume here.** No active implementation claim. Start with **QA-01** alongside independent review of **ACCESS-01**. Work on **BILL-01** in isolation while **FISC-01** is blocked. Last verified release [c0b55b7](REVIEW.md) contains Salvia only over 2a13c1d. Local main also contains account changes. Check the actual release diff before shipping anything.
+**Resume here.** No active implementation claim. Astra starts **QA-01** while Claude Code independently reviews **ACCESS-01**. Work on **BILL-01** in isolation while **FISC-01** is blocked. Last verified release [c0b55b7](REVIEW.md) contains Salvia only over 2a13c1d. Local main also contains account changes. Check the actual release diff before shipping anything.
 
 ## How to use this queue
 
@@ -13,29 +13,29 @@
 
 ## Paid launch hold
 
-**FISC-01 · P0 · Planned, blocked on issuer confirmation and isolated fiscal testing · Codex**
+**FISC-01 · P0 · Planned, blocked on issuer confirmation and isolated fiscal testing · Astra**
 
 Keep issuance and paid checkout off. Reconcile legal seller name, registered address and effective VAT treatment without recording personal data. Prior checks cover a draft and calculations. Validate the current €29 B2B case, M10, numbering, QR, ATCUD, delivery/reporting and linked partial and full credits in an environment incapable of fiscal effects. Inspect staged records before enabling processing. Require reconciled evidence and rollback under the [billing runbook](deploy/aws/BILLING.md). Do not contact provider support on the owner's behalf. See [provider verification](REVIEW.md#2026-12-16--invoicexpress-provider-verification).
 
 ## Next work
 
-**QA-01 · P1 · Planned, confirmed script mismatch · Claude Code**
+**QA-01 · P1 · Planned, confirmed script mismatch · Astra**
 
 Three [creator evaluation](docs/creator-field-test.md) scripts submit email and wait directly for step 2. Adapt `scripts/creator-{onboard,themes,stress}-qa.mjs` to intercepted local codes as in `scripts/signup-shots.ts`. Preserve the real verification step. Run each with disposable data and exercise PT/EN phone and desktop paths. Update the repeat instructions in `docs/creator-field-test.md`. Static finding only, no reported runtime failure.
 
-**ACCESS-01 · P1 · Tested locally, independent release review pending · Codex**
+**ACCESS-01 · P1 · Tested locally, independent release review pending · Astra**
 
-Codex coordinates a fresh reviewer who did not implement the changes. Review the [local account changes](REVIEW.md#17-december-2026--local-homepage-comparison-and-account-access) against production, starting with b70b8e2. Check distinct and matching passwords, large portfolios, draft expiration, recovery, same-tab email transfer and bilingual links. A business password must never reveal unrelated businesses or drafts. Verify Google and email with controlled accounts and no customer changes. Release only the reviewed scope and record real delivery, return to saved work and dashboard access separately.
+Claude Code reviews the diff independently. Astra handles fixes, retesting and release. Review the [local account changes](REVIEW.md#17-december-2026--local-homepage-comparison-and-account-access) against production, starting with b70b8e2. Check distinct and matching passwords, large portfolios, draft expiration, recovery, same-tab email transfer and bilingual links. A business password must never reveal unrelated businesses or drafts. Verify Google and email with controlled accounts and no customer changes. Release only the reviewed scope and record real delivery, return to saved work and dashboard access separately.
 
-**BILL-01 · P1 · Planned, sandbox work available · Claude Code**
+**BILL-01 · P1 · Planned, sandbox work available · Astra**
 
 Prove the current single plan from publication to conversion and renewal. Exercise 30-day no-card trial, notices, expiry, extension, portal, decline, late payment, replay and refunds with Stripe test mode. Verify displayed totals, entitlements and exactly one outcome per event. Preserve legacy agreements. Earlier sandbox evidence used older prices. Live activation depends on FISC-01 and reconciliation of the staging queue. Check [Terraform switch behaviour](deploy/aws/billing.tf) before any rollout.
 
-**LEGAL-01 · P1 · Planned, wording mismatch confirmed · Codex**
+**LEGAL-01 · P1 · Planned, wording mismatch confirmed · Astra**
 
 [Terms §2.2](src/legal/termos.pt.md) still describe link-only verification. Review the [draft](REVIEW.md#17-december-2026--google-production-branding) against signup and assisted onboarding, and the bilingual privacy notice against actual data use. Follow §10.1 notice timing, version the update and verify acceptance records. No silent replacement of accepted terms.
 
-**PILOT-01 · P1 · Planned, evidence gap · Codex**
+**PILOT-01 · P1 · Planned, evidence gap · Astra**
 
 After QA-01, follow an owner from discovery through publication, phone booking, reminder, reschedule and cancellation. Verify staff visibility and private locations. Check the owner's manual [salon invoice records](docs/salon-invoicing.md) and role separation with synthetic data. Record friction, completion and boundaries of device/provider coverage. Separate simulated results from observed owner feedback. No external outreach without authorisation.
 

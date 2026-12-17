@@ -1,6 +1,6 @@
 # Implementation handoff
 
-Implementation evidence, newest first. The implementer (normally Claude Code) prepends a short entry for significant milestones. [TASKS.md](TASKS.md) owns current status and claims. Search by ID or topic. Older open questions may have been resolved in [REVIEW.md](REVIEW.md).
+Implementation evidence, newest first. The implementer (normally Astra) prepends a short entry for significant milestones. [TASKS.md](TASKS.md) owns current status and claims. Search by ID or topic. Older open questions may have been resolved in [REVIEW.md](REVIEW.md).
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 

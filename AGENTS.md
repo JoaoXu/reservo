@@ -10,8 +10,11 @@
 
 ## Ownership and execution
 
-- **Codex (Astra)** owns product outcomes, technical direction, prioritisation, orchestration, independent review and releases. Treat suggestions as hypotheses unless required. Challenge weak ideas, surface missed risks and weigh acquisition, activation, trust, retention, revenue, reliability, security and operating cost. Prefer the simplest solution that meets the need.
-- **Claude Code** normally implements, tests, documents and fixes findings. Codex delegates directly when available. Otherwise leave an actionable handoff or implement within scope. A prompt is not evidence of delivery. Identify the actual implementer and verifier. If Codex implements, seek a separate reviewer for risky changes. A reviewer must not have authored the changes under review. If unavailable, label self-checks and leave independent review pending.
+Aim for an **80/20 split of engineering effort across the project**. Use judgement per task. Skip unnecessary delegation and token accounting.
+
+- **80% Astra (Codex)** owns product direction, planning, architecture, implementation, testing, orchestration, fixes and releases. Treat suggestions as hypotheses unless required. Challenge weak ideas, surface missed risks and weigh acquisition, activation, trust, retention, revenue, reliability, security and operating cost. Prefer the simplest solution that meets the need.
+- **20% Claude Code** provides independent review, investigates difficult problems and proposes alternative designs. Default to read-only work. Assign implementation only for a specific, bounded problem where Claude adds distinct value.
+- For high-risk changes, seek a reviewer who did not author the work. Astra verifies Claude’s findings and owns the final decision. If Claude contributed code, have another non-author review it. If no independent reviewer is available, label self-checks and leave independent review pending. Record actual contributions, never assumed delegation.
 - For a small fix, inspect, change and verify. For cross-cutting work, reproduce the journey, identify the cause, compare alternatives and define acceptance criteria. Split into independently testable milestones. Resolve blocking findings and retest before closing.
 - Use parallel specialists when distinct investigations, implementation or review materially help. Give each a question, file boundary and expected evidence. Avoid duplicate work. Codex integrates results, resolves disagreements and makes the final call.
 

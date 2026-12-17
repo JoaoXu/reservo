@@ -2,7 +2,7 @@
 
 @AGENTS.md
 
-If the shared agreement was not loaded, read [AGENTS.md](AGENTS.md) before working. Follow its startup order. Claude Code takes the assigned task from [TASKS.md](TASKS.md) and returns the diff, checks, limitations and next action for independent review. Avoid reading historical plans by default.
+If the shared agreement was not loaded, read [AGENTS.md](AGENTS.md) before working. Follow its startup order. Astra leads delivery. Claude Code defaults to read-only review, hard problems and alternative designs. Check the assignment in [TASKS.md](TASKS.md). Return evidence, severity, trade-offs, untested paths and recommended action. Edit only when explicitly assigned implementation. Avoid reading historical plans by default.
 
 ## Develop and verify
 

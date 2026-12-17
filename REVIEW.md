@@ -1,6 +1,6 @@
 # Independent review
 
-Codex records independent checks, findings and release evidence here, newest first. Search for the [backlog](TASKS.md) ID or relevant heading. Dated findings describe that revision only. A deployment record supersedes older release status only for the scope it covers.
+Astra records findings and release evidence here, newest first. Attribute independent reviews to the actual reviewer, normally Claude Code, and separate them from Astra’s own tests. Search for the [backlog](TASKS.md) ID or relevant heading. Dated findings describe that revision only. A deployment record supersedes older release status only for the scope it covers.
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
