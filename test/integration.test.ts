@@ -2070,12 +2070,6 @@ test('ops: founder setup and sign-in with a code, the business list, suspend/rea
     assert.match((await call('GET','/termos',{host:APP})).text,/é suspensa ao 14/);
   }
   assert.doesNotMatch(home.text,/id="verification"/);
-  const [held]=await sql`insert into notifications (tenant_id,channel,template,recipient,status,created_at)
-    select id,'email','verify_reminder','masked','unconfirmed',now()-interval '1 hour' from tenants where slug='limite-1' returning id`;
-  try {
-    assert.match((await call('GET','/ops?lang=en',{host:APP,cookie})).text,/Automatic suspension is on hold/);
-  } finally { await sql`delete from notifications where id=${held.id}`; }
-
   // Refused InvoiceXpress access shows while still queued, above older reviews, with what to do.
   assert.doesNotMatch(home.text, /InvoiceXpress recusou o acesso/);
   try {
@@ -2097,6 +2091,24 @@ test('ops: founder setup and sign-in with a code, the business list, suspend/rea
   assert.equal((await call('POST', `/ops/negocios/${b.id}/suspender`, { host: APP, cookie, form: { confirm: 'on' } })).status, 403, 'needs the form token');
   assert.equal((await call('POST', `/ops/negocios/${b.id}/suspender`, { host: APP, form: { _csrf: token, confirm: 'on' } })).headers.location, '/ops/entrar', 'and a session');
   assert.match((await call('GET', `/ops/negocios/${b.id}`, { host: APP, cookie })).text, /Entrar como responsável/);
+
+  const pathRetry='/ops/verificacao/repetir';
+  const [original]=await sql`select created_at,email_verified_at from tenants where id=${b.id}`;
+  await sql`update tenants set created_at=now()-interval '15 days',email_verified_at=null where id=${b.id}`;
+  const [held]=await sql`insert into notifications (tenant_id,channel,template,recipient,status,created_at)
+    values (${b.id},'email','verify_reminder','masked','unconfirmed',now()-interval '2 hours') returning id`;
+  const retry={attempt:held.id,confirm:'yes'};
+  try {
+    assert.match((await call('GET','/ops?lang=en',{host:APP,cookie})).text,/Automatic suspension is on hold/);
+    assert.equal((await call('POST',pathRetry,{host:APP,cookie,form:retry})).status,403);
+    assert.equal((await ops(pathRetry,{attempt:held.id})).status,400);
+    assert.equal((await ops(pathRetry,retry)).headers.location,'/ops?warning=held');
+    assert.equal((await ops(pathRetry,retry)).status,409);
+    assert.equal((await sql`select 1 from audit_log where tenant_id=${b.id} and action='ops.retry_verification'`).length,1);
+  } finally {
+    await sql`delete from notifications where tenant_id=${b.id} and template='verify_reminder'`;
+    await sql`update tenants set created_at=${original.created_at},email_verified_at=${original.email_verified_at} where id=${b.id}`;
+  }
 
   // The founder can record an already-sent document once, never send or finalize it.
   const deliveryPath='/ops/faturacao/envio';

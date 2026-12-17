@@ -1,7 +1,7 @@
 // Customer and owner messages. Channels: WhatsApp (Meta Cloud API, with
 // pre-approved templates), SMS and email (Brevo). In development every
 // channel just logs. A failure on one channel never breaks a booking.
-import { sql } from '../db.ts';
+import { sql, type Tx } from '../db.ts';
 import { config } from '../config.ts';
 import { log } from '../lib/log.ts';
 import { refundFailureText, t, type Locale, type MsgKey } from '../lib/i18n.ts';
@@ -82,7 +82,8 @@ export async function emailAccount(t: { id: string }, to: string, template: stri
 // Unknown outcomes (including a crash after dispatch) require reconciliation.
 export async function verificationReminder(id: string, prepare: (owner: {
   email:string; user_id:string; locale:string; name:string; deadline:Date
-}) => Promise<{subject:string; text:string}>): Promise<boolean> {
+}, tx: Tx) => Promise<{subject:string; text:string}>,
+  retry?: { attempt: string; founder: string }): Promise<Delivery | null> {
   const claim = await sql.begin(async tx => {
     const [owner] = await tx<{email:string;user_id:string;locale:string;name:string;deadline:Date}[]>`
       select u.email,u.id as user_id,u.locale,t.name,
@@ -90,28 +91,35 @@ export async function verificationReminder(id: string, prepare: (owner: {
       from tenants t join users u on u.tenant_id=t.id and u.role='owner'
       where t.id=${id} and t.created_via<>'file' and t.status<>'suspended'
         and t.created_at<now()-interval '10 days' and t.email_verified_at is null
-        and t.verify_warned_at is null
+        and (t.verify_warned_at is null or ${!!retry})
       order by u.id limit 1 for update of t skip locked`;
     if (!owner) return null;
-    const history=await tx`select status,error,created_at<now()-interval '1 hour' as cooled
+    const history = await tx`select id,status,error,created_at<now()-interval '1 hour' as cooled
       from notifications where tenant_id=${id} and template='verify_reminder'
       order by created_at desc limit 3`;
-    if (history.length>=3 || history.some(n=>n.status!=='failed' || !/^HTTP (429|5[0-9]{2})$/.test(n.error)) ||
-        (history.length && !history[0].cooled)) return null;
+    if (history.length && !history[0].cooled) return null;
+    if (retry) {
+      if (history[0]?.id !== retry.attempt || history.some(n => n.status === 'accepted')) return null;
+      await tx`insert into audit_log (tenant_id,action,details)
+        values (${id},'ops.retry_verification',${tx.json(retry)})`;
+      await tx`update tenants set verify_warned_at=null where id=${id}`;
+    } else if (history.length >= 3 || history.some(n => n.status !== 'failed' || n.error !== 'HTTP 429')) {
+      return null;
+    }
+    const message = await prepare(owner, tx);
     const [attempt]=await tx`insert into notifications (tenant_id,channel,template,recipient,status)
       values (${id},'email','verify_reminder',${maskRecipient(owner.email)},'unconfirmed') returning id`;
-    return {owner,attempt};
+    return {owner,attempt,message};
   });
-  if (!claim) return false;
-  const {owner,attempt}=claim;
-  const message=await prepare(owner);
+  if (!claim) return null;
+  const {owner,attempt,message}=claim;
   const result=await deliver({tenant:platformSender(id),bookingId:null,template:'verify_reminder',
     channel:'email',to:owner.email,...message},attempt.id);
-  if (result!=='accepted') return false;
+  if (result!=='accepted') return result;
   await sql`update tenants set verify_warned_at=now(),
     verify_grace_until=greatest(verify_grace_until,${owner.deadline})
     where id=${id} and email_verified_at is null and verify_warned_at is null`;
-  return true;
+  return result;
 }
 
 /**
@@ -150,7 +158,7 @@ function maskRecipient(to: string): string {
   return to.replace(/^(\+\d{3})\d+(\d{3})$/, '$1•••$2');
 }
 
-async function postJson(url: string, headers: Record<string, string>, body: unknown): Promise<void> {
+async function postJson(url: string, headers: Record<string, string>, body: unknown, retryTransient = true): Promise<void> {
   // Retry explicit transient rejections only. A timeout may already have
   // reached the provider, so replaying it risks a duplicate notification.
   for (let attempt = 0; ; attempt++) {
@@ -160,7 +168,7 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
     await res.body?.cancel();
     const delay = res.headers.get('retry-after');
     const ms = delay === null ? 300 * 2 ** attempt : Number(delay) * 1000;
-    if (attempt >= 2 || (res.status !== 429 && res.status < 500) || !Number.isFinite(ms) || ms > 2000 || ms < 0)
+    if (!retryTransient || attempt >= 2 || (res.status !== 429 && res.status < 500) || !Number.isFinite(ms) || ms > 2000 || ms < 0)
       throw new Error(`HTTP ${res.status}`);
     await new Promise(resolve => setTimeout(resolve, ms));
   }
@@ -193,7 +201,7 @@ async function sendEmail(m: Outgoing): Promise<void> {
     subject: m.subject,
     textContent: m.text,
     htmlContent: htmlBody,
-  });
+  }, m.template !== 'verify_reminder');
 }
 
 async function sendSms(m: Outgoing): Promise<void> {

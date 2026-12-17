@@ -777,25 +777,16 @@ export async function jobSignupHousekeeping(): Promise<{ drafts: number; warned:
     await deleteDraftMedia(d.id, d.tenant_id);
     await sql`delete from signup_drafts where id = ${d.id}`;
   }
-  const { verificationReminder } = await import('./notify.ts');
   const candidates = await sql<{id:string}[]>`select id from tenants
     where created_via<>'file' and status<>'suspended' and email_verified_at is null
       and verify_warned_at is null and created_at<now()-interval '10 days'`;
   let warned=0;
   for (const {id} of candidates) {
-    const accepted=await verificationReminder(id,async t=>{
-      const link = `${platformBaseUrl()}/verificar/${await createToken(id,t.user_id,'verify',30*86400)}`;
-      const en=t.locale==='en';
-      const deadline=new Intl.DateTimeFormat(en?'en-GB':'pt-PT',{
-        timeZone:'Europe/Lisbon',dateStyle:'long',timeStyle:'short',
-      }).format(t.deadline);
-      const notice=en
-        ? `Confirm your email to keep your website online. Without confirmation, it may be suspended from ${deadline} (Lisbon time).`
-        : `Confirme o seu email para manter o site online. Sem confirmação, o site pode ser suspenso a partir de ${deadline} (hora de Lisboa).`;
-      return {subject:t.name+(en?': confirm your email':': confirme o seu email'),
-        text:[notice,'',en?'Confirm here:':'Confirme aqui:',link,'',config.platformName].join('\n')};
-    });
-    if (accepted) warned++;
+    try {
+      if (await sendVerificationWarning(id) === 'accepted') warned++;
+    } catch {
+      log.warn('Verification warning interrupted', { tenant: id });
+    }
   }
   const suspended = await sql`
     update tenants set status = 'suspended', suspended_reason = 'unverified', suspended_from = status, updated_at = now()
@@ -806,4 +797,20 @@ export async function jobSignupHousekeeping(): Promise<{ drafts: number; warned:
         and n.template='verify_reminder' order by n.created_at desc limit 1)='accepted'`;
   if (suspended.count) invalidateTenantCache();
   return { drafts: drafts.length, warned, suspended: suspended.count };
+}
+
+export async function sendVerificationWarning(id: string, retry?: { attempt: string; founder: string }) {
+  const { verificationReminder } = await import('./notify.ts');
+  return verificationReminder(id, async (t, tx) =>{
+    const link = `${platformBaseUrl()}/verificar/${await createToken(id,t.user_id,'verify',30*86400, tx)}`;
+    const en=t.locale==='en';
+    const deadline=new Intl.DateTimeFormat(en?'en-GB':'pt-PT',{
+      timeZone:'Europe/Lisbon',dateStyle:'long',timeStyle:'short',
+    }).format(t.deadline);
+    const notice=en
+      ? `Confirm your email to keep your website online. Without confirmation, it may be suspended from ${deadline} (Lisbon time).`
+      : `Confirme o seu email para manter o site online. Sem confirmação, o site pode ser suspenso a partir de ${deadline} (hora de Lisboa).`;
+    return {subject:t.name+(en?': confirm your email':': confirme o seu email'),
+      text:[notice,'',en?'Confirm here:':'Confirme aqui:',link,'',config.platformName].join('\n')};
+  }, retry);
 }

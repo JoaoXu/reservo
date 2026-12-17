@@ -19,6 +19,7 @@ import { platformPage, startAssisted, termsText } from './signup.ts';
 import { tr } from './admin/layout.ts';
 
 import { renderMarkdown } from '../lib/markdown.ts';
+import { sendVerificationWarning } from '../domain/signup.ts';
 import { TERMS_VERSION } from '../domain/legal.ts';
 
 const TZ = 'Europe/Lisbon';
@@ -52,6 +53,7 @@ const FLASH: Record<string, [string, string]> = {
   suspended: ['Negócio suspenso: o site e o painel estão offline.', 'Business suspended: the site and dashboard are offline.'],
   reactivated: ['Negócio reativado.', 'Business reactivated.'],
   extended: ['Experiência prolongada.', 'Trial extended.'],
+  reminded: ['A Brevo aceitou o aviso.', 'Brevo accepted the reminder.'],
   delivered: ['Envio registado. Não foi enviado outro email.', 'Delivery recorded. No further email was sent.'],
   configured: ['Conta configurada. Aguarde o próximo código na app e entre com a palavra-passe.', 'Account set up. Wait for the next code in your app, then sign in with your password.'],
 };
@@ -167,6 +169,16 @@ export async function opsDelivery(ctx: Ctx, f: Founder): Promise<Reply> {
   return redirect('/ops?ok=delivered');
 }
 
+export async function opsRetryVerification(ctx: Ctx, f: Founder): Promise<Reply> {
+  const body = await readBody(ctx);
+  if (body.confirm !== 'yes') throw new HttpError(400, tr(ctx.locale,'Verifique o envio primeiro.','Check delivery first.'));
+  const [notice] = await sql`select tenant_id,id from notifications
+    where id::text=${String(body.attempt ?? '')} and template='verify_reminder'`;
+  const result = notice && await sendVerificationWarning(notice.tenant_id, { attempt: notice.id, founder: f.email });
+  if (!result) throw new HttpError(409,tr(ctx.locale,'Atualize a página e verifique o último envio.','Refresh and check the latest attempt.'));
+  return redirect(result === 'accepted' ? '/ops?ok=reminded' : '/ops?warning=held');
+}
+
 // Internal comparison only. Retire this proposal when the underlying version changes.
 export function opsTermsPreview(ctx: Ctx, f: Founder): Reply {
   const l = ctx.locale;
@@ -193,9 +205,11 @@ export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
     left join billing_profiles p on p.attempt=d.attempt left join tenants t on p.tenant_id=t.id
     where d.state='review' or d.issue in ('provider_access','manual_issue','awaiting_receipt') or (d.state='sending' and d.created_at<now()-interval '10 minutes')
     order by case when d.issue in ('provider_access','manual_access') then 0 when d.issue='check_delivery' then 2 else 1 end,d.created_at,d.source_id limit 21 offset ${(page-1)*20}`;
-  const holds = await sql<{id:string;name:string}[]>`
-    select t.id,t.name from tenants t
-    left join lateral (select status,created_at from notifications
+  const holds = await sql<{id:string;name:string;attempt:string|null;status:string|null;created_at:Date|null;total:number;retry:boolean}[]>`
+    select t.id,t.name,n.id as attempt,n.status,n.created_at,n.total,
+      n.created_at<now()-interval '1 hour' and not n.accepted as retry from tenants t
+    left join lateral (select id,status,created_at,count(*) over()::int as total,
+      bool_or(status='accepted') over() as accepted from notifications
       where tenant_id=t.id and template='verify_reminder' order by created_at desc limit 1) n on true
     where t.created_via<>'file' and t.email_verified_at is null and t.status<>'suspended'
       and (t.verify_warned_at is not null or n.created_at<now()-interval '10 minutes')
@@ -208,11 +222,20 @@ export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
       <form method="post" action="/ops/criar" class="inline">${csrf(f)}<button class="btn" type="submit">${tr(l, 'Criar com o responsável', 'Create with the owner')}</button></form>
     </div>
     ${flash(ctx)}
+    ${ctx.query.get('warning')==='held' ? html`<p class="flash flash-error" role="alert">${tr(l,'Envio por confirmar. Consulte a Brevo.','Delivery uncertain. Check Brevo.')}</p>` : ''}
     ${holds.length ? html`<section class="panel" id="verification">
       <h2>${tr(l,'Avisos de confirmação a verificar','Verification reminders to check')}</h2>
       <p>${tr(l,'A suspensão automática está em pausa. Algumas falhas temporárias têm nova tentativa automática. Verifique o envio na Brevo antes de contactar o responsável.',
         'Automatic suspension is on hold. Some temporary failures retry automatically. Check Brevo before contacting the owner.')}</p>
-      <ul>${holds.map(t=>html`<li><a href="/ops/negocios/${t.id}">${t.name}</a></li>`)}</ul>
+      <ul>${holds.map(t=>html`<li><a href="/ops/negocios/${t.id}">${t.name}</a>
+        <p>${t.status==='failed'?tr(l,'Erro no envio','Send error'):t.status==='skipped'?tr(l,'Não enviado','Skipped'):tr(l,'Por verificar','Needs review')}
+          · ${tr(l,'Tentativas','Attempts')} ${t.total ?? 0}
+          ${t.created_at ? ' · '+day(ctx,t.created_at)+' '+formatTime(t.created_at,TZ,l) : ''}</p>
+        ${t.retry ? html`<form method="post" action="/ops/verificacao/repetir" class="form">${csrf(f)}
+          <input type="hidden" name="attempt" value="${t.attempt}">
+          <label class="check"><input type="checkbox" name="confirm" value="yes" required> ${tr(l,'Confirmei na Brevo que o aviso não foi enviado.','I checked Brevo and confirmed the reminder was not sent.')}</label>
+          <button type="submit" class="btn btn-quiet">${tr(l,'Reenviar aviso','Retry reminder')}</button>
+        </form>` : ''}</li>`)}</ul>
     </section>` : ''}
     ${TERMS_VERSION==='termos-2026-12-13' ? html`<p><a href="/ops/termos/proposta-2026-12-17">${tr(l,'Pré-visualizar a proposta de alteração aos termos','Preview proposed terms')}</a></p>` : ''}
     ${exceptions.length || page>1 ? html`<section id="billing" class="panel ops-fiscal"><h2>${tr(l,'Faturação a verificar','Billing needs review')}</h2>
