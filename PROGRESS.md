@@ -4,6 +4,13 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-17 · ACCESS-01, QA-01, BILL-01, PILOT-01 · Astra · c61f151
+
+- f7653bb splits signed resume links and browser grants. Reopening a draft does not extend the link. Saving preserves browser access within its own deadline. Tested same-length tampering, changed email, expiry, partial throttling and portfolio limits. c61f151 drains account mail during graceful shutdown.
+- 0a3606b restores the real verification step in three creator scripts. Local Chromium covered 13 publications through dashboard entry, three businesses across ten themes and four stress cases including removal down to one service. PT/EN across the runs, isolated Postgres, simulated inbox, no external AI.
+- a7f1a39 drops unconditional checkout promises. The first EN test used the URL language and failed because the admin uses its saved locale. Retested with both account locales. New offline €29 test covers extended trial, rejected stale offer, lost checkout response, idempotent retry, activation and duplicate renewal events with one waiting document per invoice. No fiscal issuance.
+- Final isolated typecheck and suite passed 174/174. Chromium 1440 EN and WebKit 375 PT covered signup, chooser, recovery, password reset and login, dashboard and expired trial. No axe violations reported within the tested main regions. Synthetic booking keyboard checks passed at 390/1440. Two additional PT publications (fixtures 1 and 11) on disposable port 3469 passed 390px booking, confirmation reload, reschedule, cancellation dismissal, confirmed cancellation, reload and return to booking with no script or HTTP errors. Worker off, pay on site, one employee each. Multi-staff pilot and reminder delivery remain open.
+
 ## 2026-12-17 · ACCESS-01 · local handoff
 
 b70b8e2 introduced the account changes. Salvia shipped separately at c0b55b7. Review the merged result with `git diff c0b55b7 7b6e552`. See [ACCESS-01](TASKS.md) for dispatch status. The local combined run passed typecheck and 170 tests. Browser checks used synthetic accounts and intercepted emails. For release review compare the actual source delta against the deployed SHA. Keep the tests for toggle vs submit and the updated sign-in cases. See [review evidence](REVIEW.md#17-december-2026--local-homepage-comparison-and-account-access).

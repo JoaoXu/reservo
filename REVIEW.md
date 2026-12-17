@@ -4,6 +4,20 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## Production c61f151
+
+17 December 2026 · ACCESS-01 · Astra. ECS 41 completed with one running task and the built image digest. All four smoke endpoints returned HTTP 200. No migrations, price, checkout, issuance or terms change. Rollback image c0b55b7. See [local checks](PROGRESS.md) and independent reviews below.
+
+Live Chromium 1440 EN and WebKit 375 PT passed signup heading, same-tab email transfer from sign-in to password to recovery, reveal and hide, and generic recovery confirmation. No overflow or selected axe findings in tested main regions. Brevo reported an English sign-in email delivered to the owner test mailbox at 17:33:30 UTC. Link unused. Authenticated chooser, password reset completion, saved draft return, expired billing screens and tenant boundaries verified locally only. Google provider simulated locally. No live charges, fiscal issuance or customer changes.
+
+## ACCESS-01/R2
+
+17 December 2026 · Claude Code Fable Medium · static review c0b55b7 → f7653bb. R1 blocker resolved. P2 sign-in email could be lost when a deployment ended the process after the HTTP response. P3 password processing time can vary by number of matching accounts and throttling. No measured disclosure. Astra reproduced the draft deadline boundary in local Chromium and WebKit with simulated clock and intercepted email. After edits and a save, the original one-hour link returned 404 two hours later in a fresh browser while the existing browser retained the edited business. Browser access still has its own seven-day limit.
+
+## ACCESS-01/R3
+
+17 December 2026 · Claude Code Fable Medium · static review f7653bb → c61f151. No release blocker in changed runtime and tests. Both dispatch paths drain on graceful exit. Astra tested failure isolation and sent SIGTERM to the actual local server with two simulated pending deliveries (250 and 450 ms). Both finished before exit. A crash or the existing ten-second shutdown deadline can still interrupt slow delivery. Synthetic Stripe events in the new lifecycle test exercise domain handling, not provider delivery. See [local checks](PROGRESS.md).
+
 ## ACCESS-01/R1
 
 17 December 2026 · Claude Code (Fable Medium), independent static review of `git diff c0b55b7 7b6e552 -- src public test`. Astra checked all paths against the merged snapshot. Only Markdown changed afterward. **Changes requested.** No production changes.

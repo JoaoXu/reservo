@@ -2,7 +2,7 @@
 
 **Objective · 17 December 2026** — Help a Portuguese business publish, return, take a first booking and safely become a paying subscriber. Free onboarding and paid launch are separate.
 
-**Next available** — Astra should resolve **ACCESS-01** first. **QA-01** and isolated **BILL-01** checks are independent. See individual items for claims. Check [last verified production](REVIEW.md#17-december-2026--production-c0b55b7) against local and remote Git before release.
+**Next available** — Continue PILOT-01 on a multi-employee business. BILL-01 and LEGAL-01 can proceed independently. Paid launch remains blocked by FISC-01.
 
 ## How to use this queue
 
@@ -20,17 +20,9 @@ Keep issuance and paid checkout off. Reconcile legal seller name, registered add
 
 ## Next work
 
-**QA-01 · P1 · Planned, confirmed script mismatch · Astra**
+**BILL-01 · P1 · Offline lifecycle tested, Stripe sandbox outstanding · Astra**
 
-Three [creator evaluation](docs/creator-field-test.md) scripts submit email and wait directly for step 2. Adapt `scripts/creator-{onboard,themes,stress}-qa.mjs` to intercepted local codes as in `scripts/signup-shots.ts`. Preserve the real verification step. Run each with disposable data and exercise PT/EN phone and desktop paths. Update the repeat instructions in `docs/creator-field-test.md`. Static finding only, no reported runtime failure.
-
-**ACCESS-01 · P1 · Tested locally, changes requested · Astra**
-
-**Review · ACCESS-01/R1** — Claude Code · returned · c0b55b7 → 7b6e552 · [findings and reproduction](REVIEW.md#access-01r1). **Release held.** Astra to fix resumed access after a save, strengthen signature coverage and verify partial results under rate limits. Request a focused recheck of the revised candidate before release.
-
-Astra handles fixes, retesting and release. See [earlier account checks](REVIEW.md#17-december-2026--local-homepage-comparison-and-account-access). Check distinct and matching passwords, large portfolios, draft expiration, recovery, same-tab email transfer and bilingual links. A business password must never reveal unrelated businesses or drafts. Verify Google and email with controlled accounts and no customer changes. Release only the reviewed scope and record real delivery, return to saved work and dashboard access separately.
-
-**BILL-01 · P1 · Planned, sandbox work available · Astra**
+See [local checks](PROGRESS.md). Repeat with provider test mode and current price.
 
 Prove the current single plan from publication to conversion and renewal. Exercise 30-day no-card trial, notices, expiry, extension, portal, decline, late payment, replay and refunds with Stripe test mode. Verify displayed totals, entitlements and exactly one outcome per event. Preserve legacy agreements. Earlier sandbox evidence used older prices. Live activation depends on FISC-01 and reconciliation of the staging queue. Check [Terraform switch behaviour](deploy/aws/billing.tf) before any rollout.
 
@@ -40,16 +32,27 @@ Prove the current single plan from publication to conversion and renewal. Exerci
 
 **PILOT-01 · P1 · Planned, evidence gap · Astra**
 
-After QA-01, follow an owner from discovery through publication, phone booking, reminder, reschedule and cancellation. Verify staff visibility and private locations. Check the owner's manual [salon invoice records](docs/salon-invoicing.md) and role separation with synthetic data. Record friction, completion and boundaries of device/provider coverage. Separate simulated results from observed owner feedback. No external outreach without authorisation.
+Two single-employee PT booking journeys passed locally. Next, follow an owner from discovery through publication, phone booking, reminder, reschedule and cancellation. Verify staff visibility and private locations. Check the owner's manual [salon invoice records](docs/salon-invoicing.md) and role separation with synthetic data. Record friction, completion and boundaries of device/provider coverage. Separate simulated results from observed owner feedback. No external outreach without authorisation.
 
 ## Later, ordered by value
 
-- **RECOVERY-01 · P2 · Reliability risk.** [Dispatch](src/web/recovery.ts) runs in-process. Reproduce a restart during dispatch. Decide on recovery or retry based on evidence, keeping generic responses and tokens private. No confirmed outage.
+- **RECOVERY-01 · P3** — Graceful shutdown covered. Monitor delivery for interruptions from crashes or forced exit before adding durable retries. [Checks](REVIEW.md#access-01r3).
+- **ACCESS-02 · P3** — Measure timing variability across password portfolio sizes and throttling locally before considering bounded changes to password work. [Review](REVIEW.md#access-01r2).
 - **OPS-01 · P2 · Product limitation.** [Attendance](src/domain/bookings.ts) cannot be corrected once marked. Evaluate an audited, tenant-scoped correction with stale-write protection and consistent statistics, without implicit money movement.
 - **DESIGN-01 · P2 · Opportunity.** Use pilot evidence to assess large service menus and mobile editing friction. Compare task success and output across realistic businesses before adding controls.
 - **INVOICE-01 · P3 · Optional.** Evaluate per-salon provider connections only after demonstrated demand. Preserve manual use, separate issuers and tenant credentials. Managed issuance needs an explicit commercial decision.
 
 ## Recently completed
+
+**ACCESS-01 · P1 · Deployed · public flows and delivery verified · Astra**
+
+Authenticated return verified locally. Next controlled live check should cover Google, existing dashboard and draft return without changing customer accounts.
+
+- ACCESS-01/R3 · Claude Code · returned · f7653bb → c61f151 · [shutdown review](REVIEW.md#access-01r3). [Rollout evidence](REVIEW.md#production-c61f151).
+- ACCESS-01/R2 · Claude Code · returned · c0b55b7 → f7653bb · [review](REVIEW.md#access-01r2). Graceful shutdown addressed in R3.
+- ACCESS-01/R1 · Claude Code · returned · c0b55b7 → 7b6e552 · [review](REVIEW.md#access-01r1). Save and expiry defect fixed in f7653bb.
+
+- **QA-01 · Tested locally** — Three creator scripts now use intercepted codes. [20 scenarios](PROGRESS.md). No production use.
 
 - **HOME-01 · Production verified** — Salvia homepage at c0b55b7, ECS 40. [Release evidence](REVIEW.md#17-december-2026--production-c0b55b7).
 - **ACCESS-00 · Production verified within recorded scope** — Google branding, chooser and password recovery delivery. See [recovery](REVIEW.md#17-december-2026--production-release-0dd5621) and [chooser](REVIEW.md#17-december-2026--access-00--dashboard-chooser-production-evidence). Full password change and authenticated chooser tested locally.
