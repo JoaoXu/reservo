@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+const port = process.env.PORT || '3423';
+assert(/^\d+$/.test(port) && Number(port) > 0 && Number(port) <= 65535);
+const teamHome = process.env.QA_TEAM_HOME === '1';
 const queue = process.argv.slice(2);
 assert(process.env.OUT && queue.length && queue.every((s) => /^[a-z0-9][a-z0-9-]*$/.test(s)));
 // A single client may only create 8 bookings each 10 minutes. Use both local interfaces.
@@ -13,9 +16,9 @@ const v4 = new Set(queue.slice(8));
 async function run(slug) {
   const dir = join(process.env.OUT, slug);
   await mkdir(dir, { recursive: true });
-  const base = 'http://' + slug + '.localhost:3423';
+  const base = 'http://' + slug + '.localhost:' + port;
   const p = await browser.newPage({
-    ...(v4.has(slug) ? { proxy: { server: 'http://127.0.0.1:3423', bypass: '<-loopback>' } } : {}),
+    ...(v4.has(slug) ? { proxy: { server: 'http://127.0.0.1:' + port, bypass: '<-loopback>' } } : {}),
     locale: 'pt-PT',
     reducedMotion: 'reduce',
     hasTouch: true,
@@ -46,10 +49,15 @@ async function run(slug) {
   const click = (s) => p.locator(s).first().click();
   try {
     await p.goto(base + '/');
+    if (teamHome) assert(!(await p.content()).includes('Rua Fictícia QA 472'));
     await click('a[href="/marcar"]:visible');
     await p.waitForSelector('#booking-data', { state: 'attached' });
     const data = JSON.parse(await p.textContent('#booking-data'));
     assert.equal(data.online, false);
+    if (teamHome) {
+      assert(!(await p.content()).includes('Rua Fictícia QA 472'));
+      assert.equal(data.staff.length, 2);
+    }
     result.services = data.services.length;
     result.staff = data.staff.length;
     result.cancelHours = data.cancelHours;
@@ -72,9 +80,11 @@ async function run(slug) {
     }
     const chosen = data.services.find((s) => s.staff.length > 1) || data.services[0];
     await click('#service-' + chosen.id);
+    const person = teamHome ? data.staff.find(s => s.name === 'Inês Pereira') : null;
+    if (teamHome) assert(person && chosen.staff.includes(person.id) && chosen.staff.length > 1);
     if (chosen.staff.length > 1) {
       await shot('team');
-      await click('button[id^="staff-"]:not(#staff-any)');
+      await click(person ? '#staff-' + person.id : 'button[id^="staff-"]:not(#staff-any)');
     }
     await p.waitForSelector('.slots .slot');
     const later = p.locator('.day[data-open=true]');
@@ -97,6 +107,10 @@ async function run(slug) {
     const facts = () => p.innerText('.ticket-facts');
     const before = await facts();
     assert(before.includes(chosen.name));
+    if (person) {
+      assert(before.includes(person.name));
+      assert((await p.innerText('body')).includes('Rua Fictícia QA 472'));
+    }
     await shot('confirmed', true);
     await p.reload();
     assert.equal(await facts(), before);
@@ -108,6 +122,7 @@ async function run(slug) {
     await p.waitForSelector(confirmed);
     await p.waitForURL(/alterado=1/);
     assert.notEqual(await facts(), before);
+    if (person) assert((await facts()).includes(person.name));
     await shot('moved', true);
     p.once('dialog', (d) => d.dismiss());
     await click('.cancel-form button');

@@ -99,6 +99,17 @@ async function run(i, b, app, takeCode) {
     const style = await p.locator('input[name=family]').first().inputValue();
     await p.click('.creator-stage button[type=submit]');
     await p.waitForURL(/\/criar\/4$/);
+    if (process.env.QA_TEAM_HOME === '1') {
+      await p.click('[href="/criar/equipa"]');
+      await p.fill('[name=person_1]', 'Inês Pereira');
+      await p.click('.sticky-actions button');
+      await p.waitForURL('**/criar/4?ok=equipa');
+      await p.click('[href="/criar/local"]');
+      await p.check('[name=place][value=home]');
+      await p.fill('[name=address]', 'Rua Fictícia QA 472');
+      await p.click('.sticky-actions button');
+      await p.waitForURL('**/criar/4?ok=local');
+    }
     await shot('review');
     await p.click('[href="/criar/publicar"]');
     await p.waitForURL(/\/criar\/publicar$/);
