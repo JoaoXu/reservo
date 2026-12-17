@@ -278,6 +278,7 @@ export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
 }
 
 const ACTION: Record<string, [string, string]> = {
+  'ops.retry_verification': ['Pediu novo envio do aviso de confirmação', 'Requested another verification reminder'],
   'ops.confirm_fiscal_delivery': ['Confirmou o envio do documento', 'Confirmed document delivery'],
   'ops.suspend': ['Suspendeu', 'Suspended'], 'ops.reactivate': ['Reativou', 'Reactivated'], 'ops.extend_trial': ['Prolongou a experiência', 'Extended the trial'],
   'ops.impersonate': ['Entrou como responsável', 'Logged in as owner'], 'signup.assisted': ['Criou com o responsável', 'Created with the owner'],

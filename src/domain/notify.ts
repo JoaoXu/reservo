@@ -31,7 +31,7 @@ interface Outgoing {
 
 type Delivery = 'accepted' | 'failed' | 'skipped';
 
-async function deliver(m: Outgoing, reservedId?: string): Promise<Delivery> {
+async function deliver(m: Outgoing, reservation?: { id: string; deadline: Date }): Promise<Delivery> {
   const offline = m.channel === 'email' ? config.notify.emailProvider === 'log'
     : m.channel === 'sms' ? config.notify.smsProvider === 'log' : config.notify.whatsappProvider === 'log' || !m.waTemplate;
   // Persist the attempt before dispatch. If the provider accepts and the
@@ -40,7 +40,7 @@ async function deliver(m: Outgoing, reservedId?: string): Promise<Delivery> {
     select 1 from bookings where tenant_id = ${m.tenant.id} and id = ${m.bookingId}
       and status = 'confirmed' and starts_at = ${m.reminderStart} and reminder_sent_at is null
   )` : sql``;
-  const [attempt] = reservedId ? [{id:reservedId}] : await sql<{ id: string }[]>`
+  const [attempt] = reservation ? [reservation] : await sql<{ id: string }[]>`
     insert into notifications (tenant_id, booking_id, channel, template, recipient, status)
     select ${m.tenant.id}, ${m.bookingId}, ${m.channel}, ${m.template}, ${maskRecipient(m.to)}, 'unconfirmed'
     ${current} returning id`;
@@ -60,7 +60,17 @@ async function deliver(m: Outgoing, reservedId?: string): Promise<Delivery> {
   } else if (!config.isProd && offline) {
     log.info('notification (not sent)', { channel: m.channel, to: maskRecipient(m.to), text: m.text });
   }
-  await sql`update notifications set status = ${status}, error = ${error} where id = ${attempt.id}`;
+  if (reservation && status === 'accepted') {
+    // Commit both markers together. An interrupted write leaves an uncertain attempt on hold.
+    await sql.begin(async tx => {
+      await tx`update tenants set verify_warned_at=now(),
+        verify_grace_until=greatest(verify_grace_until,${reservation.deadline})
+        where id=${m.tenant.id} and email_verified_at is null and verify_warned_at is null`;
+      await tx`update notifications set status='accepted' where id=${attempt.id}`;
+    });
+  } else {
+    await sql`update notifications set status = ${status}, error = ${error} where id = ${attempt.id}`;
+  }
   return status;
 }
 
@@ -113,13 +123,8 @@ export async function verificationReminder(id: string, prepare: (owner: {
   });
   if (!claim) return null;
   const {owner,attempt,message}=claim;
-  const result=await deliver({tenant:platformSender(id),bookingId:null,template:'verify_reminder',
-    channel:'email',to:owner.email,...message},attempt.id);
-  if (result!=='accepted') return result;
-  await sql`update tenants set verify_warned_at=now(),
-    verify_grace_until=greatest(verify_grace_until,${owner.deadline})
-    where id=${id} and email_verified_at is null and verify_warned_at is null`;
-  return result;
+  return deliver({ tenant: platformSender(id), bookingId: null, template: 'verify_reminder',
+    channel: 'email', to: owner.email, ...message }, { id: attempt.id, deadline: owner.deadline });
 }
 
 /**
