@@ -9,8 +9,8 @@ import { config } from '../config.ts';
  */
 export const TERMS_VERSION = 'termos-2026-12-13';
 export const TERMS_DATE = '2026-12-13';
-export const DPA_VERSION = 'dpa-2026-12-13';
-export const DPA_DATE = '2026-12-13';
+export const DPA_VERSION = 'dpa-2026-12-17';
+export const DPA_DATE = '2026-12-17';
 
 // A rolling deployment or rollback can serve an older edition. Never ask an
 // owner to replace a newer dated acceptance. Legacy undated drafts need review.

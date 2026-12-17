@@ -2307,7 +2307,7 @@ test('a booking note needs consent for health details, recorded with the booking
 test('data processing agreement: the standard clauses on /dpa; businesses accept the new version from the dashboard', async () => {
   const page = await call('GET', '/dpa', { host: 'app.localhost' });
   assert.equal(page.status, 200);
-  for (const s of ['Cláusula 10', 'Anexo IV', 'Sendinblue SAS', '2021/915', '[a indicar]', 'dpa-2026-12-13']) assert.ok(page.text.includes(s), s);
+  for (const s of ['Cláusula 10', 'Anexo IV', 'Sendinblue SAS', '2021/915', '[a indicar]', 'dpa-2026-12-17']) assert.ok(page.text.includes(s), s);
   assert.doesNotMatch(page.text, /\{\{/, 'every placeholder is filled');
   assert.match(page.text, /<meta name="robots" content="noindex/, 'annex I names a person: not indexed');
 
@@ -2331,7 +2331,7 @@ test('data processing agreement: the standard clauses on /dpa; businesses accept
   assert.equal(accept.status, 303);
   const [t] = await sql`select terms_version, terms_accepted_at, dpa_version, dpa_accepted_at from tenants where slug = 'corte-fino'`;
   assert.equal(t.terms_version, 'termos-2026-12-13');
-  assert.equal(t.dpa_version, 'dpa-2026-12-13');
+  assert.equal(t.dpa_version, 'dpa-2026-12-17');
   assert.ok(t.dpa_accepted_at instanceof Date && t.terms_accepted_at instanceof Date);
   const after = await call('GET', '/admin', { host: BARBER_HOST, cookie });
   assert.doesNotMatch(after.text, /Aceito o/);
@@ -4992,6 +4992,8 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
       const [, , ,collection,id,action]=u.pathname.split('/');
       const status=deny(action);
       if(status){refused.push(status);return new Response('refused',{status});}
+      if (collection==='invoices' && action==='check_finalize')
+        return Response.json({has_earlier_draft:false,document_future_date:false});
       if (collection==='accounts') return Response.json({account:{fiscal_id:'123456789',organization_name:'QA Seller',
         address:'Rua Um',postal_code:'1000-001',city:'Lisboa',address_country:'PT'}});
       const kind=collection==='invoice_receipts'?'invoice_receipt':'credit_note';

@@ -218,6 +218,11 @@ async function processDocument(w:Work) {
   const documentId = doc.id;
   if (doc.status==='draft') {
     requireMatch(w.state!=='issued','unexpected_state');
+    // Never override a sequencing or date warning, even on a resumed draft.
+    const check = await ix<unknown>('GET','invoices/'+documentId+'/check_finalize');
+    requireMatch(check?.has_earlier_draft===false && check?.document_future_date===false,
+      check?.has_earlier_draft===true ? 'earlier_draft' :
+      check?.document_future_date===true ? 'future_date' : 'unknown_preflight');
     await sql`update fiscal_documents set state='issuing' where source_id=${w.source_id}`;
     await ix('PUT',collection+'/'+doc.id+'/change-state.json',{[w.kind]:{state:'finalized'}});
     doc = await read(doc.id);

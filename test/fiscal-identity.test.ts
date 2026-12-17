@@ -45,6 +45,8 @@ test('€29 receipt, partial and full credits, replay and provider identity drif
     let accountOverride:Record<string,unknown> = {};
     let createAttempts=0;
     let alteration:Record<string,unknown> = {};
+    const clear = {has_earlier_draft:false,document_future_date:false};
+    let preflight:Record<string,unknown> = clear;
     let finalAlteration:Record<string,unknown> = {};
     t.mock.method(globalThis,'fetch',async (input:string, init:RequestInit) => {
       const url = new URL(input);
@@ -54,6 +56,11 @@ test('€29 receipt, partial and full credits, replay and provider identity drif
       }
       assert.equal(url.hostname,'api-v3.app.invoicexpress.com');
       const [,,,collection,id,action]=url.pathname.split('/');
+      if (collection==='invoices' && action==='check_finalize') {
+        assert.equal(init.method,'GET');
+        assert.equal(docs.get(Number(id))?.status,'draft');
+        return Response.json(preflight);
+      }
       if (collection==='accounts') {
         assert.equal(init.method,'GET');
         return Response.json({account:{fiscal_id:seller.fiscal_id,organization_name:seller.organization_name,
@@ -128,6 +135,22 @@ test('€29 receipt, partial and full credits, replay and provider identity drif
     }
     assert.equal(finalized.length,5);
     alteration={};
+    for (const [issue,flags] of Object.entries({
+      earlier_draft:{...clear,has_earlier_draft:true},
+      future_date:{...clear,document_future_date:true},
+      unknown_preflight:{has_earlier_draft:false}
+    })) {
+      preflight=flags;
+      const id='in_preflight_'+issue+'_'+suffix;
+      await emit('invoice.paid',invoice(id));
+      await jobFiscal();
+      const held=await row(id);
+      assert.equal(held.issue,issue);
+      assert.equal(held.state,'review');
+      assert.equal(docs.get(Number(held.document_id))?.status,'draft');
+      assert.equal(finalized.length,5);
+    }
+    preflight=clear;
     for (const [label,change] of Object.entries({number:{sequence_number:'  '},atcud:{atcud:null},seller:{account:{...seller,organization_name:'Other'}}})) {
       finalAlteration=change;
       const id='in_final_'+label+'_'+suffix;
