@@ -7,7 +7,7 @@ import { tenantBaseUrl } from '../domain/tenants.ts';
 import { checkSameOrigin, cookie, isSecureRequest, readBody, redirect, type Ctx, type Reply } from '../http/core.ts';
 import { enforceRateLimit, rateLimit } from '../http/guards.ts';
 import { burnPasswordCheck, decryptJson, encryptJson, randomToken, verifyPassword } from '../lib/crypto.ts';
-import { log } from '../lib/log.ts';
+import { dispatchAccessMail } from '../lib/access-mail.ts';
 import { html } from '../lib/html.ts';
 import { tr } from './admin/layout.ts';
 import { platformPage } from './signup.ts';
@@ -124,7 +124,7 @@ export async function signInSubmit(ctx: Ctx): Promise<Reply> {
   }
   if (valid && await rateLimit('entrar-ip:' + ctx.ip,10,3600) && await rateLimit('entrar:' + email,3,3600)) {
     // Keep provider latency and whether a mailbox has matches out of the response.
-    void emailSignInLinks(email, ctx.locale).catch(() => log.error('sign-in email dispatch failed'));
+    dispatchAccessMail('sign-in', emailSignInLinks(email, ctx.locale));
   }
   return signInPage(ctx,true);
 }

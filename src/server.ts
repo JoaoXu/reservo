@@ -414,6 +414,7 @@ export function createAppServer() {
   return server;
 }
 
+import { drainAccessMail } from './lib/access-mail.ts';
 import { isMain } from './lib/main.ts';
 if (isMain(import.meta.url)) {
   const server = createAppServer();
@@ -423,7 +424,7 @@ if (isMain(import.meta.url)) {
     log.info('shutting down', { sig });
     stopJobs();
     void stopAi();
-    server.close(async () => { await closeDb(); process.exit(0); });
+    server.close(async () => { await drainAccessMail(); await closeDb(); process.exit(0); });
     setTimeout(() => process.exit(1), 10_000).unref();
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));

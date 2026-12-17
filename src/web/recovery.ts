@@ -10,7 +10,7 @@ import { checkSameOrigin, readBody, type Ctx, type Reply } from '../http/core.ts
 import { rateLimit } from '../http/guards.ts';
 import { html } from '../lib/html.ts';
 import type { Locale } from '../lib/i18n.ts';
-import { log } from '../lib/log.ts';
+import { dispatchAccessMail } from '../lib/access-mail.ts';
 import { tr } from './admin/layout.ts';
 import { platformPage } from './signup.ts';
 
@@ -42,7 +42,7 @@ export async function recoverySubmit(ctx: Ctx): Promise<Reply> {
   const valid = !body.website && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   if (valid && await rateLimit('recuperar-ip:' + ctx.ip, 10, 3600) && await rateLimit('recuperar:' + email, 3, 3600)) {
     // Not awaited: waiting for the email provider would show which addresses exist.
-    void sendRecoveryLinks(email, ctx.locale).catch((err) => log.error('password recovery failed', { err }));
+    dispatchAccessMail('recovery', sendRecoveryLinks(email, ctx.locale));
   }
   return recoveryPage(ctx, true);
 }
