@@ -403,8 +403,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 }
 
 // Authentication and resume links are bearer credentials.
-function logPath(path: string) {
-  return path.replace(/^(\/(?:admin\/(?:entrar|palavra-passe)|verificar|criar\/continuar))\/.+$/, '$1/[redacted]');
+export function logPath(path: string) {
+  // Match the router, which skips empty path segments.
+  return path.replace(/\/{2,}/g, '/').replace(/^(\/(?:admin\/(?:entrar|palavra-passe)|verificar|criar\/continuar|ops\/configurar|calendario))\/.+$/, '$1/[redacted]');
 }
 
 export function createAppServer() {

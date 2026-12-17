@@ -14,7 +14,15 @@ process.env.MEDIA_MAX_BYTES = String(100 * 1024);
 const { sql, closeDb } = await import('../src/db.ts');
 const { migrate } = await import('../scripts/migrate.ts');
 const { seedDemo } = await import('../scripts/seed-demo.ts');
-const { createAppServer } = await import('../src/server.ts');
+const { createAppServer, logPath } = await import('../src/server.ts');
+
+test('credential links stay out of request and error logs', () => {
+  for (const prefix of ['/ops/configurar','/calendario','/verificar','/criar/continuar','/admin/entrar','/admin/palavra-passe']) {
+    assert.equal(logPath(prefix+'/fixture'),prefix+'/[redacted]');
+    assert.equal(logPath(prefix.replaceAll('/','//')+'//fixture/'),prefix+'/[redacted]');
+  }
+  assert.equal(logPath('/ops/entrar'),'/ops/entrar');
+});
 const { createBooking, BookingError, manageTokenFor } = await import('../src/domain/bookings.ts');
 const { tenantById, invalidateTenantCache } = await import('../src/domain/tenants.ts');
 const { runJobs, jobHousekeeping } = await import('../src/domain/jobs.ts');
