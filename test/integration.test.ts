@@ -4885,7 +4885,12 @@ test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scop
     assert.match(processing.text,/billing\/portal/);
     assert.doesNotMatch(processing.text,/billing\/checkout/);
     assert.equal((await tenantById(tenantId))!.status,'trial');
+    await sql`update tenants set trial_ends_at=now()-interval '1 minute' where id=${tenantId}`;
+    assert.equal(await canBook(),false,'unconfirmed first payment does not restore an expired trial');
     invoice='open';
+    status='incomplete_expired'; await page();
+    assert.equal(await canBook(),false,'incomplete checkout expiry is not a dunning cancellation');
+    await sql`update platform_subscriptions set state='processing' where tenant_id=${tenantId}`;
     status='past_due';
     await page(); await jobBilling(); await jobBilling();
     assert.equal((await notices('billing_due')).length,1);

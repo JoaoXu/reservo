@@ -17,6 +17,9 @@ export async function bookingsPaused(id: string, tx?: Tx): Promise<boolean> {
     where t.id=${id}`;
   if (!row || row.status==='suspended') return true;
   if (row.status==='demo' || row.overdue_since) return false;
+  // A first payment in progress cannot revive an expired trial. Renewals
+  // on an already paid site keep working while the invoice is finalised.
+  if (row.state==='processing' && row.status==='trial') return !row.in_trial;
   if (row.state && !['pending','canceled'].includes(row.state)) return false;
   if (row.status==='active') return !!row.state;
   return row.in_trial === false || (row.in_trial === null && !!row.state);

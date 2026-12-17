@@ -168,7 +168,7 @@ export async function refreshBilling(id: string): Promise<string | null> {
   }
   // The provider may end a subscription after failed collection. Keep the
   // original notice clock and leave access decisions to manual review.
-  const arrears = state==='past_due' || (state==='canceled' && (r.state==='past_due' ||
+  const arrears = state==='past_due' || (s.status==='canceled' && (r.state==='past_due' ||
     ['payment_failed','payment_disputed'].includes(s.cancellation_details?.reason ?? '') ||
     invoice?.status==='open' || invoice?.status==='uncollectible'));
   const end = s.cancel_at || (s.cancel_at_period_end && (item.current_period_end || s.current_period_end));
