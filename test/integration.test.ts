@@ -4657,6 +4657,14 @@ test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scop
     invalidateTenantCache();
     await jobBilling(); await jobBilling();
     assert.match((await page()).text,/name="offer" value="expired"/);
+    Object.assign(config,{checkoutPaused:true});
+    for (const lang of ['en','pt']) {
+      await sql`update users set locale=${lang} where tenant_id=${tenantId} and role='owner'`;
+      const paused = (await page()).text;
+      assert.match(paused,lang==='pt' ? /Novas subscrições em pausa/ : /New subscriptions are paused/);
+      assert.doesNotMatch(paused,/subscreva o plano abaixo|subscribe to the plan below|name="offer"/);
+    }
+    Object.assign(config,{checkoutPaused:false});
     const end = new Date(Date.now()+86400_000);
     await sql`update tenants set status='trial',trial_ends_at=${end},email_verified_at=now() where id=${tenantId}`;
     invalidateTenantCache();

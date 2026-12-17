@@ -38,11 +38,11 @@ function statusText(l: Locale, state: State): { label: string; text: string } {
     };
     case 'expired': return {
       label: tr(l, 'Período experimental terminado', 'Trial ended'),
-      text: tr(l, 'Não tem uma subscrição e nada foi cobrado. Para continuar, subscreva o plano abaixo.', 'You don’t have a subscription and nothing was charged. To continue, subscribe to the plan below.'),
+      text: tr(l, 'Não tem uma subscrição e nada foi cobrado.', 'You don’t have a subscription and nothing was charged.'),
     };
     case 'pending': return {
       label: tr(l, 'Por concluir', 'Not finished'),
-      text: tr(l, 'Começou a subscrever, mas ainda não temos a confirmação da Stripe. Se não terminou, pode retomar abaixo.', 'You started subscribing, but we don’t have Stripe’s confirmation yet. If you didn’t finish, you can resume below.'),
+      text: tr(l, 'Começou a subscrever, mas ainda não temos a confirmação da Stripe.', 'You started subscribing, but we don’t have Stripe’s confirmation yet.'),
     };
     case 'trialing': return {
       label: tr(l, 'Subscrição confirmada', 'Subscription confirmed'),
@@ -62,7 +62,7 @@ function statusText(l: Locale, state: State): { label: string; text: string } {
     };
     case 'canceled': return {
       label: tr(l, 'Terminada', 'Ended'),
-      text: tr(l, 'A subscrição terminou e não se renova. Pode subscrever de novo quando quiser.', 'The subscription has ended and won’t renew. You can subscribe again whenever you like.'),
+      text: tr(l, 'A subscrição terminou e não se renova.', 'The subscription has ended and won’t renew.'),
     };
     case 'unmanaged': return {
       label: tr(l, 'Gerida connosco', 'Managed with us'),
