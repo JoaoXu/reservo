@@ -6,7 +6,15 @@ Applied migrations 027 and 028 and deployed ECS revision 37. The web role gained
 
 Typecheck and 166 tests passed. Checked PT mobile and EN desktop on live sign-in, signup and privacy with no axe findings in the selected WCAG checks, browser errors or failed resources. Verified redirect parameters and invalid state rejection on all three hosts. Completed real Google sign-in to a test dashboard and logout, Google signup to step two and email verification to step two via an owner-controlled mailbox. No site published. Two test drafts expire automatically.
 
-Google Auth Platform remains in Testing with basic identity scopes. Review branding before public promotion. Section 2.2 of the terms still describes link confirmation. Align that wording in the next versioned terms update. The new bilingual privacy notice has not received legal review.
+### 17 December 2026 · Google production branding
+
+Google Search Console verified marcame.pt via the additive Route 53 TXT record. Preserve this record. Google Auth Platform is now External, In production, with only openid and userinfo.email declared. Google approved the name, checkmark logo and public URLs. Published the approved branding and observed the name, logo, privacy and terms links on the real chooser. The production callback reached the business picker on both app.marcame.pt (English) and marcame.pt (Portuguese) with the owner's account. No sensitive or restricted scopes. The web service remains at 7b846bb.
+
+Section 2.2 of the terms still describes link confirmation. Align that wording in the next versioned terms update. The new bilingual privacy notice has not received legal review.
+
+**Draft for the next version of clause 2.2, pending review.** Retain the current accepted text in the meantime. Check the notice procedure in section 10.1 before publishing a new version.
+
+> **2.2** No registo autónomo, o responsável confirma o seu endereço de email antes de criar o site, através de um código enviado por email ou de uma conta Google com endereço confirmado. No registo assistido, recebe uma ligação por email para confirmar o endereço. Uma conta sem email confirmado recebe um aviso ao 10.º dia e é suspensa ao 14.º dia.
 
 ## 17 December 2026 · Account access, local only
 

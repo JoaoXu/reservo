@@ -7,6 +7,8 @@
 locals {
   email_zone = local.route53 ? aws_route53_zone.main[var.route53_zone].zone_id : null
   apex_txt = [
+    # Google Search Console domain ownership for OAuth branding.
+    "google-site-verification=h8xIm4y4C0DhNkVhwp_RU7La2KabMbgxAfhTTztSH2s",
     "zoho-verification=zb26014030.zmverify.zoho.eu",
     "brevo-code:275eaefef165292a2317039fa0410fc7",
     # One SPF record for the domain. Brevo doesn't need an include: its mail
