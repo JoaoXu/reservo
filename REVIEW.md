@@ -4,6 +4,12 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## FISC-01/R3 · a9512db
+
+17 December 2026 · Claude Code Fable Medium static review found no blocker for an atomic address and DPA version change with issuance disabled. Astra verified the provider preflight for an actual unissued receipt, not a linked credit. Earlier-draft holds can cascade. See the [recovery runbook](deploy/aws/BILLING.md#provider-warnings-before-finalization). No automatic replay.
+
+Astra reviewed the application diff and Terraform plan. ECS 44 changed only the image and legal address, no migration. Rollback must pair aa28eab with the prior task configuration, never the updated address with the old DPA version. Earlier document snapshot kept in restricted local storage outside Git. During rolling overlap the previous document was still served intermittently. After old task removal live PT WebKit 375 and EN Chromium 1440 displayed the new DPA and verified address without horizontal overflow. Image digest matched. ECS stable and health, Maré home, booking and admin login returned 200. No production acceptance recorded by QA.
+
 ## Production aa28eab
 
 17 December 2026 · FISC-01, ACCESS-03 · Claude Code Fable Medium, static R1/R2. R1 prompted distinct holds after finalization and clearer disclosures. R2 found no blocker for deployment with issuance off. P2 seller mismatches require manual recovery. Astra added [single-source recovery](deploy/aws/BILLING.md#recover-a-seller-mismatch) and tested the exact query in a temporary local table with rollback. One eligible row changed, repeat, existing document and uncertain delivery updated zero. An externally finalized draft might lack the final hold prefix. Always inspect the original. Legacy opaque links can still follow the saved draft lifetime.

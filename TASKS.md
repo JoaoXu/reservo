@@ -2,7 +2,7 @@
 
 **Objective · 17 December 2026** — Help a Portuguese business publish, return, take a first booking and safely become a paying subscriber. Free onboarding and paid launch are separate.
 
-**Next available** — Reconcile FISC-01 seller details and arrange an isolated provider account. LEGAL-01 needs warning-delivery recovery and a versioned preview. Owner confirms control of all five current email addresses. Recheck recipients before any notice.
+**Next available** — FISC-01 requires isolated provider testing and resolution of both internal drafts before issuance. LEGAL-01 needs warning-delivery recovery and a versioned preview. Owner confirms control of all five current email addresses. Recheck recipients before any notice.
 
 ## How to use this queue
 
@@ -14,14 +14,15 @@
 
 ## Paid launch hold
 
-**FISC-01 · P0 · Safeguards deployed, blocked on issuer confirmation and isolated fiscal testing · Astra**
+**FISC-01 · P0 · Safeguards deployed, blocked on isolated fiscal testing · Astra**
 
 Read-only production checks passed for the configured series, tax IDs and M10 availability. No isolated issuer account available.
 
-Keep issuance and paid checkout off. Reconcile legal seller name, registered address and effective VAT treatment without recording personal data. Prior checks cover a draft and calculations. Validate the current €29 B2B case, M10, numbering, QR, ATCUD, delivery/reporting and linked partial and full credits in an environment incapable of fiscal effects. Inspect staged records before enabling processing. Require reconciled evidence and rollback under the [billing runbook](deploy/aws/BILLING.md). Do not contact provider support on the owner's behalf. See [provider verification](REVIEW.md#2026-12-16--invoicexpress-provider-verification).
+Keep issuance and paid checkout off. Issuer name and address reconciled. Confirm effective VAT treatment before activation. Prior checks cover a draft and calculations. Validate the current €29 B2B case, M10, numbering, QR, ATCUD, delivery/reporting and linked partial and full credits in an environment incapable of fiscal effects. Inspect staged records before enabling processing. Require reconciled evidence and rollback under the [billing runbook](deploy/aws/BILLING.md). Do not contact provider support on the owner's behalf. See [provider verification](REVIEW.md#2026-12-16--invoicexpress-provider-verification).
 
 ## Next work
 
+FISC-01/R3 · Claude Code Fable Medium · returned · aa28eab → a9512db · See REVIEW.md for provider checks and holds.
 FISC-01/R1 + R2 and ACCESS-03 · Claude Code Fable Medium · returned · 8021f77 → aa28eab · [review and limits](REVIEW.md).
 
 **BILL-01 · P1 · Hosted sandbox lifecycle passed · Astra**
@@ -32,7 +33,7 @@ Prove the current single plan from publication to conversion and renewal. Exerci
 
 **LEGAL-01 · P1 · Engineering safeguards deployed, notice outstanding · Astra**
 
-See [proposed wording and transition](docs/legal-access-review.md). No effective document changes. Handle failed warnings and continue notice work.
+See [proposed wording and transition](docs/legal-access-review.md). Annex I address corrected with a new DPA version. Terms unchanged. Handle failed warnings and continue notice work.
 
 LEGAL-01/R1 · Claude Code · returned · dc8ef10 → local candidate · assisted handoff and rollback fixes at 534f512.
 

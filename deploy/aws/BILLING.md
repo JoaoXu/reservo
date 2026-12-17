@@ -124,3 +124,9 @@ RETURNING source_id, kind, attempts;
 ```
 
 This does not recover a finalization, delivery or ambiguous create. Inspect the provider even for local drafts. A document finalized outside the worker can lack the finalization warning prefix.
+
+### Provider warnings before finalization
+
+For `earlier_draft`, `future_date` or `unknown_preflight`, keep issuance paused. Use the existing document ID. Inspect all earlier drafts in that series in sequence, verify the Lisbon issue date and reconcile with the original Stripe source. Never finalize test documents to clear a warning. The internal €39 and €29 drafts were unissued on 17 December. Resolve test drafts separately before processing genuine payments. Check the provider response for each document, including linked credits. Both warning flags must be explicitly false.
+
+If the worker already attempted finalization, reconcile the provider status first, including any `check_final_*` hold. Only after manual confirmation that the original document is still a draft, both flags are false and all identity, amount and date checks pass, restore that one reviewed row to draft with its original document ID and reference, preserving attempt history. Do not requeue a batch. Resume in order and verify each outcome before processing the next. If already issued, reconcile it without creating or finalizing a replacement.

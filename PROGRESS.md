@@ -4,6 +4,11 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-17 · FISC-01, LEGAL-01 · a9512db
+
+- Astra reconciled owner-confirmed seller name in InvoiceXpress and address in production. Provider also mirrored the billing name. Preserved NIF, series and rates. Annex I corrected with a new DPA version. No terms change. Typecheck and all 175 tests passed, including fail-closed sequencing, date and malformed response checks. PT mobile WebKit and EN desktop Chromium locally rejected previous DPA submissions with 409 and accepted refreshed forms.
+- Production API direct test with a synthetic buyer, no buyer NIF or email. Created one €29 receipt draft with M10. GET, PDF and preflight checked. PDF marked draft with correct seller, postal code, exemption and price. Earlier €39 test confirmed in same series. Leave both unissued and reconcile before activation. Not an end-to-end subscription, final document, linked credit or delivery test. No live charge. Checkout and issuance remain off.
+
 ## 2026-12-17 · aa28eab · Astra
 
 - Live safeguards, paid checkout and fiscal issuance still disabled. Typecheck and 175/175 tests passed in disposable PostgreSQL. Local PT WebKit 375 and EN Chromium 1440 resumed saved drafts after the email deadline while another browser rejected the expired alias. Initial email aliases, wrong recipients, revocation and legacy compatibility covered in tests.
