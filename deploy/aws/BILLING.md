@@ -2,7 +2,16 @@
 
 Only the platform's Portuguese Article 53 subscriptions are covered. Salon Connect payments use their existing endpoint and are outside this workflow. No real documents or payments are needed for local tests.
 
-## Before opening checkout
+## Live human review
+
+The owner chose to use the live account without creating a test account. Do not contact support or fabricate sales. With `billing_enabled=true`, `billing_webhook_staging=false`, `billing_checkout_paused=false` and `billing_automatic_issuance=false`, eligible owners may subscribe. This selects **review**. Only a genuine qualifying paid Stripe invoice prepares a receipt. A free trial or a zero payment creates no fiscal document.
+
+1. Reconcile Stripe payments and refunds against InvoiceXpress daily, including missed events. The founder email alert is best effort. Use the reference `marcame-<Stripe source ID>`. The founder account must complete setup before relying on /ops, which displays up to 20 exceptions. Inspect the ledger for the full list.
+2. In InvoiceXpress verify the buyer, seller, date, linked original, amount and exemption in date order. Stop on discrepancies or warnings. Do not change dates to bypass a warning. A person must issue and send each document and handle AT reporting manually. Verify delivery, reporting, numbering, M10, ATCUD and QR against the first genuine sale. Keep a reconciliation record.
+3. Review drafts stay in database state review with manual_issue or manual_access. The worker rechecks after 30 minutes. It cannot finalize or email the document. An issued document matching the original becomes check_delivery. That flag does not attest delivery and is not cleared automatically. A refund waits for the original, then prepares a linked credit for the same human process. Stop and investigate any provider deletion or change. No automatic replacement.
+4. To stop new checkout use billing_checkout_paused. Never roll back with an older Terraform definition that hardcodes issue. Roll forward with review, or restore ECS 44 and its staging configuration together and reconcile any genuine payments manually. Reconcile all open items before changing modes, including previous draft, issuing and issued rows that review mode will not take over.
+
+## Before enabling automatic issuance
 
 1. Confirm the effective VAT regime on the seller’s activity registration, the legal name, nine-digit NIF and address, and who will handle corrections and fiscal reporting. Check [CIVA article 57](https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/civa_rep/Pages/iva57.aspx) and [InvoiceXpress exemption codes](https://invoicexpress.com/api-v2/documentation/appendix/). Confirm whether the business needs withholding or different treatment for any customer. The automation only handles Portuguese subscriptions paid on the day the invoice is finalized.
 2. Use a separate InvoiceXpress development account and Stripe sandbox. Verify the developer account cannot issue legally effective documents before testing finalization. Use test identities only. Configure the correct seller, a dedicated document series and a zero-rate tax. Check the [V3 create contract](https://docs.invoicexpress.com/v3/invoices/createv3invoice) including proprietary_uid, client matching, tax and sequence. A draft alone cannot verify fiscal compliance.
@@ -65,7 +74,7 @@ done
 
 ECS reads secrets when a task starts, so force a new deployment after changing a value.
 
-To go live, review every row in `fiscal_documents` first, then set `billing_webhook_staging=false` and `billing_enabled=true` in the same apply, after completing "Before opening checkout". To undo staging, disable the Stripe endpoint, then set the switch to `false`. Recorded rows remain. Do not use staging to pause live billing: it stops invoicing for existing subscriptions. Use `billing_checkout_paused` instead.
+To go live, review every row in `fiscal_documents` first, then set `billing_webhook_staging=false` and `billing_enabled=true` in the same apply, using the live human review procedure. To undo staging, disable the Stripe endpoint, then set the switch to `false`. Recorded rows remain. Do not use staging to pause live billing: it stops invoicing for existing subscriptions. Use `billing_checkout_paused` instead.
 
 ## Exceptions and rollback
 
@@ -76,12 +85,6 @@ Treat any `check_final_*` issue as a possible already-final document. Compare th
 Review /ops for blocked documents. Search by the Stripe source ID and the InvoiceXpress reference prefixed with marcame-. Confirm the original recipient and document state before resending. If the provider accepted a request but the response was lost, reconcile the original document before intervening. Do not create a replacement by changing the unique reference. Late payments, foreign addresses, mismatched totals, missing payment links and inaccurate fiscal identities require review.
 
 Use billing_checkout_paused=true (the Terraform default) to stop new checkout links while keeping billing_enabled=true. Existing Stripe Checkout links may still complete until expiry. Review them in Stripe if a full stop is needed. Keep the worker and webhook running for existing obligations. Disabling checkout does not cancel Stripe renewals. Turning off billing in Terraform also removes fiscal configuration, so first reconcile outstanding payments, arrange coverage for existing subscriptions and keep a record of unresolved documents. Do not drop the document ledger or roll back the database to undo a UI release.
-
-## Request for an isolated InvoiceXpress developer account
-
-Draft for [InvoiceXpress support](https://invoicexpress.com/contactos/). Do not include NIFs, API credentials or customer information.
-
-> Olá, estamos a integrar a API v3 do InvoiceXpress na Marca-me, uma plataforma portuguesa de marcações com subscrições mensais cobradas pela Stripe. Precisamos de uma conta de desenvolvimento isolada para testar faturas-recibo com o motivo de isenção M10, notas de crédito totais e parciais, reenvios e recuperação de pedidos interrompidos. Podem confirmar como obter acesso e testar a finalização dos documentos e os PDFs sem validade fiscal nem comunicação à AT? Gostaríamos também de confirmar o plano necessário para usar a API em produção e os requisitos de configuração das séries. Obrigado.
 
 ## Read-only account check
 
@@ -107,7 +110,7 @@ Do not take series IDs from `GET /api/v3/sequences`. It returns a different ID f
 
 **Neither this check nor a calculation alone can verify finalization.** Correct IDs and totals do not prove that the series is registered for each document type, that a document can be finalized, or that it gets an ATCUD, QR code and M10 notice. Only finalizing a receipt and a credit note in an isolated account shows that (see "Before opening checkout").
 
-Verify the seller, registration and IDs independently before using them. This diagnostic does not persist credentials or enable billing. The current Terraform billing switch also selects issue mode. Keep it off during verification.
+Verify the seller, registration and IDs independently before using them. This diagnostic does not persist credentials or enable billing. Keep billing_automatic_issuance false. The default live mode is review.
 
 ### Recover a seller mismatch
 
@@ -127,6 +130,6 @@ This does not recover a finalization, delivery or ambiguous create. Inspect the 
 
 ### Provider warnings before finalization
 
-For `earlier_draft`, `future_date` or `unknown_preflight`, keep issuance paused. Use the existing document ID. Inspect all earlier drafts in that series in sequence, verify the Lisbon issue date and reconcile with the original Stripe source. Never finalize test documents to clear a warning. The internal €39 and €29 drafts were unissued on 17 December. Resolve test drafts separately before processing genuine payments. Check the provider response for each document, including linked credits. Both warning flags must be explicitly false.
+For `earlier_draft`, `future_date` or `unknown_preflight`, keep issuance paused. Use the existing document ID. Inspect all earlier drafts in that series in sequence, verify the Lisbon issue date and reconcile with the original Stripe source. Never finalize test documents to clear a warning. The founder deleted the two internal drafts and a live read showed zero documents on 17 December. Resolve test drafts separately before processing genuine payments. Check the provider response for each document, including linked credits. Both warning flags must be explicitly false.
 
 If the worker already attempted finalization, reconcile the provider status first, including any `check_final_*` hold. Only after manual confirmation that the original document is still a draft, both flags are false and all identity, amount and date checks pass, restore that one reviewed row to draft with its original document ID and reference, preserving attempt history. Do not requeue a batch. Resume in order and verify each outcome before processing the next. If already issued, reconcile it without creating or finalizing a replacement.

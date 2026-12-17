@@ -2,7 +2,7 @@
 
 **Objective · 17 December 2026** — Help a Portuguese business publish, return, take a first booking and safely become a paying subscriber. Free onboarding and paid launch are separate.
 
-**Next available** — FISC-01 requires isolated provider testing and resolution of both internal drafts before issuance. LEGAL-01 needs warning-delivery recovery and a versioned preview. Owner confirms control of all five current email addresses. Recheck recipients before any notice.
+**Next available** — Reconcile the first genuine subscription under FISC-01. No test-account request or fictitious sales. LEGAL-01 needs warning-delivery recovery and a versioned preview. Owner confirms control of all five current email addresses. Recheck recipients before any notice.
 
 ## How to use this queue
 
@@ -12,24 +12,23 @@
 - Mark **Planned → Implemented locally → Tested locally → Independently reviewed → Deployed → Production verified** only as evidenced. Note active work or blocks separately. Skip inapplicable stages explicitly. A local check can close a docs task. A production fix stays open through live verification.
 - Keep the latest few completions below. Move durable evidence to [PROGRESS.md](PROGRESS.md) or [REVIEW.md](REVIEW.md) and prune completed rows as newer ones land. Git preserves previous queues. Reopen the same ID for regressions.
 
-## Paid launch hold
+## Live billing and manual issuance
 
-**FISC-01 · P0 · Safeguards deployed, blocked on isolated fiscal testing · Astra**
+**FISC-01 · P0 · Human issuance on live account · Astra**
 
-Read-only production checks passed for the configured series, tax IDs and M10 availability. No isolated issuer account available.
-
-Keep issuance and paid checkout off. Issuer name and address reconciled. Confirm effective VAT treatment and the reporting workflow before activation. AT mode currently manual. Prior checks cover a draft and calculations. Validate the current €29 B2B case, M10, numbering, QR, ATCUD, delivery/reporting and linked partial and full credits in an environment incapable of fiscal effects. Inspect staged records before enabling processing. Require reconciled evidence and rollback under the [billing runbook](deploy/aws/BILLING.md). Do not contact provider support on the owner's behalf. See [provider verification](REVIEW.md#2026-12-16--invoicexpress-provider-verification).
+Founder deleted both internal drafts. Owner must review, issue, send and report each real document. Monitor the first genuine payment and any linked refunds. See the [runbook](deploy/aws/BILLING.md). No founder login configured at preflight. Use InvoiceXpress and Stripe directly, reconcile notifications and arrange founder setup. Keep automatic issuance off. Do not contact provider support.
 
 ## Next work
 
+FISC-01/R4 · Claude Code Fable Medium · returned · a9512db → local candidate · fixes in a175fc1. See REVIEW.md.
 FISC-01/R3 · Claude Code Fable Medium · returned · aa28eab → a9512db · See REVIEW.md for provider checks and holds.
 FISC-01/R1 + R2 and ACCESS-03 · Claude Code Fable Medium · returned · 8021f77 → aa28eab · [review and limits](REVIEW.md).
 
 **BILL-01 · P1 · Hosted sandbox lifecycle passed · Astra**
 
-See [sandbox evidence](PROGRESS.md). Production portal settings checked and aligned. Verify a live portal session only for a genuine subscription. Repeat a single uninterrupted consent-to-Checkout journey using test keys before release.
+See [sandbox evidence](PROGRESS.md). Production portal settings checked and aligned. Verify a live portal session only for a genuine subscription. Repeat a single uninterrupted consent-to-Checkout journey using test keys for regression coverage.
 
-Prove the current single plan from publication to conversion and renewal. Exercise 30-day no-card trial, notices, expiry, extension, portal, decline, late payment, replay and refunds with Stripe test mode. Verify displayed totals, entitlements and exactly one outcome per event. Preserve legacy agreements. Earlier sandbox evidence used older prices. Live activation depends on FISC-01 and reconciliation of the staging queue. Check [Terraform switch behaviour](deploy/aws/billing.tf) before any rollout.
+Prove the current single plan from publication to conversion and renewal. Exercise 30-day no-card trial, notices, expiry, extension, portal, decline, late payment, replay and refunds with Stripe test mode. Verify displayed totals, entitlements and exactly one outcome per event. Preserve legacy agreements. Earlier sandbox evidence used older prices. No staging backlog at activation. Check [Terraform switch behaviour](deploy/aws/billing.tf) before any rollout.
 
 **LEGAL-01 · P1 · Engineering safeguards deployed, notice outstanding · Astra**
 

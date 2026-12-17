@@ -4,6 +4,14 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-17 · BILL-01 and FISC-01 · a175fc1
+
+Owner declined a separate account. Live provider read found zero visible documents after owner cleanup. Seller, receipt and credit series, M10 and zero tax matched. AT reporting remains manual. Preflight found zero subscriptions, fiscal rows, due trial notices and configured founder logins. One founder email configured.
+
+Astra enabled subscription checkout and the human review workflow. Qualifying Stripe payments prepare drafts. Only the operator can issue and send in InvoiceXpress. Review polls for validated manual completion to link credits. Alerts omit buyer details. No founder login needed for the provider. Check Stripe and InvoiceXpress daily even if no email arrives. Do not mark the first genuine receipt verified until delivery, reporting and fiscal output are reconciled.
+
+Disposable DB suite 175/175 passed. After minor portal copy and access failure alert changes, typecheck and both fiscal identity and billing lifecycle tests passed. Local PT WebKit 375 and EN Chromium 1440 covered stale agreement rejection, renewed acceptance, legal name and NIF entry, unchecked consent and interactive checkboxes, with no main-region axe findings. No paid submission in these browser tests.
+
 ## 2026-12-17 · BILL-01 and FISC-01 · activation preflight
 
 Astra checked production ECS 44 and the configured live Stripe portal. Disabled customer edits on the dedicated non-default portal to prevent billing identity drift. Readback twice confirmed history, payment updates and period-end cancellation enabled with pause, plan changes and customer edits disabled. To revert only this change restore customer edits for name, email and address on that portal. The billing webhook was enabled for invoice.paid, refund.created and refund.updated. Production aggregate check returned zero fiscal documents and zero billing profiles. No live transaction or webhook replay.
