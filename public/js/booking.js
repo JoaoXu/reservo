@@ -52,6 +52,7 @@
   }
   function getJSON(url) {
     return fetch(url, { headers: { accept: 'application/json' }, credentials: 'same-origin' }).then(function (r) {
+      if (r.status === 409) window.location.replace('/marcar');
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     });

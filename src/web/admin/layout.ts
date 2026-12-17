@@ -81,7 +81,7 @@ ${ctx.path === '/admin/billing' ? html`<link rel="stylesheet" href="/static/css/
 ${s ? html`<nav class="adm-nav" aria-label="${tr(l, 'Painel', 'Dashboard')}">
   <a class="adm-brand" href="/admin">${mark()}<span>${tenant.name}</span></a>
   <ul>
-    ${NAV.filter(n => !s.impersonatedBy || n.href !== '/admin/billing').filter(n => s.role === 'owner' || !['/admin/billing','/admin/customers','/admin/settings','/admin/media','/admin/site/editor'].includes(n.href)).map((n) => html`<li class="${n.desk ? 'nav-desk' : n.href === '/admin/mais' ? 'nav-more' : ''}"><a href="${n.href}" ${isActive(ctx, n.href) ? html`aria-current="page"` : ''}>
+    ${NAV.filter(n => !ctx.bookingsPaused || n.href !== '/admin/bookings/new').filter(n => !s.impersonatedBy || n.href !== '/admin/billing').filter(n => s.role === 'owner' || !['/admin/billing','/admin/customers','/admin/settings','/admin/media','/admin/site/editor'].includes(n.href)).map((n) => html`<li class="${n.desk ? 'nav-desk' : n.href === '/admin/mais' ? 'nav-more' : ''}"><a href="${n.href}" ${isActive(ctx, n.href) ? html`aria-current="page"` : ''}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${n.icon}"/></svg><span>${n.href === '/admin/services' ? tb(l, tenant.business_type, 'nav.services') : tr(l, n.pt, n.en)}</span></a></li>`)}
   </ul>
   <div class="adm-user">
@@ -95,6 +95,14 @@ ${s ? html`<nav class="adm-nav" aria-label="${tr(l, 'Painel', 'Dashboard')}">
 <main class="adm-main" id="main">
   ${s?.impersonatedBy ? html`<div class="adm-impersonating" role="status"><p>${tr(l, `Está no painel como ${s.name}, pela equipa ${config.platformName} (${s.impersonatedBy}). Termina às ${formatTime(s.expiresAt, tenant.timezone, l)}.`, `You’re in the dashboard as ${s.name}, on behalf of the ${config.platformName} team (${s.impersonatedBy}). Ends at ${formatTime(s.expiresAt, tenant.timezone, l)}.`)}</p>
     <form method="post" action="/admin/logout">${csrfField(ctx)}<button type="submit" class="btn btn-quiet">${tr(l, 'Terminar agora', 'End now')}</button></form></div>` : ''}
+  ${ctx.bookingsPaused && s ? html`<div class="adm-demo adm-dpa" role="status"><p>
+    <strong>${tr(l,'Novas marcações em pausa.','New bookings are paused.')}</strong>
+    ${tr(l,'Pode continuar a gerir as marcações existentes.','You can still manage existing appointments.')}
+    ${s.role==='owner' && !s.impersonatedBy
+      ? ctx.path==='/admin/billing' ? tr(l,'Após a confirmação da subscrição, as marcações reabrem automaticamente.','New bookings resume automatically once your subscription is confirmed.')
+        : html`<a href="/admin/billing">${tr(l,'Ver plano e reativar','Review plan and reactivate')}</a>`
+      : tr(l,'Contacte o responsável pelo negócio.','Contact the business owner.')}
+  </p></div>` : ''}
   ${ctx.termsNoticeDate && s?.role==='owner' && !s.impersonatedBy ? advanceNotice(ctx.termsNoticeDate,l) : ''}
   ${s ? legalNotice(ctx, tenant, s) : ''}
   ${tenant.status === 'demo' ? html`<p class="adm-demo">${tr(l, 'Modo demonstração: os pagamentos são simulados e não são enviadas mensagens reais.', 'Demo mode: payments are simulated and no real messages are sent.')}</p>` : ''}

@@ -133,7 +133,7 @@ export async function agenda(ctx: Ctx): Promise<Reply> {
   const body = html`${reminder}${checklist}
 <header class="adm-head">
   <h1>${tr(l, 'Agenda', 'Schedule')}</h1>
-  <a class="btn" href="/admin/bookings/new?date=${date}"><span aria-hidden="true">＋</span> ${tr(l, 'Nova marcação', 'New booking')}</a>
+  ${ctx.bookingsPaused ? '' : html`<a class="btn" href="/admin/bookings/new?date=${date}"><span aria-hidden="true">＋</span> ${tr(l, 'Nova marcação', 'New booking')}</a>`}
 </header>
 <section class="desk-week">
   <form class="day-nav" method="get" action="/admin">
@@ -215,7 +215,7 @@ export async function bookingList(ctx: Ctx): Promise<Reply> {
   const body = html`
 <header class="adm-head"><h1>${tr(l, 'Marcações', 'Bookings')}</h1>
   ${ctx.session!.role === 'owner' && !ctx.session!.impersonatedBy ? html`<a class="btn btn-quiet" href="/admin/faturacao">${tr(l, 'Faturação externa', 'External invoicing')}</a>` : ''}
-  <a class="btn" href="/admin/bookings/new">${tr(l, 'Nova marcação', 'New booking')}</a></header>
+  ${ctx.bookingsPaused ? '' : html`<a class="btn" href="/admin/bookings/new">${tr(l, 'Nova marcação', 'New booking')}</a>`}</header>
 <nav class="tabs booking-tabs" aria-label="${tr(l, 'Filtro', 'Filter')}">
   ${tabs.map(([k, pt, en]) => html`<a href="${listUrl(k)}" ${view === k ? html`aria-current="page"` : ''}>${tr(l, pt, en)}</a>`)}
 </nav>
@@ -460,6 +460,11 @@ export async function bookingPay(ctx: Ctx): Promise<Reply> {
 export async function newBookingForm(ctx: Ctx, errors: Record<string, string> = {}, values: Record<string, unknown> = {}, message = ''): Promise<Reply> {
   const tenant = ctx.tenant!;
   const l = ctx.locale;
+  if (ctx.bookingsPaused) {
+    const title = tr(l,'Nova marcação','New booking');
+    return htmlReply(adminPage(ctx,{title,body:html`<h1>${title}</h1>
+      <a class="btn" href="/admin">${tr(l,'Voltar à agenda','Return to schedule')}</a>`}),409);
+  }
   const [services, staff] = await Promise.all([listServices(tenant.id), listStaff(tenant.id)]);
   const v = (k: string) => (typeof values[k] === 'string' ? (values[k] as string) : '');
   const date = v('date') || (isDateStr(ctx.query.get('date')) ? ctx.query.get('date')! : localDateStr(new Date(), tenant.timezone));
@@ -505,6 +510,7 @@ ${message ? html`<p class="flash flash-error" role="alert">${message}</p>` : ''}
 }
 
 export async function newBookingSubmit(ctx: Ctx): Promise<Reply> {
+  if (ctx.bookingsPaused) return newBookingForm(ctx);
   const tenant = ctx.tenant!;
   const l = ctx.locale;
   const body = await readBody(ctx);
@@ -534,6 +540,7 @@ export async function newBookingSubmit(ctx: Ctx): Promise<Reply> {
     return redirect(`/admin/bookings/${created.booking.id}?ok=created`);
   } catch (err) {
     if (err instanceof BookingError) {
+      if (err.code==='bookings_paused') { ctx.bookingsPaused=true; return newBookingForm(ctx); }
       const msg = err.code === 'slot_unavailable'
         ? tr(l, 'Este horário não está livre. Escolha outra hora ou outra pessoa, ou permita fora do horário.', 'That time isn’t free. Pick another time or person, or allow outside working hours.')
         : err.code.startsWith('payment_')
@@ -547,6 +554,7 @@ export async function newBookingSubmit(ctx: Ctx): Promise<Reply> {
 
 /** Free times for the owner's booking form (ignores the online lead time). */
 export async function adminSlots(ctx: Ctx): Promise<Reply> {
+  if (ctx.bookingsPaused) return jsonReply({error:'bookings_paused'},409);
   const tenant = ctx.tenant!;
   const serviceId = ctx.query.get('service');
   const date = ctx.query.get('date');

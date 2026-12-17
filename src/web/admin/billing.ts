@@ -1,3 +1,4 @@
+import { bookingsPaused } from '../../domain/booking-access.ts';
 import { config } from '../../config.ts';
 import { validNif } from '../../domain/fiscal.ts';
 import { html } from '../../lib/html.ts';
@@ -21,6 +22,7 @@ export async function billingPage(ctx: Ctx) {
   }
   const t = await tenantById(id);
   if (!t || t.status === 'suspended') throw new HttpError(403, 'Unavailable');
+  ctx.bookingsPaused = await bookingsPaused(id);
   const body = billingView(ctx, {
     ...await planDetails(t), enabled: billingEnabled() && !!t.email_verified_at,
     synced, error: ctx.query.has('error'),

@@ -1,3 +1,4 @@
+import { bookingsPaused } from '../domain/booking-access.ts';
 import { config } from '../config.ts';
 // Public booking flow: the booking page, its JSON API, the payment page and
 // the customer's "manage booking" page.
@@ -25,6 +26,19 @@ const lget = (o: unknown, f: string, l: Locale) => loc(o as Record<string, unkno
 export async function bookingPage(ctx: Ctx): Promise<Reply> {
   const tenant = ctx.tenant!;
   const l = ctx.locale;
+  if (await bookingsPaused(tenant.id)) {
+    ctx.bookingsPaused = true;
+    const c = tenant.content;
+    const title = t(l,'book.err.paused');
+    const body = html`<section class="section ticket-wrap"><article class="ticket">
+      <h1>${title}</h1>
+      <p>${l==='en' ? 'Already booked? Use the link in your confirmation to manage your appointment.'
+        : 'Já tem uma marcação? Use a ligação na mensagem de confirmação para a consultar ou alterar.'}</p>
+      <p class="ticket-contact">${c.phone ? html`<a href="tel:${c.phone.replace(/\s/g,'')}">${displayPhone(c.phone)}</a>` : ''}
+        <a href="/">${l==='en' ? 'Back to the website' : 'Voltar ao site'}</a></p>
+    </article></section>`;
+    return htmlReply(sitePage(ctx,{title,body,noindex:true}),200,{'cache-control':'no-store'});
+  }
   const [services, staff, map] = await Promise.all([listServices(tenant.id), listStaff(tenant.id), serviceStaffMap(tenant.id)]);
   const today = localDateStr(new Date(), tenant.timezone);
   const data = {
@@ -77,7 +91,12 @@ const BOOKING_STRINGS: Partial<Record<MsgKey, true>> = Object.fromEntries(([
 ] as MsgKey[]).map((k) => [k, true]));
 
 // --- JSON API ---------------------------------------------------------------
+function paused(ctx: Ctx): Reply {
+  return jsonReply({error:'bookings_paused',message:t(ctx.locale,'book.err.paused')},409,{'cache-control':'no-store'});
+}
+
 export async function apiSlots(ctx: Ctx): Promise<Reply> {
+  if (await bookingsPaused(ctx.tenant!.id)) return paused(ctx);
   const tenant = ctx.tenant!;
   const serviceId = ctx.query.get('service');
   const date = ctx.query.get('date');
@@ -97,6 +116,7 @@ const NEXT_DAY_SCAN = 62;
 
 /** Days in a range that have at least one slot (calendar dots). */
 export async function apiDays(ctx: Ctx): Promise<Reply> {
+  if (await bookingsPaused(ctx.tenant!.id)) return paused(ctx);
   const tenant = ctx.tenant!;
   const serviceId = ctx.query.get('service');
   const from = ctx.query.get('from');
@@ -125,6 +145,7 @@ export async function apiDays(ctx: Ctx): Promise<Reply> {
 }
 
 const ERROR_KEYS: Record<string, MsgKey> = {
+  bookings_paused: 'book.err.paused',
   slot_unavailable: 'book.err.slot_unavailable',
   payment_required: 'book.err.payment_required',
   payment_method_unavailable: 'book.err.payment_method_unavailable',
@@ -136,6 +157,7 @@ export async function apiCreateBooking(ctx: Ctx): Promise<Reply> {
   const tenant = ctx.tenant!;
   checkSameOrigin(ctx);
   await enforceRateLimit(`book:${ctx.ip}`, 8, 600).catch(() => { throw new HttpError(429, t(ctx.locale, 'book.err.too_many')); });
+  if (await bookingsPaused(tenant.id)) return paused(ctx);
   const body = await readBody(ctx);
   // Bots fill every field; people never see this one.
   if (typeof body.website === 'string' && body.website !== '') return jsonReply({ error: 'generic', message: t(ctx.locale, 'book.err.generic') }, 400);

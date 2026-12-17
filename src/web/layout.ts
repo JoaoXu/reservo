@@ -18,7 +18,7 @@ function platformHome(): string {
   return `${local ? 'http' : 'https'}://app.${config.platformDomain}${local ? `:${config.port}` : ''}/criar`;
 }
 
-export const ASSET_VERSION = '54';
+export const ASSET_VERSION = '55';
 
 /**
  * The strip at the top of a demo business's public pages: the business is
@@ -203,7 +203,7 @@ ${mod.nav(shell)}
 ${opts.body}
 </main>
 ${mod.footer(shell)}
-${sections && !opts.editing && !opts.embeddedProposal ? html`<a class="f-sticky" href="/marcar">${tb(l, tenant.business_type, 'hero.book_cta')}</a>` : ''}
+${sections && !ctx.bookingsPaused && !opts.editing && !opts.embeddedProposal ? html`<a class="f-sticky" href="/marcar">${tb(l, tenant.business_type, 'hero.book_cta')}</a>` : ''}
 ${sections && !opts.editing ? html`<script src="/static/js/site.js?v=${ASSET_VERSION}" defer></script>` : ''}
 ${(opts.scripts ?? []).map((s) => html`<script src="${s}?v=${ASSET_VERSION}" defer></script>`)}
 ${opts.editing ? html`<script src="/static/js/editor-frame.js?v=${ASSET_VERSION}" defer></script>` : ''}
@@ -252,7 +252,7 @@ ${opts.banner ?? ''}
     ${navPages.map((p) => html`<a href="/${p.slug}">${l === 'en' && p.title_en ? p.title_en : p.title_pt}</a>`)}
     ${l === 'en' || hasEnglish(site) ? html`<a class="lang" href="${langHref(ctx)}" hreflang="${l === 'pt' ? 'en' : 'pt'}">${t(l, 'lang.switch')}</a>` : ''}
   </nav>
-  <a class="btn btn-small" href="/marcar">${t(l, 'nav.book')}</a>
+  ${ctx.bookingsPaused ? '' : html`<a class="btn btn-small" href="/marcar">${t(l, 'nav.book')}</a>`}
 </header>
 <main id="main">
 ${opts.body}

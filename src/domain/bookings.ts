@@ -1,3 +1,4 @@
+import { bookingsPaused } from './booking-access.ts';
 import { sql, isDeadlock, isExclusionViolation, isUniqueViolation, type Tx } from '../db.ts';
 import { log } from '../lib/log.ts';
 import { randomUUID } from 'node:crypto';
@@ -196,6 +197,7 @@ export async function createBooking(tenant: Tenant, input: CreateBookingInput): 
     // exclusion constraint's deadlock retries. The constraint remains the
     // final guard for overlapping dates and concurrent reschedules.
     await tx`select pg_advisory_xact_lock(hashtext(${'book:' + tenant.id + ':' + date}))`;
+    if (await bookingsPaused(tenant.id, tx)) throw new BookingError('bookings_paused');
     const c = input.customer;
     const [customer] = await tx<{ id: string }[]>`
       insert into customers (tenant_id, name, phone, email, locale, privacy_accepted_at, marketing_consent)

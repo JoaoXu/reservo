@@ -1,3 +1,4 @@
+import { bookingsPaused } from '../domain/booking-access.ts';
 import { sql } from '../db.ts';
 import { config } from '../config.ts';
 import { html, paragraphs } from '../lib/html.ts';
@@ -110,9 +111,10 @@ async function sitePageFor(ctx: Ctx, slug: string): Promise<Reply> {
   const page = findPage(site, slug);
   if (!page) throw new HttpError(404, ctx.locale === 'en' ? 'This page doesn’t exist.' : 'Esta página não existe.');
   const l = ctx.locale;
-  const [services, staff, hours, media] = await Promise.all([listServices(tenant.id), listStaff(tenant.id), studioHours(tenant.id), mediaIndex(tenant.id)]);
+  const [services, staff, hours, media, paused] = await Promise.all([listServices(tenant.id), listStaff(tenant.id), studioHours(tenant.id), mediaIndex(tenant.id), preview ? false : bookingsPaused(tenant.id)]);
+  ctx.bookingsPaused = paused;
   const featured = services[0];
-  const openings = featured && needsOpenings(page) ? await nextOpenings(tenant, featured.id, 6, 7) : [];
+  const openings = !paused && featured && needsOpenings(page) ? await nextOpenings(tenant, featured.id, 6, 7) : [];
   const pics = photos(media);
   const { body, topBanners } = renderPage(page, { tenant, site, l, services, staff, hours, openings, pics, editing });
 
@@ -134,7 +136,7 @@ async function sitePageFor(ctx: Ctx, slug: string): Promise<Reply> {
     body: main,
     bodyClass: page.slug ? 'page' : 'home',
     css: pics.css(),
-    banner: topBanners,
+    banner: paused ? html`<div class="preview-bar" role="status">${t(l,'book.err.paused')}</div>${topBanners}` : topBanners,
     preview: !!preview,
     editing,
     noindex: !!preview,
