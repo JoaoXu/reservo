@@ -4,9 +4,17 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## LEGAL-01 · 17 December 2026 · reminder protection
+
+R3 · Claude Code Fable Medium · static diff 76de636 to f9e4731. Raised a stranded reservation if token creation failed, missing operational recovery and possible duplicate POSTs on 5xx. Resolved in 5b9a9f4 with transactional preparation, per-business isolation, confirmed non-delivery retry and automatic retry limited to rate limits. Declined a manual override that could start suspension based on operator input alone.
+
+R4 · Claude Code Fable Medium · static diff 76de636 to 5b9a9f4. No blocker. Highlighted the window between recording provider acceptance and setting the warning clock. Astra closed it in c61e22a and localized the retry history label. Earlier code could suspend after a failed reminder or in the same sweep as a late reminder. Preflight found five unverified accounts, none due. Roll forward if possible. Before reverting to e8e1316, prevent old housekeeping from running on eligible accounts. No schema change.
+
+Astra · production ECS 49 completed on c61e22a, digest matched ECR, no failed tasks. Reviewed Terraform changes to app and migration definitions and service. No environment changes. Health, Maré home, booking and admin login HTTP 200. Live PT WebKit 375 and EN Chromium 1440 showed current terms and redirected unauthenticated preview access to founder login. Authenticated screens and recovery exercised locally only. No live reminder, suspension, formal notice or acceptance submitted.
+
 ## OPS-01 · founder credential handling
 
-ECS 48 stable at e8e1316, image digest matched. Health, Maré home, booking and admin login returned 200. Live PT and EN sign-in rendered. Only after the manual version replaced the old task was a fresh invitation sent. Brevo confirmed delivery. Owner enrollment unverified.
+ECS 48 stable at e8e1316, image digest matched. Health, Maré home, booking and admin login returned 200. Live PT and EN sign-in rendered. Only after the manual version replaced the old task was a fresh invitation sent. Brevo confirmed delivery. A subsequent read-only check confirmed enrollment and a first sign-in, with no pending setup link.
 
 17 December · Astra. Founder setup and calendar paths had been excluded from log masking. Matched router behavior for repeated slashes. Confirmed no active calendar feeds or pending setup token at the pre-reissue check. Existing logs were not altered. Typecheck and 176 tests passed. Local manual setup, login, logout, spent-link rejection and redaction of all six observed setup requests passed in PT WebKit 375 and EN Chromium 1440. No user secret was used for browser testing. Preserve log masking on any rollback.
 

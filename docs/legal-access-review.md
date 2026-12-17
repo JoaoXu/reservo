@@ -6,9 +6,12 @@
 
 Portuguese controls under [§10.6](../src/legal/termos.pt.md). English is an explanatory translation.
 
-**PT** No registo autónomo, o responsável confirma o endereço de email com um código de seis algarismos enviado por email ou através de uma conta Google compatível com endereço confirmado. No registo assistido, o responsável confirma o endereço através da ligação enviada no email de boas-vindas. Se o endereço continuar por confirmar, enviamos um aviso ao fim de 10 dias e suspendemos a conta ao fim de 14 dias a contar da criação da conta, salvo se concedermos um prazo adicional.
+[Founder preview](https://app.marcame.pt/ops/termos/proposta-2026-12-17) compares the full text against termos-2026-12-13. It cannot record acceptance and has no effective date.
 
-**EN** When signing up independently, the owner verifies their email address with a six-digit code sent by email or an eligible Google account with a verified address. With assisted signup, the owner verifies their address using the link in the welcome email. If the address remains unverified, we send a reminder after 10 days and suspend the account after 14 days from account creation, unless we grant extra time.
+**PT** Se criar o site por conta própria, confirme o email com o código de seis algarismos que enviamos por email ou use uma conta Google com email verificado. Se prepararmos o site consigo, confirme o email através da ligação de boas-vindas e ative o site no painel. Se o email continuar por confirmar, enviamos um aviso a partir do 10.º dia. A conta pode ser suspensa a partir do 14.º dia, mas só depois de decorridas 96 horas desde o envio do aviso e de terminado qualquer prazo adicional concedido.
+
+**EN** When creating your own site, verify your address with the six-digit email code or a verified Google email. For assisted setup, follow the welcome link and activate your site in the dashboard. If your email remains unverified, we send a reminder from day 10. Suspension may follow from day 14, once 96 hours have elapsed after sending the warning and any additional extension has expired.
+
 
 ## Platform privacy additions
 
@@ -34,7 +37,9 @@ In [platform privacy](../src/web/platform-privacy.ts), replace the opening verif
 
 ## Engineering follow-up
 
-The risks above describe c61f151. The new implementation binds both routes to the offered versions, preserves later dated acceptances on rollback and shows the actual deadline in Lisbon time. Verification warnings are still claimed before delivery. A failed delivery needs investigation, and an ambiguous response must not be blindly replayed.
+The risks above describe c61f151. The new implementation binds both routes to the offered versions, preserves later dated acceptances on rollback and shows the actual deadline in Lisbon time. At c61e22a the verification link and attempt are reserved together. Brevo acceptance and the suspension clock then commit together. Acceptance does not prove inbox delivery. Only HTTP 429 allows automatic retries, spaced by at least an hour with three attempts total.
+
+For unresolved attempts older than ten minutes, check the founder dashboard and Brevo history for that business and time. Only after confirming no delivery, use the retry control available after an hour. Each request is logged and stale submissions are rejected. If delivery occurred or remains uncertain, leave the hold in place and investigate. Owner verification clears the hold. Do not manually backdate a warning or mark an unknown result accepted. Repeated preparation failures appear in application logs.
 
 For new assisted businesses, the founder prepares the site. The owner activates it in the dashboard. The trial clock still starts at creation. Do not start assisted handoffs during the transition from an older image. Before reverting to a build without activation checks, count unaccepted assisted tenants and active assisted drafts. If any exist, retain the guard and roll forward with a fix. An older image would expose those sites. Never clear historical acceptance records automatically.
 

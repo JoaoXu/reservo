@@ -4,6 +4,12 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-17 · LEGAL-01 · Astra · c61e22a
+
+Verification reminders now reserve an attempt and the link transactionally, isolate per-business failures, and record provider acceptance and the warning clock atomically. Suspension requires day 14, 96 hours from acceptance and any later grace deadline. The founder can inspect unresolved attempts and request an audited retry after checking non-delivery. [Runbook and proposed terms](docs/legal-access-review.md). Existing terms, DPA and billing settings unchanged. No notices or real provider submissions during QA.
+
+Typecheck and 176 tests passed against an isolated database. Additional fault injection covered token rollback, a 503 without replay, simultaneous operator retries and a 96-hour window. Local synthetic founder views checked at 375 PT WebKit and 1440 EN Chromium. Simulated retry in Chromium remained on hold with sending disabled. Next work is scheduling and tracking advance notices only after text, date and recipient channels are settled.
+
 ## 2026-12-17 · OPS-01 · e8e1316
 
 The owner opted to retain manual authenticator enrollment. The short-lived QR release was reverted with its dependency. Kept redaction for founder and calendar credentials in application request and error logs. The previous unactivated founder invitation was invalidated before replacement. Never paste or request enrollment keys or links.
