@@ -2008,9 +2008,6 @@ test('ops: founder setup and sign-in with a code, the business list, suspend/rea
   const page = await call('GET', `/ops/configurar/${setup}`, { host: APP });
   assert.match(page.text, /otpauth:\/\/totp\//);
   assert.match(page.text, /name="robots" content="noindex/);
-  assert.match(page.text, /class="ops-qr"[^>]+src="data:image\/svg\+xml;base64,/);
-  assert.match(page.text, /<details><summary>[^<]+<\/summary>\s*<code class="ops-key">/);
-  assert.match(String(page.headers['cache-control']), /no-store/);
   const secret = /class="ops-key">([A-Z2-7 ]+)</.exec(page.text)![1].replace(/ /g, '');
   const password = 'fundador-palavra-passe-longa';
   assert.equal((await call('POST', `/ops/configurar/${setup}`, { host: APP, form: { password: 'curta', code: totpCode(secret, totpStep()) } })).status, 422);

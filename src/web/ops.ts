@@ -7,7 +7,6 @@ import { html, type SafeHtml } from '../lib/html.ts';
 import { config } from '../config.ts';
 import { HttpError, checkSameOrigin, readBody, redirect, type Ctx, type Handler, type Reply } from '../http/core.ts';
 import { enforceRateLimit, rateLimit } from '../http/guards.ts';
-import qrcode from 'qrcode-generator';
 import { otpauthUrl } from '../lib/totp.ts';
 import { formatDateShort, formatMoney, formatTime } from '../lib/time.ts';
 import {
@@ -106,39 +105,21 @@ export async function opsSetupPage(ctx: Ctx, error = ''): Promise<Reply> {
   const s = await setupFor(ctx.params.token);
   if (!s) return setupExpired(ctx);
   const grouped = s.secret.replace(/(.{4})/g, '$1 ').trim();
-  // The QR and the app link are the same credential. Never send it to an
-  // image service or put it in a request URL, including on validation errors.
-  const uri = otpauthUrl(config.platformName, s.email, s.secret);
-  const qr = qrcode(0, 'M');
-  qr.addData(uri, 'Byte');
-  qr.make();
-  const svg = qr.createSvgTag({cellSize:4, margin:16});
-  const image = 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64');
-  return opsPage(ctx, null, { title: tr(l, 'Configurar conta', 'Set up account'), status: error ? 422 : 200, body: html`<section class="ops-setup">
-    <h1>${tr(l, 'Configurar a conta', 'Set up your account')}</h1>
-    <p class="muted">${s.email}</p>
-    <div class="ops-enrol">
-      <section>
-        <h2>${tr(l, '1. Ligar a aplicação', '1. Connect your app')}</h2>
-        <p>${tr(l, 'Leia o código QR com a sua aplicação de autenticação, como o Google Authenticator.', 'Scan this QR code with your authenticator app, such as Google Authenticator.')}</p>
-        <img class="ops-qr" width="228" height="228" src="${image}" alt="${tr(l, 'Código QR para configurar a autenticação', 'Authenticator setup QR code')}">
-        <a class="btn btn-quiet ops-open" href="${uri}">${tr(l, 'Abrir na app neste telemóvel', 'Open in app on this phone')}</a>
-        <details><summary>${tr(l, 'Introduzir chave manualmente', 'Enter key manually')}</summary>
-          <code class="ops-key">${grouped}</code>
-        </details>
-      </section>
-      <section>
-        <h2>${tr(l, '2. Proteger a conta', '2. Secure your account')}</h2>
-        <p>${tr(l, 'Escolha uma palavra-passe e introduza o código de seis algarismos que aparece na app.', 'Choose a password and enter the six-digit code shown in your app.')}</p>
-        ${error ? html`<p class="flash flash-error" role="alert">${error}</p>` : ''}
-        <form method="post" action="/ops/configurar/${ctx.params.token}" class="form">
-          <label>${tr(l, 'Palavra-passe (mín. 12 caracteres)', 'Password (at least 12 characters)')}<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="200" required></label>
-          <label>${tr(l, 'Código da app', 'Code from the app')}<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="000 000" required></label>
-          <button class="btn" type="submit">${tr(l, 'Concluir configuração', 'Finish setup')}</button>
-        </form>
-      </section>
-    </div>
-  </section>` });
+  return opsPage(ctx, null, { title: tr(l, 'Configurar conta', 'Set up account'), status: error ? 422 : 200, body: html`<section class="login ops-setup">
+    <h1>${tr(l, 'Configurar a conta', 'Set up the account')}</h1>
+    <p>${s.email}</p>
+    ${error ? html`<p class="flash flash-error" role="alert">${error}</p>` : ''}
+    <ol class="ops-steps">
+      <li>${tr(l, 'Na app de autenticação (Google Authenticator, 1Password, Palavras-passe do iPhone…), adicione esta chave:', 'In your authenticator app (Google Authenticator, 1Password, iPhone Passwords…), add this key:')}
+        <code class="ops-key">${grouped}</code>
+        <a class="btn btn-quiet" href="${otpauthUrl(config.platformName, s.email, s.secret)}">${tr(l, 'Abrir na app (neste telemóvel)', 'Open in the app (on this phone)')}</a></li>
+      <li>${tr(l, 'Escolha a palavra-passe e escreva o código que a app mostra.', 'Choose the password and type the code the app shows.')}</li>
+    </ol>
+    <form method="post" action="/ops/configurar/${ctx.params.token}" class="form">
+      <label>${tr(l, 'Palavra-passe (mín. 12 caracteres)', 'Password (at least 12 characters)')}<input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
+      <label>${tr(l, 'Código da app', 'Code from the app')}<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></label>
+      <button class="btn" type="submit">${tr(l, 'Guardar', 'Save')}</button>
+    </form></section>` });
 }
 
 export async function opsSetupSubmit(ctx: Ctx): Promise<Reply> {
