@@ -46,6 +46,16 @@ resource "aws_iam_role_policy" "execution_secrets" {
   })
 }
 
+# Publishing the proposal does not enable scheduled dispatch or change accepted terms.
+variable "terms_20261217_notice_date" {
+  type    = string
+  default = ""
+  validation {
+    condition     = var.terms_20261217_notice_date == "" || can(formatdate("YYYY-MM-DD", "${var.terms_20261217_notice_date}T00:00:00Z"))
+    error_message = "Use an ISO date for the proposed change."
+  }
+}
+
 # --- Task definitions ------------------------------------------------------------------
 locals {
   image = "${aws_ecr_repository.app.repository_url}:${var.image_tag}"
@@ -75,7 +85,10 @@ locals {
     LEGAL_NIF                  = var.legal_nif == "" ? "unset" : var.legal_nif
     LEGAL_ADDRESS              = var.legal_address == "" ? "unset" : var.legal_address
   }
-  container_env     = [for k, v in merge(local.plain_env, local.billing_env) : { name = k, value = v }]
+  proposal_env = var.terms_20261217_notice_date == "" ? {} : {
+    TERMS_20261217_NOTICE_DATE = var.terms_20261217_notice_date
+  }
+  container_env     = [for k, v in merge(local.plain_env, local.billing_env, local.proposal_env) : { name = k, value = v }]
   container_secrets = concat([for k, s in merge(aws_secretsmanager_secret.s, aws_secretsmanager_secret.external) : { name = k, valueFrom = s.arn }], [{ name = "OPENAI_API_KEY", valueFrom = data.aws_secretsmanager_secret.openai.arn }])
 }
 

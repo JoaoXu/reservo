@@ -179,7 +179,8 @@ export async function runJobs(): Promise<Record<string, number | boolean>> {
     lastHousekeeping = Date.now();
     out.housekeeping = await withLock(4, jobHousekeeping);
   }
-  if (config.noticeDispatch) out.termsNotices = await withLock(8,jobTermsNotices);
+  // A public proposal permits checking delivery, never bulk sending.
+  if (config.noticeDate) out.termsNotices = await withLock(8,()=>jobTermsNotices(undefined,[]));
   return out;
 }
 

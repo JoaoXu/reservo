@@ -105,16 +105,23 @@ export async function dashboardNotice(id: string, userId: string) {
   return posted ? date : undefined;
 }
 
+// A one-off pilot must never expand to a new business or a changed recipient.
+// Bind the reviewed batch to the actual notice and recheck under the tenant lock.
+export function noticeScope(t: Recipient, date: string) {
+  return sha256(JSON.stringify([t.id,key(t,date),t.terms_version,t.verified,
+    t.verified ? t.name : config.platformName,noticeCopy(date,t.locale==='en')]));
+}
+
 type Retry = {attempt:string;founder:string};
-export async function jobTermsNotices(retry?:Retry) {
+export async function jobTermsNotices(retry?:Retry, scope?:readonly string[]) {
   const date = noticeDate();
-  if (!date || !config.noticeDispatch || config.notify.emailProvider!=='brevo' || !config.notify.brevoApiKey) return 0;
+  if (!date || config.notify.emailProvider!=='brevo' || !config.notify.brevoApiKey) return 0;
   // Do not announce a different deadline to the same audience implicitly.
   const [other] = await sql`select 1 from notifications where template like 'terms_notice:20261217:%'
     and template not like ${'terms_notice:20261217:'+date+':%'} limit 1`;
   if (other) return 0;
   if (!retry) await reconcileDelivery(date);
-  if (!enoughTime(date)) return 0;
+  if (!config.noticeDispatch || !enoughTime(date)) return 0;
   let sent = 0;
   const { deliverTermsNotice } = await import('./notify.ts');
   const targets = retry
@@ -126,6 +133,7 @@ export async function jobTermsNotices(retry?:Retry) {
     const claim = await sql.begin(async tx => {
       const [t] = await tx<Recipient[]>`${recipients()} and t.id=${id} for update of t skip locked`;
       if (!t || !eligible(t)) return;
+      if (scope && !scope.includes(noticeScope(t,date))) return;
       const template = key(t,date);
       const past = await tx<{id:string;status:string;error:string|null;created_at:Date;cooled:boolean}[]>`select id,status,error,created_at,created_at<now()-interval '1 hour' as cooled from notifications
         where tenant_id=${id} and template=${template} and channel='email' order by created_at desc limit 3`;
