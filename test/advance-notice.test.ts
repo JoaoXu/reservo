@@ -16,9 +16,13 @@ test('advance terms notices are gated, deduplicated and scoped to the current ow
   const original = globalThis.fetch;
   const messages:string[]=[];
   let status=201;
-  globalThis.fetch=async (_,init)=>{
+  let recipient='wrong@example.invalid';
+  globalThis.fetch=async (url,init)=>{
+    if (String(url).includes('/statistics/events?')) return Response.json({events:[{
+      event:'delivered',messageId:'fixture',date:new Date().toISOString(),email:recipient,
+    }]});
     messages.push(JSON.parse(String(init?.body)).textContent);
-    return new Response(null,{status});
+    return Response.json({messageId:'fixture'},{status});
   };
   async function business(locale:string,status:string) {
     const id=randomUUID();
@@ -47,11 +51,20 @@ test('advance terms notices are gated, deduplicated and scoped to the current ow
     assert.match(messages[0],/cancelar sem custos/);
     assert.match(messages[0],/termos\/proposta-2026-12-17/);
     assert.equal(await dashboardNotice(pt.id,pt.userId),date);
+    await sql`update notifications set created_at=now()-interval '10 minutes' where tenant_id=${pt.id}`;
+    await jobTermsNotices();
+    assert.equal((await noticeReport()).find(r=>r.id===pt.id)?.mail,'accepted','another recipient cannot satisfy delivery');
+    recipient='owner@example.invalid';
+    await sql`update audit_log set created_at=now()-interval '7 hours' where action='terms.checked' and tenant_id=${pt.id}`;
+    await jobTermsNotices();
+    assert.equal((await noticeReport()).find(r=>r.id===pt.id)?.mail,'delivered');
     const en=await business('en','trial');
+    await sql`update tenants set email_verified_at=null where id=${en.id}`;
     assert.equal(await dashboardNotice(pt.id,en.userId),undefined);
     status=429;
     assert.equal(await jobTermsNotices(),0);
     assert.match(messages[1],/cancel at no cost/);
+    assert.doesNotMatch(messages[1],/Salon/);
     assert.equal(await dashboardNotice(en.id,en.userId),date);
     await jobTermsNotices();
     assert.equal(messages.length,2);
@@ -61,12 +74,21 @@ test('advance terms notices are gated, deduplicated and scoped to the current ow
     await sql`update notifications set created_at=now()-interval '2 hours' where tenant_id=${en.id}`;
     await jobTermsNotices();
     assert.equal(messages.length,3,'no replay after an ambiguous response');
+    const attempt=(await noticeReport()).find(r=>r.id===en.id)?.retry;
+    assert.ok(attempt);
+    status=201;
+    const retry={attempt,founder:'qa@example.invalid'};
+    assert.equal(await jobTermsNotices(retry),1);
+    assert.equal(await jobTermsNotices(retry),0);
+    assert.equal(messages.length,4);
     await sql`update users set email='new@example.invalid' where id=${pt.userId}`;
     assert.equal(await dashboardNotice(pt.id,pt.userId),undefined);
     assert.equal((await noticeReport()).find(r=>r.id===pt.id)?.posted,false);
+    Object.assign(config,{noticeDate:'2099-06-01'});
+    assert.equal(await jobTermsNotices(),0,'a changed date cannot start another mailing');
     Object.assign(config,{noticeDate:new Date(Date.now()+29*86400000).toISOString().slice(0,10)});
     assert.equal(await jobTermsNotices(),0);
-    assert.equal(messages.length,3);
+    assert.equal(messages.length,4);
     assert.equal((await sql`select terms_version from tenants where id=${pt.id}`)[0].terms_version,proposalBase);
   } finally {
     globalThis.fetch=original;

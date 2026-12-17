@@ -1,4 +1,4 @@
-import { noticeDate, noticeCopy, proposalBase } from '../domain/terms-notice.ts';
+import { noticeDate, noticeCopy, proposalBase, upcoming } from '../domain/terms-notice.ts';
 // The sign-up and the other platform pages (the platform's own domain, not a
 // business's): /criar, /entrar (sign-in links by email), /verificar/:token
 // (confirm the email), /termos and /dpa.
@@ -1318,7 +1318,7 @@ export function proposedTerms(): string {
 
 export function proposedTermsPage(ctx: Ctx): Reply {
   const date = noticeDate();
-  if (!date) throw new HttpError(404, 'Unavailable');
+  if (!date || !upcoming(date)) throw new HttpError(404, 'Unavailable');
   const copy = noticeCopy(date, ctx.locale==='en');
   return platformPage(ctx, {title:copy.subject,noindex:true,body:html`<article class="prose legal">
     <h1>${copy.subject}</h1><p>${copy.summary}</p>

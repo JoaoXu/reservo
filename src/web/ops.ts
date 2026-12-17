@@ -15,7 +15,7 @@ import {
 } from '../domain/ops.ts';
 import { DIRECTION_INFO, directionOf } from '../domain/design.ts';
 import { tenantBaseUrl } from '../domain/tenants.ts';
-import { noticeReport, noticeDate, noticeCopy } from '../domain/terms-notice.ts';
+import { jobTermsNotices, noticeReport, noticeDate, noticeCopy } from '../domain/terms-notice.ts';
 import { platformPage, startAssisted, proposedTerms } from './signup.ts';
 import { tr } from './admin/layout.ts';
 
@@ -180,6 +180,14 @@ export async function opsRetryVerification(ctx: Ctx, f: Founder): Promise<Reply>
   return redirect(result === 'accepted' ? '/ops?ok=reminded' : '/ops?warning=held');
 }
 
+export async function opsRetryTerms(ctx: Ctx, f: Founder): Promise<Reply> {
+  const body = await readBody(ctx);
+  if (body.confirm!=='yes') throw new HttpError(400,tr(ctx.locale,'Verifique o envio primeiro.','Check delivery first.'));
+  const sent = await jobTermsNotices({attempt:String(body.attempt ?? ''),founder:f.email});
+  if (!sent) throw new HttpError(409,tr(ctx.locale,'Envio não confirmado. Consulte o último estado antes de repetir.','Send unconfirmed. Check the latest status before retrying.'));
+  return redirect('/ops/termos/proposta-2026-12-17?ok=reminded');
+}
+
 // Internal comparison only. Retire this proposal when the underlying version changes.
 export async function opsTermsPreview(ctx: Ctx, f: Founder): Promise<Reply> {
   const l = ctx.locale;
@@ -187,11 +195,12 @@ export async function opsTermsPreview(ctx: Ctx, f: Founder): Promise<Reply> {
   const proposed = proposedTerms();
   const report = await noticeReport();
   const date = noticeDate();
-  const pending = report.filter(t=>!t.eligible || !t.posted || t.mail!=='accepted');
+  const pending = report.filter(t=>!t.eligible || !t.posted || t.mail!=='delivered');
   return opsPage(ctx, f, { title, body: html`<article class="prose legal">
     <h1>${title}</h1>
     <p>${date ? noticeCopy(date,l==='en').subject : tr(l,'Pré-visualização interna de 17/12/2026. Apenas a secção 2.2 muda. Ainda não há data de entrada em vigor.',
       'Internal preview dated 17 December 2026. Only section 2.2 changes. No effective date has been set.')}</p>
+    ${flash(ctx)}
     <details class="panel">
       <summary>${tr(l,'Avisos aos negócios','Business notices')} · ${report.length}</summary>
       <p>${date && config.noticeDispatch ? tr(l,'Envio autorizado.','Dispatch enabled.') : tr(l,'Envio desativado.','Dispatch disabled.')}</p>
@@ -202,7 +211,12 @@ export async function opsTermsPreview(ctx: Ctx, f: Founder): Promise<Reply> {
         : !date ? tr(l,'Aguarda data','Awaiting date')
         : t.late ? tr(l,'Prazo insuficiente','Insufficient notice')
         : t.posted ? tr(l,'Publicado no painel','Posted on dashboard') : tr(l,'Por publicar','Awaiting publication')}
-        ${t.mail ? tr(l,t.mail==='accepted'?' · Email aceite pela Brevo':' · Verificar envio',t.mail==='accepted'?' · Email accepted by Brevo':' · Check delivery'):''}</li>`)}</ul>
+        ${t.mail==='delivered'?tr(l,' · Entrega confirmada',' · Delivery confirmed'):t.mail ? tr(l,t.mail==='accepted'?' · Email aceite pela Brevo':' · Verificar envio',t.mail==='accepted'?' · Email accepted by Brevo':' · Check delivery'):''}
+        ${t.retry ? html`<form method="post" action="/ops/termos/repetir" class="form">${csrf(f)}
+          <input type="hidden" name="attempt" value="${t.retry}">
+          <label class="check"><input type="checkbox" name="confirm" value="yes" required> ${tr(l,'Confirmei na Brevo que o aviso não foi enviado.','I checked Brevo and confirmed the notice was not sent.')}</label>
+          <button type="submit" class="btn btn-quiet">${tr(l,'Reenviar aviso','Retry notice')}</button>
+        </form>` : ''}</li>`)}</ul>
     </details>
     <p><a href="/termos">${tr(l,'Consultar os termos em vigor','Read the current terms')}</a> · ${TERMS_VERSION}</p>
     ${renderMarkdown(proposed)}</article>` });
@@ -291,6 +305,7 @@ export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
 }
 
 const ACTION: Record<string, [string, string]> = {
+  'ops.retry_terms': ['Pediu novo envio do aviso dos termos','Requested another terms notice'],
   'ops.retry_verification': ['Pediu novo envio do aviso de confirmação', 'Requested another verification reminder'],
   'ops.confirm_fiscal_delivery': ['Confirmou o envio do documento', 'Confirmed document delivery'],
   'ops.suspend': ['Suspendeu', 'Suspended'], 'ops.reactivate': ['Reativou', 'Reactivated'], 'ops.extend_trial': ['Prolongou a experiência', 'Extended the trial'],

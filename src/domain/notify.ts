@@ -48,7 +48,16 @@ async function deliver(m: Outgoing, reservation?: { id: string; deadline?: Date 
   let status: Delivery = 'skipped', error: string | null = null;
   if (!offline && m.tenant.status !== 'demo' && m.tenant.status !== 'suspended') {
     try {
-      if (m.channel === 'email') await sendEmail(m);
+      if (m.channel === 'email') {
+        const response = await sendEmail(m);
+        if (m.template.startsWith('terms_notice:') && response) {
+          const receipt = await response.json() as { messageId?: unknown };
+          if (typeof receipt.messageId !== 'string' || !receipt.messageId || receipt.messageId.length>300)
+            throw new Error('Missing notice reference');
+          await sql`insert into audit_log(tenant_id,action,details)
+            values (${m.tenant.id},'terms.submitted',${sql.json({attempt:attempt.id,messageId:receipt.messageId})})`;
+        }
+      }
       else if (m.channel === 'sms') await sendSms(m);
       else await sendWhatsapp(m);
       status = 'accepted';
@@ -167,13 +176,13 @@ function maskRecipient(to: string): string {
   return to.replace(/^(\+\d{3})\d+(\d{3})$/, '$1•••$2');
 }
 
-async function postJson(url: string, headers: Record<string, string>, body: unknown, retryTransient = true): Promise<void> {
+async function postJson(url: string, headers: Record<string, string>, body: unknown, retryTransient = true): Promise<Response> {
   // Retry explicit transient rejections only. A timeout may already have
   // reached the provider, so replaying it risks a duplicate notification.
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', ...headers },
       body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
-    if (res.ok) return;
+    if (res.ok) return res;
     await res.body?.cancel();
     const delay = res.headers.get('retry-after');
     const ms = delay === null ? 300 * 2 ** attempt : Number(delay) * 1000;
@@ -183,7 +192,7 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
   }
 }
 
-async function sendEmail(m: Outgoing): Promise<void> {
+async function sendEmail(m: Outgoing): Promise<Response | undefined> {
   if (config.notify.emailProvider === 'log') {
     // The text can hold sign-in links: production logs leave it out.
     log.info('email (not sent)', { to: maskRecipient(m.to), subject: m.subject, ...(config.isProd ? {} : { text: m.text }) });
@@ -203,7 +212,7 @@ async function sendEmail(m: Outgoing): Promise<void> {
     <p style="border-top:1px solid #dedfd8;padding-top:20px">${body}</p>
     <a style="display:inline-block;background:#194e40;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px" href="${escapeHtml(action.url)}">${escapeHtml(action.label)}</a>
   </div>` : `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1e2b2a">${body}</div>`;
-  await postJson('https://api.brevo.com/v3/smtp/email', { 'api-key': config.notify.brevoApiKey }, {
+  return postJson('https://api.brevo.com/v3/smtp/email', { 'api-key': config.notify.brevoApiKey }, {
     sender: { name: m.tenant.name, email: config.notify.emailFrom },
     replyTo: m.tenant.content.email ? { email: m.tenant.content.email, name: m.tenant.name } : undefined,
     to: [{ email: m.to }],
