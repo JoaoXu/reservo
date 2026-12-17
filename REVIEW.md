@@ -1,5 +1,11 @@
 # Independent review
 
+## 17 December 2026 · Salvia selected for the homepage
+
+The family homepage uses the selected Salvia design directly. Removed the local comparison server and controls. The separate product tour and tenant sites retain their own styles.
+
+Checked PT and EN at 375, 390, 430, 768, 1024, 1440 and 1920 pixels in Chromium. The PT first screen matched the saved A preview at 390 and 1440 within three RGB levels. No selected axe violations at either size. Verified template, business and dashboard switches, FAQ and sign-in. WebKit at 375 reached pricing via the mobile menu and opened signup in both languages. Typecheck and all 170 tests passed.
+
 ## 17 December 2026 · Local homepage comparison and account access
 
 - Previewed three palettes at 375, 390, 430, 768, 1024, 1440 and 1920 CSS pixels without horizontal overflow. Inspected screenshots and ran selected axe checks at 390 and 1440. Switched palettes, collapsed the tray, changed salon styles, example businesses and dashboard views, toggled questions and followed sign-in at both sizes. Production homepage unchanged.

@@ -1,5 +1,47 @@
-/* Local palette preview: every homepage section after .family-hero.
-   Load after home.css, booking-story.css and the palette tokens. */
+/* Salvia homepage. Shared navigation and product demos use home.css and booking-story.css. */
+html:has(> body.home) { --paper:#f8faf8; --tint:#e5efeb; --ink:#142727; --accent:#0e514d; --soft:#d1e8df; --round:18px; background:var(--paper); }
+body.home, body.home .night {
+ --mc-paper:var(--paper); --mc-surface:var(--tint); --mc-ink:var(--ink); --mc-ink-2:color-mix(in srgb,var(--ink) 76%,white);
+ --mc-ink-3:color-mix(in srgb,var(--ink) 70%,white); --mc-accent:var(--accent); --mc-accent-soft:var(--soft);
+ --mc-line:color-mix(in srgb,var(--ink) 14%,var(--paper)); --mc-line-strong:color-mix(in srgb,var(--ink) 55%,var(--paper));
+ --home-champagne:var(--mc-accent); --home-graphite:var(--accent); --home-stone:var(--tint); --surface-radius:var(--round);
+ --preview-shadow:0 24px 60px -26px color-mix(in srgb,var(--ink) 36%,transparent),0 3px 6px #00000006;
+ color-scheme:light;
+}
+body.home.home-families { background:var(--paper); }
+.home .bar::before,.home .bar .menu-list {background:var(--mc-paper);border-color:var(--mc-line);box-shadow:var(--preview-shadow)}
+.home .bar .mc-wordmark,.home .family-intro .quiet {color:var(--mc-accent)}
+.home :is(.family-start,.bar) .mc-btn {background:var(--mc-accent);border-color:var(--mc-accent);color:white;border-radius:10px;}
+.home :is(.family-start,.bar) .mc-btn:hover{filter:brightness(.88)}
+.home .family-start .mc-btn::after{content:"→";font-weight:400;font-size:1.24em}
+.home .family-hero {background:radial-gradient(ellipse at 70% 40%,var(--soft),transparent 70%),var(--paper); padding-block:clamp(34px,6.8vw,108px)}
+.home .family-intro h1 {color:var(--mc-accent);font-size:clamp(2.6rem,4.7vw,4.25rem);line-height:1.045}
+.home .family-demo {padding:clamp(8px,1vw,15px);background:white; border:1px solid var(--mc-line);border-radius:calc(var(--round) + 8px);box-shadow:var(--preview-shadow);gap:8px 4px;min-width:0}
+.home .demo-view img {border:0;box-shadow:none}
+.home .family-demo label {padding:0 14px;min-height:44px;border-radius:var(--round);border:0;font-weight:550;color:var(--mc-ink-2)}
+.home .family-demo input:checked + label {background:var(--mc-surface);color:var(--mc-accent)}
+.home .family-demo label:hover {background:var(--mc-paper)}
+.home .family-demo .demo-note {padding-inline:6px}
+.home .offer li::before {content:'✓';margin-right:7px;color:var(--mc-accent)}
+.home .offer {display:flex;gap:4px 16px}
+.home .family-hero .brief {font-size:.84rem}
+@media(min-width:960px){
+ .home .family-hero {grid-template-columns: minmax(0, .87fr) minmax(0,1.26fr);column-gap:4vw}
+}
+@media(max-width:959px){
+ .home .family-intro {text-align:center}
+ .home .family-intro :is(h1,.lede){margin-inline:auto}
+ .home :is(.actions,.offer,.brief summary){justify-content:center}
+ .home .family-demo{justify-content:center}
+}
+@media(max-width:600px){
+ .home .family-hero {padding-block:26px;gap:18px}
+ .home .family-intro h1 {font-size:clamp(2rem,9.3vw,2.7rem)}
+ .home .family-demo label{padding-inline:10px}
+ .home .family-intro .actions {gap:8px 16px}
+ .home .family-start .mc-btn{padding-inline:14px}
+ .home .offer {font-size:.81rem}
+}
 
 /* .night sections turn light here, so its dark-only tokens go back to light. */
 body.home :is(.showcase, .faq, .contact) {
