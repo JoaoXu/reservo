@@ -3,11 +3,9 @@ if (!/^[a-z][a-z0-9-]{1,25}$/.test(process.env.TAG || '') || !process.env.OUT)
   throw Error('Specify TAG and OUT, isolated localhost only');
 if (!process.argv.slice(2).length || process.argv.slice(2).some(id => !/^[1-4]$/.test(id)))
   throw Error('Use numeric creator fixture IDs from 1 to 4');
-import { chromium } from 'playwright';
+import { locale, reportFailure, runFixtures, verifyEmail, themeLinks } from './creator-inbox-qa.mjs';
 import fs from 'node:fs';
-const b = await chromium.launch();
-const app = 'http://app.localhost:3423';
-async function run(i) {
+async function run(i, b, app, takeCode) {
   const [city, t, brief, owner] = [
     'Vila Real de Santo António',
     [1, 3, 2, 0][i],
@@ -22,25 +20,20 @@ async function run(i) {
   ][i];
   const slug = process.env.TAG + '-edge-' + (i + 1),
     dir = process.env.OUT + '/' + slug;
-  fs.mkdirSync('/tmp/mm-auth/' + slug, { recursive: true, mode: 0o700 });
   fs.mkdirSync(dir, { recursive: true });
   const c = await b.newContext({
-    locale: 'pt-PT',
+    locale,
     viewport: { width: 1440, height: 900 },
     reducedMotion: 'reduce',
   });
   const p = await c.newPage();
-  p.setDefaultTimeout(5000);
+  p.setDefaultTimeout(10000);
   const shot = async (n) => {
     await p.evaluate(() => document.fonts.ready);
     await p.screenshot({ path: dir + '/' + n + '.jpg' });
   };
   try {
-    const start = Date.now();
-    await p.goto(app + '/criar/inicio?lang=pt');
-    await p.fill('input[name=email]', slug + '@example.invalid');
-    await p.locator('main form button[type=submit]').click();
-    await p.waitForURL(/\/criar\/2$/);
+    await verifyEmail(p, app, slug, takeCode);
     for (const [k, v] of Object.entries({ name, city, brief, owner_name: owner, phone: '912345678' }))
       await p.fill('[name=' + k + ']', v);
     await p.check(
@@ -51,9 +44,7 @@ async function run(i) {
     await p.click('.sticky-actions button[type=submit]');
     await p.waitForURL(/\/criar\/3$/);
     await p.frameLocator('.creator-canvas iframe').locator('body').waitFor();
-    const preview = Date.now() - start;
     await shot('creator');
-    const style = await p.locator('input[name=family]').first().inputValue();
 
     await p.click('.creator-photos');
     const sharp = (await import('sharp')).default;
@@ -94,9 +85,8 @@ async function run(i) {
     await p.click('.sticky-actions button[type=submit]');
     await p.waitForLoadState('load');
     await shot('photo');
-    console.log(slug, (await p.locator('body').innerText()).slice(0, 125));
-    const opts = await p.locator('.creator-option').evaluateAll((es) => es.map((e) => e.href));
-    for (const href of opts.slice(0, i === 0 ? 10 : 1)) {
+    const opts = await themeLinks(p);
+    for (const href of i === 0 ? opts : opts.slice(0, 1)) {
       await p.goto(href);
       const family = new URL(href).searchParams.get('familia');
       const u = await p.locator('.creator-canvas iframe').getAttribute('src');
@@ -113,31 +103,21 @@ async function run(i) {
       }
       await a.close();
     }
-    if (opts.length) {
-      await p.click('.creator-stage button[type=submit]');
-      await p.goto(app + '/criar/servicos');
-      for (const x of (await p.locator('.service-row:visible .service-remove').all()).slice(1)) await x.click();
-      await p.click('.sticky-actions button');
-      await p.goto(app + '/criar/previa');
-      console.log(slug, 'single', await p.locator('#tratamentos a').count());
-      await shot('single');
-    }
+    await p.click('.creator-stage button[type=submit]');
+    await p.goto(app + '/criar/servicos');
+    const remove = await p.locator('.service-row .service-remove:visible').all();
+    if (remove.length < 2) throw Error('Expected multiple services to exercise removal');
+    for (const x of remove.slice(1)) await x.click();
+    await p.click('.sticky-actions button');
+    await p.goto(app + '/criar/previa');
+    const count = await p.locator('#tratamentos a').count();
+    if (count !== 1) throw Error('Expected exactly one service after removal, got ' + count);
+    console.log(slug, 'single', count);
+    await shot('single');
   } catch (e) {
-    process.exitCode = 1;
-    console.log(
-      slug,
-      p.url().split('?')[0],
-      e.message.slice(0, 180),
-      (await p.locator('body').innerText()).slice(-250),
-    );
-    await shot('failure');
+    await reportFailure(p, slug, dir, e);
+  } finally {
+    await c.close();
   }
-  await c.close();
 }
-const jobs = process.argv.slice(2).map((n) => Number(n) - 1);
-await Promise.all(
-  [1, 2].map(async () => {
-    while (jobs.length) await run(jobs.shift());
-  }),
-);
-await b.close();
+await runFixtures(run);

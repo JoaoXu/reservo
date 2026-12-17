@@ -3,7 +3,7 @@ if (!/^[a-z][a-z0-9-]{1,25}$/.test(process.env.TAG || '') || !process.env.OUT)
   throw Error('Specify TAG and OUT, isolated localhost only');
 if (!process.argv.slice(2).length || process.argv.slice(2).some(id => !/^(?:[1-9]|1[0-3])$/.test(id)))
   throw Error('Use numeric creator fixture IDs from 1 to 13');
-import { chromium } from 'playwright';
+import { locale, reportFailure, runFixtures, verifyEmail, themeLinks } from './creator-inbox-qa.mjs';
 import fs from 'node:fs';
 const biz = [
   [
@@ -47,31 +47,24 @@ const biz = [
   ],
   ['Espaço Bem-Estar', 'Faro', 0, '', 'João'],
 ];
-const b = await chromium.launch();
-const app = 'http://app.localhost:3423';
-async function run(i) {
+async function run(i, b, app, takeCode) {
   const [name, city, t, brief, owner] = biz[i];
   const slug = process.env.TAG + '-themes-' + (i + 1),
     dir = process.env.OUT + '/' + slug;
-  fs.mkdirSync('/tmp/mm-auth/' + slug, { recursive: true, mode: 0o700 });
   fs.mkdirSync(dir, { recursive: true });
   const c = await b.newContext({
-    locale: 'pt-PT',
+    locale,
     viewport: { width: 1440, height: 900 },
     reducedMotion: 'reduce',
   });
   const p = await c.newPage();
-  p.setDefaultTimeout(5000);
+  p.setDefaultTimeout(10000);
   const shot = async (n) => {
     await p.evaluate(() => document.fonts.ready);
     await p.screenshot({ path: dir + '/' + n + '.jpg' });
   };
   try {
-    const start = Date.now();
-    await p.goto(app + '/criar/inicio?lang=pt');
-    await p.fill('input[name=email]', slug + '@example.invalid');
-    await p.locator('main form button[type=submit]').click();
-    await p.waitForURL(/\/criar\/2$/);
+    await verifyEmail(p, app, slug, takeCode);
     for (const [k, v] of Object.entries({ name, city, brief, owner_name: owner, phone: '912345678' }))
       await p.fill('[name=' + k + ']', v);
     await p.check(
@@ -82,11 +75,9 @@ async function run(i) {
     await p.click('.sticky-actions button[type=submit]');
     await p.waitForURL(/\/criar\/3$/);
     await p.frameLocator('.creator-canvas iframe').locator('body').waitFor();
-    const preview = Date.now() - start;
     await shot('creator');
-    const style = await p.locator('input[name=family]').first().inputValue();
 
-    const opts = await p.locator('.creator-option').evaluateAll((es) => es.map((e) => e.href));
+    const opts = await themeLinks(p);
     for (const href of opts) {
       await p.goto(href);
       const family = new URL(href).searchParams.get('familia');
@@ -106,21 +97,9 @@ async function run(i) {
     }
     console.log(slug, opts.length);
   } catch (e) {
-    process.exitCode = 1;
-    console.log(
-      slug,
-      p.url().split('?')[0],
-      e.message.slice(0, 180),
-      (await p.locator('body').innerText()).slice(-250),
-    );
-    await shot('failure');
+    await reportFailure(p, slug, dir, e);
+  } finally {
+    await c.close();
   }
-  await c.close();
 }
-const jobs = process.argv.slice(2).map((n) => Number(n) - 1);
-await Promise.all(
-  [1, 2].map(async () => {
-    while (jobs.length) await run(jobs.shift());
-  }),
-);
-await b.close();
+await runFixtures(run);

@@ -137,9 +137,28 @@ Five stages. Six required data entries including the trade and email, plus a gen
 
 ## Repeating the evaluation
 
-> Check [QA-01](../TASKS.md) before repeating. The onboard, themes and stress scripts still expect step 2 after submitting an email. Current signup requires a code. The recipe below records the earlier evaluation, not a verified current test run.
+QA-01 updated the signup tests on 17 December 2026. Each of the three scripts starts its own loopback server on an ephemeral port. The shared helper uses `signup-inbox.ts` to take the real six-digit code from simulated delivery in memory. It runs one fixture at a time to avoid mixing codes. Never use production, a shared database or provider credentials.
 
-Use only a fresh local database, port 3423, localhost platform domain, families on, AI and workers off, no delivery credentials. Set TAG to an unused simple prefix and OUT to a private absolute folder. Run scripts/creator-onboard-qa.mjs with Node and numeric IDs 1 through 10, or 11–13 for validation. Use the same IDs for creator-capture-qa.mjs with STAGE=A, then B after creator-edit-qa.mjs and C after creator-polish-qa.mjs. Run creator-scale-qa.mjs with the full tenant slug, count and trade after A for teams. Omit count and trade for the separate 15-person menu stress. Use creator-booking-qa.mjs with full slugs, creator-themes-qa.mjs with 1 3 10, creator-stress-qa.mjs with 1 2 3 4 and creator-audit-qa.mjs with numeric IDs. Run in separate rate windows. Storage state is kept under /tmp/mm-auth per synthetic slug, outside the gallery. Remove those test sessions and drop only the disposable database when done. Do not run these flows against production.
+Use a fresh disposable local PostgreSQL database with the project migrations for each run. Install dependencies and Playwright Chromium first. From the project root, set `QA_DATABASE_URL` to the disposable local connection and run in a clean environment. This example publishes two synthetic businesses and opens their dashboards.
+
+```sh
+export TAG="trial$$" OUT="$(mktemp -d)"
+env -i HOME="$HOME" PATH="$PATH" DATABASE_URL="${QA_DATABASE_URL:?}" node scripts/migrate.ts
+env -i HOME="$HOME" PATH="$PATH" DATABASE_URL="$QA_DATABASE_URL" \
+  PLATFORM_DOMAIN=localhost MEDIA_DIR="$OUT/media" LOG_LEVEL=error \
+  INLINE_WORKER=false SITE_FAMILIES_ENABLED=true AI_SITE_GENERATION_ENABLED=false \
+  QA_LANG=pt TAG="$TAG" OUT="$OUT" node scripts/creator-onboard-qa.mjs 1 11
+```
+
+Use a new private output directory and unused lowercase tag for each run. Repeat with `QA_LANG=en` for English UI. The synthetic business copy stays in Portuguese.
+
+- Onboard accepts IDs 1–10 at 1440px and 11–13 at 390px. ID 1 also tests the phone preview. Outputs include screenshots and timings. These include the verification step and cannot be compared directly with the earlier timings.
+- Substitute `scripts/creator-themes-qa.mjs 1 3 10` to check the full registry at 1440 and 390px.
+- Substitute `scripts/creator-stress-qa.mjs 1 2 3 4` to check photos, long names, overflow at 320, 390 and 1440px and a single remaining service. The first fixture visits all themes, the others their first suggestion.
+
+Optional downstream scripts still need a separate local app at port 3423 with the **same disposable database and media directory** as the onboard run. Keep the original TAG and OUT. Use the same IDs for creator-capture-qa.mjs with STAGE=A, then B after creator-edit-qa.mjs and C after creator-polish-qa.mjs. Run creator-scale-qa.mjs with the full tenant slug, count and trade after A for teams. Omit count and trade for the separate 15-person menu stress. Use creator-booking-qa.mjs with full slugs and creator-audit-qa.mjs with numeric IDs. Run in separate rate windows.
+
+Only onboard writes authenticated storage under `/tmp/mm-auth/<synthetic-slug>/auth.json`. Keep it private and outside the gallery. Remove those test sessions and drop only the disposable database when done.
 
 ## Recommendation
 
