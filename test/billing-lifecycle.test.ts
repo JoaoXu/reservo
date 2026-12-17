@@ -15,7 +15,7 @@ const { config } = await import('../src/config.ts');
 const { migrate } = await import('../scripts/migrate.ts');
 const { DEMO_FILE } = await import('../scripts/seed-demo.ts');
 const { applyClient, parseClientSpec } = await import('../src/domain/provision.ts');
-const { startCheckout, refreshBilling } = await import('../src/domain/billing.ts');
+const { startCheckout, refreshBilling, jobBilling } = await import('../src/domain/billing.ts');
 const { extendTrial } = await import('../src/domain/ops.ts');
 const { fiscalEvent } = await import('../src/domain/fiscal.ts');
 
@@ -54,6 +54,38 @@ test('€29 subscription: stale trial, checkout retry, first payment and renewal
 
   Object.assign(config,{billingEnabled:true,checkoutPaused:false,billingVatMode:'pt_article_53',billingPortalConfig:'bpc_test'});
   Object.assign(config.stripe,{secretKey:'sk_test_fake',apiBase:'https://stripe.invalid'});
+  // The owner can decide from the reminder alone. Concurrent workers must
+  // not produce two copies. A later extension gets a new notice date.
+  const messages:string[] = [];
+  const originalFetch = globalThis.fetch, savedMail = {...config.notify};
+  try {
+    Object.assign(config.notify,{emailProvider:'brevo',brevoApiKey:'fixture'});
+    globalThis.fetch = async (_,init) => {
+      messages.push(JSON.parse(String(init?.body)).textContent);
+      return new Response(null,{status:201});
+    };
+    for (const [locale,days] of [['pt',1],['en',2],['pt',-0.1]] as const) {
+      await sql`update tenants set trial_ends_at=${new Date(Date.now()+days*day)} where id=${id}`;
+      await sql`update users set locale=${locale} where id=${owner.id}`;
+      Object.assign(config,{checkoutPaused:days<0});
+      await Promise.all([jobBilling(),jobBilling()]);
+      await jobBilling();
+    }
+    assert.equal(messages.length,3);
+    const [pt,en,paused]=messages;
+    assert.match(pt,/Marca-me custa 29\s*€ por mês/);
+    assert.match(pt,/forma de pagamento na Stripe/);
+    assert.match(en,/Marca-me costs €29 per month/);
+    assert.match(en,/payment method on Stripe/);
+    assert.match(paused,/subscrições estão em pausa/);
+    assert.doesNotMatch(paused,/Para subscrever/);
+    for(const text of messages) assert.match(text,/\/admin\/billing$/);
+  } finally {
+    globalThis.fetch=originalFetch;
+    Object.assign(config.notify,savedMail);
+    Object.assign(config,{checkoutPaused:false});
+    await sql`update tenants set trial_ends_at=${extended} where id=${id}`;
+  }
   const attempts:string[] = [];
   let attempt = '', invoiceId = first, paid = false;
   t.mock.method(globalThis,'fetch',async (input:string, init:RequestInit) => {

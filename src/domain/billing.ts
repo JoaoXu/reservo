@@ -7,6 +7,7 @@ import { stripeApi, stripeConfigured } from './payments/stripe.ts';
 import { invalidateTenantCache, tenantBaseUrl, tenantById, type Tenant } from './tenants.ts';
 import { emailAccount } from './notify.ts';
 import { fiscalReady, queueReceipt, validNif } from './fiscal.ts';
+import { formatMoney } from '../lib/time.ts';
 import { log } from '../lib/log.ts';
 
 export const billingEnabled = () => config.billingEnabled && (!config.isProd || fiscalReady()) && ['automatic', 'pt_article_53'].includes(config.billingVatMode) && stripeConfigured() && /^bpc_[a-zA-Z0-9]+$/.test(config.billingPortalConfig);
@@ -171,6 +172,20 @@ export async function openPortal(t: Tenant) {
   return session.url;
 }
 
+function trialOffer(en: boolean): string {
+  const price = formatMoney(PLAN.price_cents, en ? 'en' : 'pt');
+  const exempt = config.billingVatMode === 'pt_article_53';
+  const terms = en
+    ? `${PLAN.name} costs ${price} per month per business, ${exempt ? 'VAT exempt under Article 53' : 'plus any applicable VAT'}.`
+    : `O plano ${PLAN.name} custa ${price} por mês por negócio${exempt ? ' (IVA isento ao abrigo do artigo 53.º do CIVA)' : ', mais IVA quando aplicável'}.`;
+  const action = config.checkoutPaused
+    ? (en ? 'New subscriptions are paused. You will not be charged.' : 'As novas subscrições estão em pausa. Não será feita qualquer cobrança.')
+    : en
+      ? 'To subscribe, open Plan in your dashboard and choose a payment method on Stripe. Review the first payment date before confirming. The plan renews monthly until you cancel. Nothing is charged without your confirmation.'
+      : 'Para subscrever, abra Plano no painel e escolha a forma de pagamento na Stripe. Confira a data da primeira cobrança antes de confirmar. O plano renova-se mensalmente até cancelar. Sem a sua confirmação, não há cobrança.';
+  return terms + '\n\n' + action;
+}
+
 // Called under runJobs' advisory lock. No automatic suspension or data deletion.
 export async function jobBilling() {
   if (!billingEnabled()) return;
@@ -215,9 +230,23 @@ export async function jobBilling() {
       : n.kind === 'trial_ended'
         ? (en ? 'Your trial has ended. Nothing has been charged.' : 'O período experimental terminou. Não foi feita qualquer cobrança.')
         : (en ? 'Your free trial ends on ' : 'O período experimental termina a ') + date;
-    await sql`insert into billing_notices (tenant_id,kind,event_at) values (${n.id},${n.kind},${n.event_at})
-      on conflict (tenant_id,kind,event_at) do update set attempts=billing_notices.attempts+1,last_attempt=now()`;
-    const result = await emailAccount(t,n.email,n.kind,text,text + '\n\n' + tenantBaseUrl(t) + '/admin/billing');
+    // Recheck the offer at claim time. A trial extension, payment or a
+    // competing worker may have changed it while an earlier email was sent.
+    const claimed = await sql`insert into billing_notices (tenant_id,kind,event_at)
+      select t.id,${n.kind},${n.event_at} from tenants t
+      left join platform_subscriptions b on b.tenant_id=t.id
+      where t.id=${n.id} and t.status in ('trial','active') and t.email_verified_at is not null
+      and exists (select 1 from users where tenant_id=t.id and role='owner' and email=${n.email})
+      and ((${n.kind}='billing_due' and b.state='past_due' and date_trunc('milliseconds',b.overdue_since)=${n.event_at})
+        or (${n.kind}<>'billing_due' and t.status='trial' and b.tenant_id is null
+          and date_trunc('milliseconds',t.trial_ends_at)=${n.event_at}
+          and (t.trial_ends_at>now())=${n.kind==='trial_ending'}))
+      on conflict (tenant_id,kind,event_at) do update set attempts=billing_notices.attempts+1,last_attempt=now()
+      where billing_notices.sent_at is null and billing_notices.attempts<3
+        and billing_notices.last_attempt<now()-interval '1 hour' returning tenant_id`;
+    if (!claimed.length) continue;
+    const body = n.kind === 'billing_due' ? text : text + '\n\n' + trialOffer(en);
+    const result = await emailAccount(t,n.email,n.kind,text,body + '\n\n' + tenantBaseUrl(t) + '/admin/billing');
     if (result === 'accepted') await sql`update billing_notices set sent_at=now()
       where tenant_id=${n.id} and kind=${n.kind} and event_at=${n.event_at}`;
   }
