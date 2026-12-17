@@ -378,7 +378,25 @@ form.panel { margin-top: 24px; }
 .panel-danger { border-color: color-mix(in oklab, var(--danger) 30%, white); }
 .ops-history { overflow-wrap: anywhere; list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .ops-history time { color: var(--ink-2); font-variant-numeric: tabular-nums; margin-right: 8px; }
-.ops-steps { padding-left: 1.3em; display: grid; gap: 12px; }
+.ops-setup { margin: clamp(16px,5vh,64px) auto; }
+.ops-setup > h1, .ops-setup > p { text-align: center; overflow-wrap: anywhere; }
+.ops-setup > h1 { margin: 0 0 8px; }
+.ops-setup > p { margin: 0 0 24px; }
+.ops-enrol { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); background: var(--card); border-radius: 18px; }
+.ops-enrol section { min-width: 0; padding: 28px; }
+.ops-enrol section + section { border-left: 1px solid var(--line); }
+.ops-enrol h2 { margin: 0; }
+.ops-enrol p { font-size: .94rem; margin: 10px 0 18px; }
+.ops-qr { display: block; width: min(228px,100%); height: auto; margin: 0 auto 12px; }
+.ops-open, .ops-enrol .btn { width: 100%; }
+.ops-enrol summary { cursor: pointer; text-align: center; padding: 12px 0; font-size: .9rem; text-decoration: underline; text-underline-offset: 3px; }
+.ops-enrol input[name=code] { letter-spacing: .14em; }
+@media (max-width: 700px) {
+  .ops-setup { max-width: 440px; }
+  .ops-enrol { grid-template-columns: 1fr; }
+  .ops-enrol section { padding: 20px; }
+  .ops-enrol section + section { border-left: 0; border-top: 1px solid var(--line); }
+}
 .ops-key { display: block; margin: 8px 0; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 1.05rem; letter-spacing: 0.04em; overflow-wrap: anywhere; user-select: all; }
 
 .ops-contacts { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 10px; }
