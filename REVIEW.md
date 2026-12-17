@@ -1,5 +1,11 @@
 # Independent review
 
+## 17 December 2026 · Production release 0dd5621
+
+ECS revision 38 completed with one healthy task. All four release smoke checks returned 200. No migrations or changes to terms, billing or issuance. Previous image 7b846bb remains available for rollback.
+
+Verified live signup, password login, recovery request and generic confirmation screens on Chromium 1440 EN and WebKit 375 PT. No horizontal overflow or selected axe findings in main. Brevo reported delivery to the owner's test mailbox. Left the link unused to preserve sessions. Verified the full password change and existing-business chooser locally only.
+
 ## 17 December 2026 · Returning owners and recovery, local
 
 - Start /criar with an existing business email and verify it. Previously this led straight into a new draft. Now the owner can open a dashboard or explicitly continue creating another site. Fresh proof is required for dashboard links. Draft-only users still resume via their draft link or browser.
