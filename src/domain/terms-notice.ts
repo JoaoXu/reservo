@@ -62,7 +62,7 @@ function canRetry(attempt: {status:string; created_at:Date}) {
 export async function noticeReport() {
   const date = noticeDate();
   const businesses = await sql<Recipient[]>`${recipients()} order by t.name`;
-  const events = date ? await sql`select id,tenant_id,template,channel,status,created_at from notifications
+  const events = date ? await sql<{id:string;tenant_id:string;template:string;channel:string;status:string;created_at:Date}[]>`select id,tenant_id,template,channel,status,created_at from notifications
     where template like ${'terms_notice:20261217:'+date+':%'} order by created_at desc` : [];
   return businesses.map(t => {
     const history = date ? events.filter(e => e.tenant_id===t.id && e.template===key(t,date)) : [];
@@ -105,7 +105,7 @@ export async function jobTermsNotices(retry?:Retry) {
       const [t] = await tx<Recipient[]>`${recipients()} and t.id=${id} for update of t skip locked`;
       if (!t || !eligible(t)) return;
       const template = key(t,date);
-      const past = await tx`select id,status,error,created_at,created_at<now()-interval '1 hour' as cooled from notifications
+      const past = await tx<{id:string;status:string;error:string|null;created_at:Date;cooled:boolean}[]>`select id,status,error,created_at,created_at<now()-interval '1 hour' as cooled from notifications
         where tenant_id=${id} and template=${template} and channel='email' order by created_at desc limit 3`;
       if (retry) {
         if (past[0]?.id!==retry.attempt || !canRetry(past[0])) return;
