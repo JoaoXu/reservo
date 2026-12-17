@@ -4,6 +4,14 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## LEGAL-01 · 17 December 2026 · staged notices
+
+R5 · Claude Code Fable Medium · static diff a2c7d42 to 233591f. Identified incomplete audience, missing provider evidence and date drift. Astra added provider reconciliation, minimal unverified-account copy, guarded retries, expired-banner handling and a stop on conflicting schedule dates. Suspended and ambiguous accounts remain visible for separate resolution. No automated cutover.
+
+R6 · Claude Code Fable Medium · static diff a2c7d42 to d2bc2b1. Found a missing tenant guard, no recovery for unresolved accepted email and ambiguous provider responses. Fixed in 9370c31 and 53b2076. No reviewer ran tests. Astra checked founder and business owner screens, terms links and cancellation address in PT WebKit 375 and EN Chromium 1440 using synthetic businesses, plus an intercepted founder retry. Brevo production read-only probe returned HTTP 200 and an empty object for a synthetic reference. That is not delivery evidence. Before enabling dispatch, verify a genuine authorized delivery and reconcile the eligible audience. Keep both switches absent for rollback to c61e22a.
+
+Production ECS 50 completed on 53b2076. Digest matched ECR, no failed tasks. Reviewed Terraform image revisions and service, unchanged environment and absent notice variables. Health, Maré home, booking and login returned 200. Live PT WebKit 375 and EN Chromium 1440 verified the proposed public URL returned 404, current public terms remained in force and unauthenticated preview access redirected to founder login. Read-only preflight confirmed scheduling and dispatch off, five eligible of eleven non-demo businesses. Five suspended and one trial with a different recorded version require review. No messages, acceptance writes or customer changes.
+
 ## LEGAL-01 · 17 December 2026 · reminder protection
 
 R3 · Claude Code Fable Medium · static diff 76de636 to f9e4731. Raised a stranded reservation if token creation failed, missing operational recovery and possible duplicate POSTs on 5xx. Resolved in 5b9a9f4 with transactional preparation, per-business isolation, confirmed non-delivery retry and automatic retry limited to rate limits. Declined a manual override that could start suspension based on operator input alone.

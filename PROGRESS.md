@@ -4,6 +4,10 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-17 · LEGAL-01 · Astra · 53b2076
+
+Implemented staged PT/EN notice copy, founder coverage report, owner dashboard publication and Brevo delivery reconciliation. No approval, schedule or email is implied by deploying the code. No new schema or services. Tests used a disposable PostgreSQL database and synthetic provider responses. Typecheck and all 177 tests passed. Checked competing claims, throttling, identity drift, ambiguous provider responses, late dates and retry replay. [Operating guide](docs/legal-access-review.md) and [review evidence](REVIEW.md).
+
 ## 2026-12-17 · LEGAL-01 · Astra · c61e22a
 
 Verification reminders now reserve an attempt and the link transactionally, isolate per-business failures, and record provider acceptance and the warning clock atomically. Suspension requires day 14, 96 hours from acceptance and any later grace deadline. The founder can inspect unresolved attempts and request an audited retry after checking non-delivery. [Runbook and proposed terms](docs/legal-access-review.md). Existing terms, DPA and billing settings unchanged. No notices or real provider submissions during QA.
