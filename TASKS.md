@@ -44,6 +44,12 @@ BILL-02/R1 · Claude Code Fable Medium · returned · c4dd933 → 2711e33 · See
 
 **LEGAL-01 · P1 · Engineering safeguards deployed, notice outstanding · Astra**
 
+LEGAL-01/R9 · Astra · e5c3496 deployed, controls verified off. Awaiting owner's confirmation of 25 January 2027, §2.2 proposal and formal notices to the reviewed five businesses. Recheck audience and time remaining. No automatic cutover. [Runbook](docs/legal-access-review.md).
+
+LEGAL-01/R10 · Claude Code Fable Medium · returned · 37e0e78 → initial diff · runner added.
+
+LEGAL-01/R11 · Claude Code Fable Medium · returned · 37e0e78 → e5c3496 · [Operational limits](REVIEW.md).
+
 LEGAL-01/R7 · Astra · 5a29093 · Six internal tests reviewed in production. Zero unresolved legacy records at verification. Recheck for changes before publication.
 
 LEGAL-01/R8 · Claude Code Fable Medium · returned · 20eb193 → 5a29093 · [Review limits](REVIEW.md).

@@ -4,6 +4,12 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-17 · LEGAL-01/R9 · Astra · e5c3496
+
+Conditional proposal publication in Terraform, a separate one-off pilot and delivery-only scheduled checks. Review the [runbook](docs/legal-access-review.md) before publishing. The proposed 25 January 2027 date was tested locally. It is not configured in the service. No terms cutover or dispatch. The existing §10.1 requires dashboard and email notice 30 days ahead.
+
+Mock Brevo and isolated PostgreSQL passed pilot, blocked remainder before delivery, four remaining, no duplicates, changed recipient, changed date and audience drift. Chromium and WebKit desktop and mobile across both locales matched the full current text except §2.2. Checked current-terms navigation, cancellation contact and proposed date. No genuine payment to reconcile at preflight.
+
 ## 2026-12-17 · LEGAL-01/R7 · Astra · 5a29093
 
 Preflight found six owner-confirmed November test records, five suspended and one trial. Four historical bookings on one suspended site, one on another, none on the other four. No future bookings, open sessions, Stripe connections, payments, refunds or custom domains. Rechecked the reviewed set and guards in a serializable transaction. Appended six proposal-specific audit entries only. Production report returned six reviewed, zero legacy exceptions, five eligible and zero posted. Review again on a mismatch. See [revocation and limits](docs/legal-access-review.md).

@@ -4,6 +4,12 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## LEGAL-01/R9–R11 · 17 December 2026 · e5c3496
+
+Claude Code Fable Medium static R10 flagged missing bounded entry point. Added the one-off script, digest and reconciliation-only schedule. R11 found no scope escape. Changed audience or unconfirmed pilot blocks the remainder. Check actual delivery, not CLI exit status. Documented recovery constraints. Astra tested the image override and missing-date refusal locally under test configuration. Terraform validation, typecheck, 177 isolated tests and local visual checks passed. No provider send.
+
+Released from 5a29093 with no schema or environment change. ECS 54 stable, one task matching ECR 9b65951294fae7427cde8265587f70a3dd54533886b655ce6f5035fc9e4f5593. Health and three Maré probes HTTP 200. Live PT WebKit 375 and EN Chromium 1440 saw login protection, public proposal 404 and current terms 200. One-off production preview using a process-local date only confirmed five businesses and two inboxes, one verified, zero notices. Live Stripe returned zero paid invoices, no further pages. Zero local platform subscriptions or fiscal documents in production. Rollback 5a29093 before announcement. Preserve any published proposal and ledger after a send.
+
 ## LEGAL-01/R7–R8 · 17 December 2026 · 5a29093
 
 Claude Code Fable Medium static review found no blocker. Confirmed no marker use in eligibility or dispatch. Status and timestamp changes can reopen review. Customer or staff edits alone are not detected. Verify control before publication. Astra inspected the diff and tested typecheck and all 177 tests on disposable PostgreSQL. Local synthetic founder views at 375/390/1280/1440 PT and EN showed the label and correct pending count. No production founder session used.
