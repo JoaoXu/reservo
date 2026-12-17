@@ -136,6 +136,10 @@ If the worker already attempted finalization, reconcile the provider status firs
 
 ## Subscription access review
 
+BILL-02. With billing enabled, expiry of an unsubscribed trial or confirmed end of a paid plan pauses new public and dashboard appointments. The site, dashboard and existing appointment links remain available. Direct owners to Plan to subscribe. A redirect or abandoned Checkout does not restore access. Check the refreshed subscription state or an approved trial extension. A first payment still processing on an expired trial leaves bookings paused.
+
+Overdue subscriptions and cancellations associated with failed collection stay under manual review, even during a new checkout attempt. An incomplete first checkout expiring is distinct from a collection failure. Demo sites and active businesses without subscription records remain exempt. Check for legacy missing subscription records before importing previously paying accounts.
+
 Use the subscriptions list in /ops and the individual business record. Each entry is a prompt for investigation. The last Stripe snapshot may be stale. Review upcoming appointments, outstanding refunds and the owner's ability to pay before changing access. Platform subscriptions are distinct from the salon's Connect payments.
 
 - For an expired trial, check for a completed or pending Checkout and any agreed extension.

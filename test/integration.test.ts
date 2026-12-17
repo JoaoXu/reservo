@@ -4890,6 +4890,7 @@ test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scop
     invoice='open';
     status='incomplete_expired'; await page();
     assert.equal(await canBook(),false,'incomplete checkout expiry is not a dunning cancellation');
+    await sql`update tenants set trial_ends_at=${end} where id=${tenantId}`;
     await sql`update platform_subscriptions set state='processing' where tenant_id=${tenantId}`;
     status='past_due';
     await page(); await jobBilling(); await jobBilling();

@@ -4,6 +4,12 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-17 · BILL-02 · Astra · 80ac525
+
+Check current booking access under the tenant lock on creation and present the pause across the site, booking flow and dashboard. Existing appointment management and owner Plan recovery remain available. No schema, price, payment or invoice mode change. See [policy](deploy/aws/BILLING.md) and [review](REVIEW.md).
+
+Synthetic expired business, local WebKit and Chromium at 375, 390, 1280 and 1440 across PT and EN. Viewed site, pause, dashboard and Plan, checked unavailable new entry and recovery after trial extension. Mock payment for a held booking settled after expiry. Moved via the domain and canceled from the browser, with successful mock refund. Stripe subscription transitions simulated. No live charges, fiscal issuance or customer changes.
+
 ## 2026-12-17 · BILL-01 · Astra · 4230ddd
 
 Disposable local PostgreSQL, synthetic verified trial and PT Chromium. From the actual Plan consent form, Stripe CLI transported app requests in test mode. Substituted a sandbox customer attached to a test clock for customer_email. No production key, card, invoice issuance or outbound customer email. Hosted Checkout returned to Marca-me on the same subscription. Trial end date matched. Checkout rounded remaining time down to 29 days. Initial charge €0, draft displayed as processing, first €29 paid, next €29 paid, following renewal declined with no new receipt. Corrected the payment method and paid that invoice via the sandbox API. For each of three paid invoices, used actual provider invoice payloads in locally signed events, replayed against the local webhook alongside polling. Six HTTP 200 responses and three waiting receipts. One consent. No webhook delivery through production tested.

@@ -30,7 +30,15 @@ FISC-01/R1 + R2 and ACCESS-03 · Claude Code Fable Medium · returned · 8021f77
 
 BILL-01/R1 · Claude Code Fable Medium · returned · 782b2e6 → b599822 · [Manual access review and fixes](REVIEW.md).
 
-[One continuous browser journey](PROGRESS.md) covered hosted consent, first €29 charge, renewal, decline, recovery and end-of-period cancellation. Live portal and real fiscal reconciliation require a genuine subscriber. Keep access review manual. An ended subscription leaves bookings open, while current suspension also locks out payment recovery. Design owner recovery, customer booking continuity and verified arrears notice evidence before enforcing access automatically. [Runbook](deploy/aws/BILLING.md).
+[One continuous browser journey](PROGRESS.md) covered hosted consent, first €29 charge, renewal, decline, recovery and end-of-period cancellation. Live portal and real fiscal reconciliation require a genuine subscriber. Keep overdue access decisions manual and verify notice delivery before intervention. [Runbook](deploy/aws/BILLING.md).
+
+**BILL-02 · Astra · 80ac525 deployed · live smoke verified** — New appointments pause on expired trials and ended plans. Existing bookings and owner recovery remain available. Pause and restoration tested locally. Recheck with the first genuine expiry or cancellation. [Evidence](REVIEW.md).
+
+BILL-02/R3 · Claude Code Fable Medium · returned · c4dd933 → 383f7f7 · See [findings](REVIEW.md).
+
+BILL-02/R2 · Claude Code Fable Medium · returned · c4dd933 → 0c6582c · See [findings](REVIEW.md).
+
+BILL-02/R1 · Claude Code Fable Medium · returned · c4dd933 → 2711e33 · See [findings](REVIEW.md).
 
 **LEGAL-01 · P1 · Engineering safeguards deployed, notice outstanding · Astra**
 
