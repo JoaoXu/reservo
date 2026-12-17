@@ -221,6 +221,7 @@ export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
 }
 
 const ACTION: Record<string, [string, string]> = {
+  'ops.confirm_fiscal_delivery': ['Confirmou o envio do documento', 'Confirmed document delivery'],
   'ops.suspend': ['Suspendeu', 'Suspended'], 'ops.reactivate': ['Reativou', 'Reactivated'], 'ops.extend_trial': ['Prolongou a experiência', 'Extended the trial'],
   'ops.impersonate': ['Entrou como responsável', 'Logged in as owner'], 'signup.assisted': ['Criou com o responsável', 'Created with the owner'],
 };
@@ -286,7 +287,7 @@ export async function opsBusiness(ctx: Ctx, f: Founder): Promise<Reply> {
 
     <h2>${tr(l, 'Histórico da equipa', 'Team history')}</h2>
     ${history.length ? html`<ul class="ops-history">${history.map((h) => html`<li><time>${day(ctx, h.created_at)} ${formatTime(h.created_at, TZ, l)}</time>
-      ${label(ctx, ACTION, h.action)}${h.action === 'ops.extend_trial' ? ` (+${h.details.days})` : ''} <small class="muted">${String(h.details.founder ?? '')}</small></li>`)}</ul>`
+      ${label(ctx, ACTION, h.action)}${h.action==='ops.confirm_fiscal_delivery' ? html` #${String(h.details.document)} · <code>${String(h.details.source)}</code>` : ''}${h.action === 'ops.extend_trial' ? ` (+${h.details.days})` : ''} <small class="muted">${String(h.details.founder ?? '')}</small></li>`)}</ul>`
       : html`<p class="muted">${tr(l, 'Nada ainda.', 'Nothing yet.')}</p>`}` });
 }
 
