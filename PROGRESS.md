@@ -4,6 +4,12 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-17 · OPS-01 and PILOT-01 · 07d64f7
+
+Astra renewed only an expired unactivated setup by conditional insert/update. Brevo accepted and reported delivery to the allowlisted owner. Never print setup links or run the reset CLI for an existing active user to check status. Production billing settings unchanged.
+
+Local PT WebKit 375 and EN Chromium 1440 covered founder setup, password plus authenticator, logout, spent-link rejection, delivery confirmation and history. Two local Chromium published business journeys covered booking, rescheduling, cancellation and synthetic payment/refund references. The full-price Maré local mock checkout declined MB WAY then recovered by MB WAY retry in PT and card in EN. Reload retained confirmation. No live charge, fiscal issuance or customer notification in this audit.
+
 ## 2026-12-17 · BILL-01 and FISC-01 · a175fc1
 
 Owner declined a separate account. Live provider read found zero visible documents after owner cleanup. Seller, receipt and credit series, M10 and zero tax matched. AT reporting remains manual. Preflight found zero subscriptions, fiscal rows, due trial notices and configured founder logins. One founder email configured.

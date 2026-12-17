@@ -16,9 +16,11 @@
 
 **FISC-01 · P0 · Human issuance on live account · Astra**
 
-Founder deleted both internal drafts. Owner must review, issue, send and report each real document. Monitor the first genuine payment and any linked refunds. See the [runbook](deploy/aws/BILLING.md). No founder login configured at preflight. Use InvoiceXpress and Stripe directly, reconcile notifications and arrange founder setup. Keep automatic issuance off. Do not contact provider support.
+Founder deleted both internal drafts. Owner must review, issue, send and report each real document. Monitor the first genuine payment and any linked refunds. See the [runbook](deploy/aws/BILLING.md). Founder setup email delivered. Reconcile notifications with Stripe and InvoiceXpress directly. Keep automatic issuance off. Do not contact provider support.
 
 ## Next work
+
+OPS-01/R1 · Claude Code Fable Medium · returned · a175fc1 → 8e4449e · activity history label and reference fixed in 07d64f7.
 
 FISC-01/R4 · Claude Code Fable Medium · returned · a9512db → local candidate · fixes in a175fc1. See REVIEW.md.
 FISC-01/R3 · Claude Code Fable Medium · returned · aa28eab → a9512db · See REVIEW.md for provider checks and holds.

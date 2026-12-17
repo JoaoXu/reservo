@@ -4,6 +4,12 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## OPS-01/R1 · 17 December 2026 · 07d64f7
+
+ECS 46 stable, image digest matched, rollback a175fc1. No environment or migration changes. Health, Maré home, booking and admin login returned 200. Live PT mobile and EN desktop login rendered, signed-out GET and POST redirected to login. Founder enrollment pending, no unresolved fiscal rows at last check.
+
+Claude Code Fable Medium reviewed 8e4449e statically. No blocking findings. History fallback exposed the internal action name. Fixed labels and included the source and document IDs in 07d64f7. Astra retested both languages in the browser. Typecheck passed. 175/175 tests passed before the final presentation changes. Coverage includes pagination, refused draft, missing session, CSRF, unchecked confirmation, mismatched document, two concurrent submissions and one audit event. This records a human assertion, with no automatic proof of delivery or dashboard undo. Fiscal alerts observed locally in simulated mail. No genuine payment to verify a live alert.
+
 ## FISC-01/R4 · 17 December 2026 · a175fc1
 
 Claude Code Fable Medium found rollback exposure, cumulative retry exhaustion and outdated runbook guidance in the first candidate. Astra changed the stored state to review, invisible to older issuing workers. Access holds remain visible, transient reads keep retrying and success resets attempts. Tests covered a mode change, refused access, eight transient errors, deletion without replacement, delayed refund and original linkage, no automatic issuance or customer sends. Restoring old Terraform with billing enabled remains unsafe. Use the paired staging rollback in BILLING.md. Do not switch modes with unsettled rows.
