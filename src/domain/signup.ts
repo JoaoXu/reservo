@@ -769,7 +769,7 @@ export async function emailSignInLinks(email: string, locale: 'pt' | 'en'): Prom
 /**
  * Abandoned drafts go after 7 days, photos included. Signed-up businesses
  * whose owner never confirmed their email get a reminder on day 10 and are
- * suspended on day 14 (or when the grace a founder gave on reactivating ends).
+ * never suspended before day 14, four days after provider acceptance or any later grace deadline.
  */
 export async function jobSignupHousekeeping(): Promise<{ drafts: number; warned: number; suspended: number }> {
   const drafts = await sql<{ id: string; tenant_id: string }[]>`select id, tenant_id from signup_drafts where expires_at < now() limit 100`;
@@ -777,31 +777,33 @@ export async function jobSignupHousekeeping(): Promise<{ drafts: number; warned:
     await deleteDraftMedia(d.id, d.tenant_id);
     await sql`delete from signup_drafts where id = ${d.id}`;
   }
-  const { emailAccount } = await import('./notify.ts');
-  const warn = await sql<{ id: string; name: string; slug: string; email: string; user_id: string; deadline: Date; locale: string }[]>`
-    update tenants t set verify_warned_at = now()
-    from users u where u.tenant_id = t.id and u.role = 'owner'
-      and t.created_via <> 'file' and t.email_verified_at is null and t.verify_warned_at is null and t.status <> 'suspended'
-      and t.created_at < now() - interval '10 days'
-    returning t.id, t.name, t.slug, u.email, u.id as user_id, u.locale,
-      greatest(t.created_at + interval '14 days', t.verify_grace_until) as deadline`;
-  for (const t of warn) {
-    const link = `${platformBaseUrl()}/verificar/${await createToken(t.id, t.user_id, 'verify', 30 * 86400)}`;
-    // A delayed job can run on or after the cutoff. Never promise four more days.
-    const en = t.locale === 'en';
-    const deadline = new Intl.DateTimeFormat(en ? 'en-GB' : 'pt-PT', {
-      timeZone: 'Europe/Lisbon', dateStyle: 'long', timeStyle: 'short',
-    }).format(t.deadline);
-    const notice = en
-      ? `Without email confirmation, your website is subject to suspension from ${deadline} (Lisbon time). Confirm now to keep or restore access.`
-      : `Sem confirmação do email, o seu site pode ser suspenso a partir de ${deadline} (hora de Lisboa). Confirme agora para manter ou recuperar o acesso.`;
-    await emailAccount(t, t.email, 'verify_reminder', t.name + (en ? ': confirm your email' : ': confirme o seu email'),
-      [notice, '', en ? 'Confirm here:' : 'Confirme aqui:', link, '', config.platformName].join('\n'));
+  const { verificationReminder } = await import('./notify.ts');
+  const candidates = await sql<{id:string}[]>`select id from tenants
+    where created_via<>'file' and status<>'suspended' and email_verified_at is null
+      and verify_warned_at is null and created_at<now()-interval '10 days'`;
+  let warned=0;
+  for (const {id} of candidates) {
+    const accepted=await verificationReminder(id,async t=>{
+      const link = `${platformBaseUrl()}/verificar/${await createToken(id,t.user_id,'verify',30*86400)}`;
+      const en=t.locale==='en';
+      const deadline=new Intl.DateTimeFormat(en?'en-GB':'pt-PT',{
+        timeZone:'Europe/Lisbon',dateStyle:'long',timeStyle:'short',
+      }).format(t.deadline);
+      const notice=en
+        ? `Confirm your email to keep your website online. Without confirmation, it may be suspended from ${deadline} (Lisbon time).`
+        : `Confirme o seu email para manter o site online. Sem confirmação, o site pode ser suspenso a partir de ${deadline} (hora de Lisboa).`;
+      return {subject:t.name+(en?': confirm your email':': confirme o seu email'),
+        text:[notice,'',en?'Confirm here:':'Confirme aqui:',link,'',config.platformName].join('\n')};
+    });
+    if (accepted) warned++;
   }
   const suspended = await sql`
     update tenants set status = 'suspended', suspended_reason = 'unverified', suspended_from = status, updated_at = now()
     where created_via <> 'file' and email_verified_at is null and status <> 'suspended' and created_at < now() - interval '14 days'
-      and (verify_grace_until is null or verify_grace_until < now())`;
+      and verify_warned_at is not null and verify_warned_at < now() - interval '96 hours'
+      and (verify_grace_until is null or verify_grace_until < now())
+      and (select n.status from notifications n where n.tenant_id=tenants.id
+        and n.template='verify_reminder' order by n.created_at desc limit 1)='accepted'`;
   if (suspended.count) invalidateTenantCache();
-  return { drafts: drafts.length, warned: warn.length, suspended: suspended.count };
+  return { drafts: drafts.length, warned, suspended: suspended.count };
 }

@@ -1886,16 +1886,45 @@ test('sign-up: addresses, limits, email confirmation, sign-in links, assisted si
   await sql`update tenants set created_at = now() - interval '15 days' where slug = 'limite-2'`;
   await sql`update users set locale='en' where tenant_id=(select id from tenants where slug='limite-2')`;
   const notices: string[] = [];
-  const originalInfo = log.info;
-  log.info = (m,f) => {
-    if (m === 'notification (not sent)' && String(f?.text).includes('/verificar/')) notices.push(String(f?.text).split('\n')[0]);
-  };
-  const swept = await jobSignupHousekeeping().finally(() => { log.info = originalInfo; });
-  assert.ok(notices.some(s=>s.includes('hora de Lisboa')));
-  assert.ok(notices.some(s=>s.includes('Lisbon time') && s.includes('restore access')));
-  assert.ok(notices.every(s=>!s.includes('dentro de 4 dias')));
+  const {config:settings}=await import('../src/config.ts');
+  const beforeMail={...settings.notify},beforeFetch=globalThis.fetch;
+  try {
+    Object.assign(settings.notify,{emailProvider:'brevo',brevoApiKey:'fixture'});
+    globalThis.fetch=async (_,options)=>{
+      const text=JSON.parse(String(options?.body)).textContent;
+      notices.push(text.split('\n')[0]);
+      if (text.includes('hora de Lisboa') && notices.filter(n=>n.includes('hora de Lisboa')).length===1)
+        return new Response(null,{status:429,headers:{'retry-after':'60'}});
+      return new Response(null,{status:201});
+    };
+    // Simulate a lost response, interrupted send and exhausted retry budget.
+    for (const [status,error,count] of [['failed','Timeout',1],['unconfirmed',null,1],['failed','HTTP 503',3],['skipped',null,1]] as const) {
+      await sql`insert into notifications (tenant_id,channel,template,recipient,status,error,created_at)
+        select id,'email','verify_reminder','masked',${status},${error},now()-interval '6 days'
+        from tenants cross join generate_series(1,${count}::int) where slug in ('limite-1','limite-2')`;
+      await sql`update tenants set verify_warned_at=now()-interval '6 days' where slug='limite-2'`;
+      const held=await jobSignupHousekeeping();
+      assert.equal(held.suspended+held.warned+notices.length,0);
+      await sql`delete from notifications where template='verify_reminder' and recipient='masked'`;
+      await sql`update tenants set verify_warned_at=null where slug='limite-2'`;
+    }
+    const swept=await jobSignupHousekeeping();
+    assert.ok(swept.warned===1 && swept.suspended===0,JSON.stringify(swept));
+    const check=await sql`select slug,verify_warned_at,status,verify_grace_until>now()+interval '95 hours' as extended
+      from tenants where slug in ('limite-1','limite-2') order by slug`;
+    assert.equal(check[0].verify_warned_at,null);
+    assert.ok(check[1].extended && check[1].status==='trial');
+    await jobSignupHousekeeping();
+    assert.equal(notices.length,2,'no immediate retry');
+    await sql`update notifications set created_at=now()-interval '2 hours' where template='verify_reminder' and status='failed'`;
+    await Promise.all([jobSignupHousekeeping(),jobSignupHousekeeping()]);
+    assert.equal(notices.length,3,'concurrent jobs claim a single retry');
+    assert.equal(notices.filter(n=>n.includes('Lisbon time')).length,1);
+    assert.equal(notices.filter(n=>n.includes('hora de Lisboa')).length,2);
+  } finally { globalThis.fetch=beforeFetch; Object.assign(settings.notify,beforeMail); }
   await sql`update users set locale='pt' where tenant_id=(select id from tenants where slug='limite-2')`;
-  assert.ok(swept.drafts >= 1 && swept.warned >= 1 && swept.suspended >= 1, JSON.stringify(swept));
+  await sql`update tenants set verify_warned_at=now()-interval '5 days',verify_grace_until=now()-interval '1 hour' where slug='limite-2'`;
+  assert.equal((await jobSignupHousekeeping()).suspended,1);
   assert.equal((await sql`select 1 from media where file = ${photo.file}`).length, 0, 'the abandoned photo is deleted');
   assert.equal((await call('GET', `/media/t/${old.draft.tenant_id}/${photo.file}`)).status, 404, 'its file too');
   const states = await sql<{ slug: string; status: string; verify_warned_at: Date | null }[]>`select slug, status, verify_warned_at from tenants where slug in ('limite-1', 'limite-2') order by slug`;
@@ -2030,6 +2059,23 @@ test('ops: founder setup and sign-in with a code, the business list, suspend/rea
   assert.match(filtered.text, /assistido/);
   assert.doesNotMatch(filtered.text, /Maré/);
 
+  const proposal='/ops/termos/proposta-2026-12-17';
+  assert.equal((await call('GET',proposal,{host:APP})).headers.location,'/ops/entrar');
+  for (const lang of ['en','pt']) {
+    const draft=await call('GET',proposal+'?lang='+lang,{host:APP,cookie});
+    assert.equal(draft.status,200);
+    assert.match(draft.text,lang==='en'?/Internal preview/:/Pré-visualização interna/);
+    assert.match(draft.text,/96 horas/);
+    assert.doesNotMatch(draft.text,/é suspensa ao 14/);
+    assert.match((await call('GET','/termos',{host:APP})).text,/é suspensa ao 14/);
+  }
+  assert.doesNotMatch(home.text,/id="verification"/);
+  const [held]=await sql`insert into notifications (tenant_id,channel,template,recipient,status,created_at)
+    select id,'email','verify_reminder','masked','unconfirmed',now()-interval '1 hour' from tenants where slug='limite-1' returning id`;
+  try {
+    assert.match((await call('GET','/ops?lang=en',{host:APP,cookie})).text,/Automatic suspension is on hold/);
+  } finally { await sql`delete from notifications where id=${held.id}`; }
+
   // Refused InvoiceXpress access shows while still queued, above older reviews, with what to do.
   assert.doesNotMatch(home.text, /InvoiceXpress recusou o acesso/);
   try {
@@ -2100,7 +2146,7 @@ test('ops: founder setup and sign-in with a code, the business list, suspend/rea
   assert.equal((await call('GET', '/', { host: 'limite-3.localhost' })).status, 200);
 
   // An unconfirmed business reactivated by a founder gets two weeks before the daily job suspends it again.
-  const [l1] = await sql<{ id: string }[]>`update tenants set created_at = now() - interval '20 days' where slug = 'limite-1' returning id`;
+  const [l1] = await sql<{ id: string }[]>`update tenants set created_at = now() - interval '20 days',verify_warned_at=now()-interval '5 days',verify_grace_until=null where slug = 'limite-1' returning id`;
   await jobSignupHousekeeping();
   assert.equal((await tenantById(l1.id))!.status, 'suspended');
   await ops(`/ops/negocios/${l1.id}/reativar`);

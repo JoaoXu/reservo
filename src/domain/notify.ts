@@ -31,7 +31,7 @@ interface Outgoing {
 
 type Delivery = 'accepted' | 'failed' | 'skipped';
 
-async function deliver(m: Outgoing): Promise<Delivery> {
+async function deliver(m: Outgoing, reservedId?: string): Promise<Delivery> {
   const offline = m.channel === 'email' ? config.notify.emailProvider === 'log'
     : m.channel === 'sms' ? config.notify.smsProvider === 'log' : config.notify.whatsappProvider === 'log' || !m.waTemplate;
   // Persist the attempt before dispatch. If the provider accepts and the
@@ -40,7 +40,7 @@ async function deliver(m: Outgoing): Promise<Delivery> {
     select 1 from bookings where tenant_id = ${m.tenant.id} and id = ${m.bookingId}
       and status = 'confirmed' and starts_at = ${m.reminderStart} and reminder_sent_at is null
   )` : sql``;
-  const [attempt] = await sql<{ id: string }[]>`
+  const [attempt] = reservedId ? [{id:reservedId}] : await sql<{ id: string }[]>`
     insert into notifications (tenant_id, booking_id, channel, template, recipient, status)
     select ${m.tenant.id}, ${m.bookingId}, ${m.channel}, ${m.template}, ${maskRecipient(m.to)}, 'unconfirmed'
     ${current} returning id`;
@@ -76,6 +76,42 @@ function platformSender(id: string): Tenant {
  */
 export async function emailAccount(t: { id: string }, to: string, template: string, subject: string, text: string): Promise<Delivery> {
   return deliver({ tenant: platformSender(t.id), bookingId: null, template, channel: 'email', to, subject, text });
+}
+
+// Reserve under the tenant row lock, then release it before the network call.
+// Unknown outcomes (including a crash after dispatch) require reconciliation.
+export async function verificationReminder(id: string, prepare: (owner: {
+  email:string; user_id:string; locale:string; name:string; deadline:Date
+}) => Promise<{subject:string; text:string}>): Promise<boolean> {
+  const claim = await sql.begin(async tx => {
+    const [owner] = await tx<{email:string;user_id:string;locale:string;name:string;deadline:Date}[]>`
+      select u.email,u.id as user_id,u.locale,t.name,
+        greatest(t.created_at + interval '14 days',t.verify_grace_until,now()+interval '96 hours') as deadline
+      from tenants t join users u on u.tenant_id=t.id and u.role='owner'
+      where t.id=${id} and t.created_via<>'file' and t.status<>'suspended'
+        and t.created_at<now()-interval '10 days' and t.email_verified_at is null
+        and t.verify_warned_at is null
+      order by u.id limit 1 for update of t skip locked`;
+    if (!owner) return null;
+    const history=await tx`select status,error,created_at<now()-interval '1 hour' as cooled
+      from notifications where tenant_id=${id} and template='verify_reminder'
+      order by created_at desc limit 3`;
+    if (history.length>=3 || history.some(n=>n.status!=='failed' || !/^HTTP (429|5[0-9]{2})$/.test(n.error)) ||
+        (history.length && !history[0].cooled)) return null;
+    const [attempt]=await tx`insert into notifications (tenant_id,channel,template,recipient,status)
+      values (${id},'email','verify_reminder',${maskRecipient(owner.email)},'unconfirmed') returning id`;
+    return {owner,attempt};
+  });
+  if (!claim) return false;
+  const {owner,attempt}=claim;
+  const message=await prepare(owner);
+  const result=await deliver({tenant:platformSender(id),bookingId:null,template:'verify_reminder',
+    channel:'email',to:owner.email,...message},attempt.id);
+  if (result!=='accepted') return false;
+  await sql`update tenants set verify_warned_at=now(),
+    verify_grace_until=greatest(verify_grace_until,${owner.deadline})
+    where id=${id} and email_verified_at is null and verify_warned_at is null`;
+  return true;
 }
 
 /**

@@ -15,8 +15,11 @@ import {
 } from '../domain/ops.ts';
 import { DIRECTION_INFO, directionOf } from '../domain/design.ts';
 import { tenantBaseUrl } from '../domain/tenants.ts';
-import { platformPage, startAssisted } from './signup.ts';
+import { platformPage, startAssisted, termsText } from './signup.ts';
 import { tr } from './admin/layout.ts';
+
+import { renderMarkdown } from '../lib/markdown.ts';
+import { TERMS_VERSION } from '../domain/legal.ts';
 
 const TZ = 'Europe/Lisbon';
 type OpsHandler = (ctx: Ctx, f: Founder) => Promise<Reply> | Reply;
@@ -164,6 +167,22 @@ export async function opsDelivery(ctx: Ctx, f: Founder): Promise<Reply> {
   return redirect('/ops?ok=delivered');
 }
 
+// Internal comparison only. Retire this proposal when the underlying version changes.
+export function opsTermsPreview(ctx: Ctx, f: Founder): Reply {
+  const l = ctx.locale;
+  const title = tr(l, 'Proposta de alteração aos termos', 'Proposed terms update');
+  const current = termsText();
+  const clause = /^\*\*2\.2\*\* .+$/m;
+  if (TERMS_VERSION !== 'termos-2026-12-13' || !clause.test(current)) throw new HttpError(404, tr(l,'Proposta indisponível.', 'Proposal unavailable.'));
+  const proposed = current.replace(clause, '**2.2** Se criar o site por conta própria, confirme o email com o código de seis algarismos que enviamos por email ou use uma conta Google com email verificado. Se prepararmos o site consigo, confirme o email através da ligação de boas-vindas e ative o site no painel. Se o email continuar por confirmar, enviamos um aviso a partir do 10.º dia. A conta pode ser suspensa a partir do 14.º dia, mas só depois de decorridas 96 horas desde o envio do aviso e de terminado qualquer prazo adicional concedido.');
+  return opsPage(ctx, f, { title, body: html`<article class="prose legal">
+    <h1>${title}</h1>
+    <p>${tr(l,'Pré-visualização interna de 17/12/2026. Apenas a secção 2.2 muda. Ainda não há data de entrada em vigor.',
+      'Internal preview dated 17 December 2026. Only section 2.2 changes. No effective date has been set.')}</p>
+    <p><a href="/termos">${tr(l,'Consultar os termos em vigor','Read the current terms')}</a> · ${TERMS_VERSION}</p>
+    ${renderMarkdown(proposed)}</article>` });
+}
+
 export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
   const l = ctx.locale;
   const q = String(ctx.query.get('q') ?? '');
@@ -174,6 +193,14 @@ export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
     left join billing_profiles p on p.attempt=d.attempt left join tenants t on p.tenant_id=t.id
     where d.state='review' or d.issue in ('provider_access','manual_issue','awaiting_receipt') or (d.state='sending' and d.created_at<now()-interval '10 minutes')
     order by case when d.issue in ('provider_access','manual_access') then 0 when d.issue='check_delivery' then 2 else 1 end,d.created_at,d.source_id limit 21 offset ${(page-1)*20}`;
+  const holds = await sql<{id:string;name:string}[]>`
+    select t.id,t.name from tenants t
+    left join lateral (select status,created_at from notifications
+      where tenant_id=t.id and template='verify_reminder' order by created_at desc limit 1) n on true
+    where t.created_via<>'file' and t.email_verified_at is null and t.status<>'suspended'
+      and (t.verify_warned_at is not null or n.created_at<now()-interval '10 minutes')
+      and (t.verify_warned_at is null or n.status is distinct from 'accepted')
+    order by t.created_at`;
   const rows = await listBusinesses(q, status in STATUS ? status : '');
   return opsPage(ctx, f, { title: tr(l, 'Negócios', 'Businesses'), body: html`
     <div class="ops-head">
@@ -181,6 +208,13 @@ export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
       <form method="post" action="/ops/criar" class="inline">${csrf(f)}<button class="btn" type="submit">${tr(l, 'Criar com o responsável', 'Create with the owner')}</button></form>
     </div>
     ${flash(ctx)}
+    ${holds.length ? html`<section class="panel" id="verification">
+      <h2>${tr(l,'Avisos de confirmação a verificar','Verification reminders to check')}</h2>
+      <p>${tr(l,'A suspensão automática está em pausa. Algumas falhas temporárias têm nova tentativa automática. Verifique o envio na Brevo antes de contactar o responsável.',
+        'Automatic suspension is on hold. Some temporary failures retry automatically. Check Brevo before contacting the owner.')}</p>
+      <ul>${holds.map(t=>html`<li><a href="/ops/negocios/${t.id}">${t.name}</a></li>`)}</ul>
+    </section>` : ''}
+    ${TERMS_VERSION==='termos-2026-12-13' ? html`<p><a href="/ops/termos/proposta-2026-12-17">${tr(l,'Pré-visualizar a proposta de alteração aos termos','Preview proposed terms')}</a></p>` : ''}
     ${exceptions.length || page>1 ? html`<section id="billing" class="panel ops-fiscal"><h2>${tr(l,'Faturação a verificar','Billing needs review')}</h2>
       ${exceptions.some(e=>['provider_access','manual_access'].includes(e.issue)) ? html`<p class="flash flash-error">${tr(l,'O InvoiceXpress recusou o acesso e a emissão está parada. Verifique a conta e a chave de API. A fila tenta de novo automaticamente a cada 15 minutos.','InvoiceXpress refused access and issuing is on hold. Check the account and the API key. The queue retries automatically every 15 minutes.')}</p>` : ''}
       <p>${tr(l,'Confira a referência na Stripe e no InvoiceXpress antes de emitir ou reenviar documentos.','Check Stripe and InvoiceXpress before issuing or resending documents.')}</p>
