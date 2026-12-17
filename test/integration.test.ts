@@ -5239,6 +5239,11 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
       Object.assign(config.stripe,{secretKey:'sk_live_fake'});
       Object.assign(config.fiscal,{sequence:6693998,creditSequence:6694003});
       assert.equal(fiscalReady(),true);
+      Object.assign(config.fiscal,{mode:'review'});
+      assert.equal(fiscalReady(),true);
+      Object.assign(config.fiscal,{mode:'draft'});
+      assert.equal(fiscalReady(),false);
+      Object.assign(config.fiscal,{mode:'issue'});
       for(const creditSequence of [0,6693998]) {
         Object.assign(config.fiscal,{creditSequence});
         assert.equal(fiscalReady(),false);

@@ -43,7 +43,7 @@ test('€29 receipt, partial and full credits, replay and provider identity drif
     const docs = new Map<number,{reference:string;owner_invoice_id?:number;status:string;atcud?:string;sequence_number?:string}>();
     const sent:number[] = [], finalized:number[] = [];
     let accountOverride:Record<string,unknown> = {};
-    let createAttempts=0;
+    let createAttempts=0, readError=0;
     let alteration:Record<string,unknown> = {};
     const clear = {has_earlier_draft:false,document_future_date:false};
     let preflight:Record<string,unknown> = clear;
@@ -80,6 +80,7 @@ test('€29 receipt, partial and full credits, replay and provider identity drif
         docs.set(doc.id,doc);
         return Response.json({[kind]:doc});
       }
+      if (readError) return new Response('fixture',{status:readError});
       const doc=docs.get(Number(id))!;
       if (action==='change-state.json') {
         finalized.push(Number(id));
@@ -164,6 +165,58 @@ test('€29 receipt, partial and full credits, replay and provider identity drif
       await jobFiscal();
       assert.equal((await row(id)).state,'review');
     }
+    assert.equal(sent.length,5);
+
+    // Genuine payments prepare drafts. Only the operator can issue and send.
+    finalAlteration={};
+    const manual='in_manual_'+suffix, reversal=refund('manual',manual,2900);
+    refunds.push(reversal);
+    Object.assign(config.fiscal,{mode:'review'});
+    const due=async () => sql`update fiscal_documents set next_run=now() where source_id in (${manual},${reversal.id})`;
+    await emit('invoice.paid',invoice(manual));
+    await jobFiscal();
+    const held=await row(manual);
+    assert.equal(held.issue,'manual_issue');
+    assert.equal(held.state,'review');
+    const before=finalized.length;
+    const created=createAttempts;
+    Object.assign(config.fiscal,{mode:'issue'});
+    await due(); await jobFiscal();
+    assert.equal(finalized.length,before,'switching modes must never finalize a review draft');
+    Object.assign(config.fiscal,{mode:'review'});
+    await emit('invoice.paid',invoice(manual));
+    for (const code of [403,500,500,500,500,500,500,500,500]) {
+      readError=code;
+      await due(); await jobFiscal();
+      assert.equal((await row(manual)).issue,code===403?'manual_access':'manual_issue');
+    }
+    readError=0;
+    await due(); await jobFiscal();
+    assert.equal((await row(manual)).attempts,0);
+    await emit('refund.created',reversal);
+    await due(); await jobFiscal();
+    assert.equal(createAttempts,created);
+    assert.equal((await row(reversal.id)).issue,'awaiting_receipt');
+    assert.equal((await row(reversal.id)).attempts,0);
+    Object.assign(docs.get(Number(held.document_id))!,{status:'settled',sequence_number:'QA/10',atcud:'QA-10'});
+    await due(); await jobFiscal(); await due(); await jobFiscal();
+    assert.equal((await row(manual)).issue,'check_delivery');
+    const credit=await row(reversal.id);
+    assert.equal(credit.issue,'manual_issue');
+    assert.equal(docs.get(Number(credit.document_id))?.owner_invoice_id,Number(held.document_id));
+    Object.assign(docs.get(Number(credit.document_id))!,{status:'final',atcud:'QA-11',sequence_number:'QA/11'});
+    await due(); await jobFiscal();
+    assert.equal((await row(reversal.id)).issue,'check_delivery');
+    assert.equal(createAttempts,created+1);
+    const removed='in_removed_'+suffix;
+    await emit('invoice.paid',invoice(removed));
+    await jobFiscal();
+    readError=404;
+    await sql`update fiscal_documents set next_run=now() where source_id=${removed}`;
+    await jobFiscal();
+    assert.equal((await row(removed)).issue,'provider_404');
+    assert.equal(createAttempts,created+2);
+    assert.equal(finalized.length,before);
     assert.equal(sent.length,5);
   } finally {
     await sql`delete from fiscal_documents where right(source_id,32)=${suffix}`;

@@ -161,8 +161,8 @@ export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
   const exceptions = await sql<{source_id:string;issue:string;tenant_id:string|null;name:string|null}[]>`
     select d.source_id,d.issue,p.tenant_id,t.name from fiscal_documents d
     left join billing_profiles p on p.attempt=d.attempt left join tenants t on p.tenant_id=t.id
-    where d.state='review' or d.issue='provider_access' or (d.state='sending' and d.created_at<now()-interval '10 minutes')
-    order by case when d.issue='provider_access' then 0 else 1 end,d.created_at limit 20`;
+    where d.state='review' or d.issue in ('provider_access','manual_issue','awaiting_receipt') or (d.state='sending' and d.created_at<now()-interval '10 minutes')
+    order by case when d.issue in ('provider_access','manual_access') then 0 when d.issue='check_delivery' then 2 else 1 end,d.created_at limit 20`;
   const rows = await listBusinesses(q, status in STATUS ? status : '');
   return opsPage(ctx, f, { title: tr(l, 'Negócios', 'Businesses'), body: html`
     <div class="ops-head">
@@ -170,10 +170,13 @@ export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
       <form method="post" action="/ops/criar" class="inline">${csrf(f)}<button class="btn" type="submit">${tr(l, 'Criar com o responsável', 'Create with the owner')}</button></form>
     </div>
     ${flash(ctx)}
-    ${exceptions.length ? html`<section class="panel"><h2>${tr(l,'Faturação a verificar','Billing needs review')}</h2>
-      ${exceptions.some(e=>e.issue==='provider_access') ? html`<p class="flash flash-error">${tr(l,'O InvoiceXpress recusou o acesso e a emissão está parada. Verifique a conta e a chave de API. A fila tenta de novo automaticamente a cada 15 minutos.','InvoiceXpress refused access and issuing is on hold. Check the account and the API key. The queue retries automatically every 15 minutes.')}</p>` : ''}
+    ${exceptions.length ? html`<section class="panel ops-fiscal"><h2>${tr(l,'Faturação a verificar','Billing needs review')}</h2>
+      ${exceptions.some(e=>['provider_access','manual_access'].includes(e.issue)) ? html`<p class="flash flash-error">${tr(l,'O InvoiceXpress recusou o acesso e a emissão está parada. Verifique a conta e a chave de API. A fila tenta de novo automaticamente a cada 15 minutos.','InvoiceXpress refused access and issuing is on hold. Check the account and the API key. The queue retries automatically every 15 minutes.')}</p>` : ''}
       <p>${tr(l,'Confira a referência na Stripe e no InvoiceXpress antes de emitir ou reenviar documentos.','Check Stripe and InvoiceXpress before issuing or resending documents.')}</p>
-      <ul>${exceptions.map(e=>html`<li>${e.tenant_id ? html`<a href="/ops/negocios/${e.tenant_id}">${e.name}</a> · ` : ''}<code>${e.source_id}</code> · ${e.issue}</li>`)}</ul>
+      <ul>${exceptions.map(e=>html`<li>${e.tenant_id ? html`<a href="/ops/negocios/${e.tenant_id}">${e.name}</a> · ` : ''}<code>${e.source_id}</code> · ${e.issue==='manual_issue'
+        ? tr(l,'Reveja, emita e envie o documento no InvoiceXpress.','Review, issue and send the document in InvoiceXpress.')
+        : e.issue==='awaiting_receipt' ? tr(l,'A nota de crédito aguarda a emissão da fatura-recibo.','The credit note is waiting for the receipt.')
+        : e.issue==='check_delivery' ? tr(l,'Documento emitido. Confirme o envio antes de reenviar.','Issued. Check delivery before resending.') : e.issue}</li>`)}</ul>
     </section>` : ''}
     <form method="get" action="/ops" class="form form-inline ops-filter" role="search">
       <label>${tr(l, 'Procurar', 'Search')}<input type="search" name="q" value="${q}" placeholder="${tr(l, 'nome, endereço ou email', 'name, address or email')}"></label>

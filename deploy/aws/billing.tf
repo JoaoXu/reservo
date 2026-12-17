@@ -39,6 +39,12 @@ variable "billing_checkout_paused" {
   description = "Block new checkout links without interrupting existing subscriptions and invoices."
 }
 
+variable "billing_automatic_issuance" {
+  type        = bool
+  default     = false
+  description = "Allow finalization and sending. Otherwise prepare drafts for human review in InvoiceXpress."
+}
+
 variable "billing_enabled" {
   type        = bool
   default     = false
@@ -89,7 +95,7 @@ locals {
     INVOICEXPRESS_SEQUENCE_ID           = tostring(var.invoicexpress_sequence_id)
     INVOICEXPRESS_CREDIT_SEQUENCE_ID    = tostring(var.invoicexpress_credit_sequence_id)
     INVOICEXPRESS_ZERO_TAX_ID           = tostring(var.invoicexpress_zero_tax_id)
-    INVOICEXPRESS_MODE                  = "issue"
+    INVOICEXPRESS_MODE                  = var.billing_automatic_issuance ? "issue" : "review"
     BILLING_VAT_MODE                    = var.billing_vat_mode
     BILLING_CHECKOUT_PAUSED             = tostring(var.billing_checkout_paused)
     BILLING_ENABLED                     = "true"

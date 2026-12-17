@@ -1,5 +1,6 @@
 // Article 53 domestic subscriptions only. No Connect charges, raw Stripe event
 // payloads, recipient details or provider errors belong in the work queue.
+import { emailFounders } from './notify.ts';
 import { config } from '../config.ts';
 import { sql, type Tx } from '../db.ts';
 import { stripeApi, type StripeEvent } from './payments/stripe.ts';
@@ -29,7 +30,7 @@ function configured() {
 }
 
 export function fiscalReady() {
-  return configured() && config.fiscal.mode === 'issue' && config.billingVatMode === 'pt_article_53'
+  return configured() && ['review','issue'].includes(config.fiscal.mode) && config.billingVatMode === 'pt_article_53'
     && /^(sk|rk)_live_/.test(config.stripe.secretKey);
 }
 
@@ -73,7 +74,7 @@ interface Invoice {
 }
 interface Work {
   source_id:string; kind:'invoice_receipt'|'credit_note'; attempt:string|null;
-  document_id:string|null; state:string; payment_intent:string|null; attempts:number;
+  document_id:string|null; state:string; issue:string|null; payment_intent:string|null; attempts:number;
 }
 interface FiscalAddress {
   detail?:string; postal_code?:string; city?:string; country?:string; address_country?:string;
@@ -124,6 +125,15 @@ async function ix<T=Document>(method:string, path:string, data?:unknown):Promise
   return res.status === 204 ? {} : await res.json() as Record<string,T>;
 }
 
+// The founder may not be signed into /ops. No buyer data or access links in mail.
+async function alertFounder(source:string, draft:boolean) {
+  const subject = draft ? 'Reveja o rascunho no InvoiceXpress' : 'Verifique a faturação da subscrição';
+  const action = draft ? 'Confirme os dados e a data. Emita e envie o documento no InvoiceXpress e verifique a comunicação à AT.'
+    : 'Compare o pagamento na Stripe com o InvoiceXpress antes de emitir ou reenviar qualquer documento.';
+  if (!await emailFounders('fiscal_review',config.platformName+' · '+subject,action+'\nReferência: marcame-'+source))
+    log.error('Founder fiscal alert failed');
+}
+
 async function processDocument(w:Work) {
   const credit = w.kind === 'credit_note';
   // check_delivery means the receipt is final and only its email is in doubt,
@@ -131,7 +141,15 @@ async function processDocument(w:Work) {
   const [original] = credit ? await sql`select * from fiscal_documents
     where kind='invoice_receipt' and payment_intent=${w.payment_intent}
       and (state in ('issued','sending','sent') or (state='review' and issue='check_delivery'))` : [];
-  if (credit && !original) throw Error('Awaiting receipt');
+  if (credit && !original) {
+    // A refund can arrive while a person is checking the original receipt.
+    const [pending] = await sql`select 1 from fiscal_documents where kind='invoice_receipt'
+      and payment_intent=${w.payment_intent} and state='review' and issue in ('manual_issue','manual_access')`;
+    if (!pending) throw Error('Awaiting receipt');
+    await sql`update fiscal_documents set next_run=now()+interval '15 minutes', issue='awaiting_receipt'
+      where source_id=${w.source_id}`;
+    return;
+  }
   const attempt = credit ? original.attempt : w.attempt;
   const [profile] = await sql`select * from billing_profiles where attempt=${attempt}`;
   if (!profile?.subscription_id) throw Error('Awaiting subscription sync');
@@ -212,7 +230,21 @@ async function processDocument(w:Work) {
   if (!w.document_id) {
     requireMatch(doc.status==='draft','unexpected_state');
     await sql`update fiscal_documents set document_id=${doc.id},attempt=${attempt},amount_cents=${cents},
-      payment_intent=${intent},state='draft',issue=null where source_id=${w.source_id}`;
+      payment_intent=${intent},state=${f.mode==='review'?'review':'draft'},issue=${f.mode==='review'?'manual_issue':null} where source_id=${w.source_id}`;
+  }
+  // Only a human in InvoiceXpress issues and sends documents in review mode.
+  // Read back the original so a later refund can reference it without a second send.
+  if (f.mode==='review') {
+    if (doc.status==='draft') {
+      await sql`update fiscal_documents set issue='manual_issue',attempts=0,next_run=now()+interval '30 minutes'
+        where source_id=${w.source_id} and state='review'`;
+      if (!w.document_id) await alertFounder(w.source_id,true);
+      return;
+    }
+    requireMatch(present(doc.atcud) && present(doc.sequence_number) &&
+      (credit ? ['final','settled'].includes(doc.status) : doc.status==='settled'),'finalization');
+    await sql`update fiscal_documents set state='review',issue='check_delivery' where source_id=${w.source_id}`;
+    return;
   }
   if (f.mode!=='issue') return;
   const documentId = doc.id;
@@ -240,11 +272,12 @@ async function processDocument(w:Work) {
 // Serialized by the worker's PostgreSQL advisory lock. Never let a provider
 // outage prevent the booking jobs running on the same worker.
 export async function jobFiscal() {
-  if (!configured() || !['draft','issue'].includes(config.fiscal.mode)) return;
+  if (!configured() || !['draft','review','issue'].includes(config.fiscal.mode)) return;
   if (config.isProd ? !fiscalReady() : !/^(sk|rk)_test_/.test(config.stripe.secretKey)) return;
   const rows = await sql<Work[]>`select * from fiscal_documents where next_run<=now()
-    and state in ('waiting','issuing','issued','draft')
-    and (state<>'draft' or ${config.fiscal.mode==='issue'})
+    and (state='waiting' or
+      (${config.fiscal.mode==='review'} and state='review' and issue in ('manual_issue','manual_access')) or
+      (${config.fiscal.mode==='issue'} and state in ('draft','issuing','issued')))
     order by next_run,created_at limit 5`;
   for (const w of rows) {
     try { await processDocument(w); }
@@ -254,23 +287,26 @@ export async function jobFiscal() {
         // definitely not delivered, so it can safely be retried.
         await sql`update fiscal_documents set
           state=case when state='sending' then 'issued' else state end,
-          issue=case when source_id=${w.source_id} then 'provider_access' else issue end,
+          issue=case when issue in ('manual_issue','manual_access') and source_id=${w.source_id} then 'manual_access' when source_id=${w.source_id} then 'provider_access' else issue end,
           next_run=now()+interval '15 minutes'
-          where source_id=${w.source_id} or (state in ('waiting','issuing','issued','draft')
+          where source_id=${w.source_id} or ((state in ('waiting','issuing','issued','draft') or issue in ('manual_issue','manual_access'))
             and next_run<now()+interval '15 minutes')`;
+        if (config.fiscal.mode==='review' && !['manual_access','provider_access'].includes(w.issue??''))
+          await alertFounder(w.source_id,false);
         // The message is only ever "HTTP 401" or "HTTP 403": no URL, key or body.
         log.error('InvoiceXpress refused access: fiscal queue held for 15 minutes', { status: err.message });
         return;
       }
-      const review = err instanceof Review || w.attempts>=7;
+      const review = err instanceof Review || (w.state!=='review' && w.attempts>=7);
       const issue = err instanceof Review ? err.message : 'check_provider';
       const finalIssue = issue === 'finalization' ? 'number_or_status' : issue;
       await sql`update fiscal_documents set attempts=attempts+1,
         state=case when state='sending' or ${review} then 'review' else state end,
-        issue=case when state='sending' then 'check_delivery'
+        issue=case when issue in ('manual_issue','manual_access') and not ${review} then 'manual_issue' when state='sending' then 'check_delivery'
           when state in ('issuing','issued') and ${review} then ${'check_final_' + finalIssue}
           else ${issue} end,
-        next_run=now()+make_interval(mins=>least(60,1<<attempts)) where source_id=${w.source_id}`;
+        next_run=now()+make_interval(mins=>least(60,1<<least(attempts,6))) where source_id=${w.source_id}`;
+      if (review && config.fiscal.mode==='review') await alertFounder(w.source_id,false);
     }
   }
 }

@@ -117,7 +117,7 @@ function portalForm(ctx: Ctx, state: State): SafeHtml {
   const l = ctx.locale;
   return html`<section class="panel bill-action" aria-labelledby="bill-action-title">
     <h2 id="bill-action-title">${tr(l, 'Gerir a subscrição', 'Manage your subscription')}</h2>
-    <p class="muted">${tr(l, 'O método de pagamento, as faturas e o cancelamento são tratados na página segura da Stripe.', 'Your payment method, invoices and cancellation are handled on Stripe’s secure page.')}</p>
+    <p class="muted">${tr(l, 'Na página segura da Stripe pode alterar o método de pagamento, consultar pagamentos e cancelar a subscrição.', 'You can update your payment method, view payments and cancel your subscription on Stripe’s secure page.')}</p>
     <form method="post" action="/admin/billing/portal">${csrfField(ctx)}
       <button type="submit" class="btn">${state === 'past_due' ? tr(l, 'Resolver o pagamento na Stripe', 'Fix the payment on Stripe') : tr(l, 'Abrir a Stripe', 'Open Stripe')}</button>
     </form>
