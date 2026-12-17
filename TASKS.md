@@ -2,7 +2,7 @@
 
 **Objective · 17 December 2026** — Help a Portuguese business publish, return, take a first booking and safely become a paying subscriber. Free onboarding and paid launch are separate.
 
-**Next available** — Prioritise the remaining hosted Stripe and webhook checks in BILL-01. LEGAL-01 notice preparation and salon invoice PILOT-01 checks can proceed independently. Paid launch remains blocked by FISC-01.
+**Next available** — Reconcile FISC-01 seller details and arrange an isolated provider account. LEGAL-01 needs warning-delivery recovery and a versioned preview. Owner confirms control of all five current email addresses. Recheck recipients before any notice.
 
 ## How to use this queue
 
@@ -14,7 +14,7 @@
 
 ## Paid launch hold
 
-**FISC-01 · P0 · Planned, blocked on issuer confirmation and isolated fiscal testing · Astra**
+**FISC-01 · P0 · Safeguards deployed, blocked on issuer confirmation and isolated fiscal testing · Astra**
 
 Read-only production checks passed for the configured series, tax IDs and M10 availability. No isolated issuer account available.
 
@@ -22,9 +22,11 @@ Keep issuance and paid checkout off. Reconcile legal seller name, registered add
 
 ## Next work
 
-**BILL-01 · P1 · App checkout and separate provider lifecycle tested · Astra**
+FISC-01/R1 + R2 and ACCESS-03 · Claude Code Fable Medium · returned · 8021f77 → aa28eab · [review and limits](REVIEW.md).
 
-See [sandbox evidence](PROGRESS.md). Next, complete hosted Checkout, portal navigation and signed webhook delivery through an isolated app instance. Verify the resulting entitlements and refund linkage.
+**BILL-01 · P1 · Hosted sandbox lifecycle passed · Astra**
+
+See [sandbox evidence](PROGRESS.md). Verify production portal restrictions before opening paid checkout. Repeat a single uninterrupted consent-to-Checkout journey using test keys before release.
 
 Prove the current single plan from publication to conversion and renewal. Exercise 30-day no-card trial, notices, expiry, extension, portal, decline, late payment, replay and refunds with Stripe test mode. Verify displayed totals, entitlements and exactly one outcome per event. Preserve legacy agreements. Earlier sandbox evidence used older prices. Live activation depends on FISC-01 and reconciliation of the staging queue. Check [Terraform switch behaviour](deploy/aws/billing.tf) before any rollout.
 
@@ -40,13 +42,10 @@ LEGAL-01/R2 · Claude Code · returned · dc8ef10 → 534f512 · zero existing a
 
 **PILOT-01 · P1 · Owner, staff and customer pilot tested locally · Astra**
 
-PT desktop and phone signups with two employees each passed private address, selected employee, booking, move and cancellation checks. Local staff saw the appointment and assigned professional. The owner-only routes rejected staff access. Two worker passes produced one simulated email reminder. Next, combine manual records with this pilot.
-
-Check the owner's manual [salon invoice records](docs/salon-invoicing.md) and role separation with synthetic data. Record friction, completion and boundaries of device/provider coverage. Separate simulated results from observed owner feedback. No external outreach without authorisation.
+PT desktop and phone signups with two employees each passed private address, selected employee, booking, move and cancellation checks. Local staff saw the appointment and assigned professional. The owner-only routes rejected staff access. Two worker passes produced one simulated email reminder. Manual PT reference entry for a mock payment and partial refund passed at both widths. See [evidence](PROGRESS.md). Real owner usability remains unobserved.
 
 ## Later, ordered by value
 
-- **ACCESS-03 · P2** — Check first signup welcome links separately from Google and portfolio recovery. The initial emailed opaque credential uses the draft lifetime. Verify fixed expiry across subsequent saves and preserve compatibility for older links.
 - **PILOT-02 · P3** — The stale reminder guard compares exact timestamps. Keep synthetic fixtures minute-aligned like application bookings. Verify precision before supporting external imports.
 
 - **RECOVERY-01 · P3** — Graceful shutdown covered. Monitor delivery for interruptions from crashes or forced exit before adding durable retries. [Checks](REVIEW.md#access-01r3).
@@ -56,6 +55,8 @@ Check the owner's manual [salon invoice records](docs/salon-invoicing.md) and ro
 - **INVOICE-01 · P3 · Optional.** Evaluate per-salon provider connections only after demonstrated demand. Preserve manual use, separate issuers and tenant credentials. Managed issuance needs an explicit commercial decision.
 
 ## Recently completed
+
+- **ACCESS-03** · aa28eab deployed. Initial email aliases expire independently of later saves. Browser expiry tested locally. Historical raw links remain compatible.
 
 **ACCESS-01 · P1 · Deployed · public flows and delivery verified · Astra**
 

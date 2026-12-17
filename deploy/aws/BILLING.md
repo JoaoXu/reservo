@@ -108,3 +108,19 @@ Do not take series IDs from `GET /api/v3/sequences`. It returns a different ID f
 **Neither this check nor a calculation alone can verify finalization.** Correct IDs and totals do not prove that the series is registered for each document type, that a document can be finalized, or that it gets an ATCUD, QR code and M10 notice. Only finalizing a receipt and a credit note in an isolated account shows that (see "Before opening checkout").
 
 Verify the seller, registration and IDs independently before using them. This diagnostic does not persist credentials or enable billing. The current Terraform billing switch also selects issue mode. Keep it off during verification.
+
+### Recover a seller mismatch
+
+A `seller_account` hold prevents a new create request. Keep checkout closed and stop issuance. Reconcile the original provider account and series, all prior attempts (including lost responses), and the unchanged `marcame-<source_id>` reference. If a document exists in **any** relevant account or the outcome is uncertain, stop here and reconcile manually. Never change the reference or move a document between sellers.
+
+Only after confirming no document exists, verifying the corrected seller against the legal record, and checking the original amount, date and recipient, use one bound source ID with the worker stopped. Record the decision in the incident record. Require exactly one returned row. Preserve attempts. Recheck the queue before resuming the worker. Stripe replay alone will not clear this hold.
+
+```sql
+UPDATE fiscal_documents
+SET state = 'waiting', issue = NULL, next_run = now()
+WHERE source_id = $1 AND state = 'review' AND issue = 'seller_account'
+  AND document_id IS NULL
+RETURNING source_id, kind, attempts;
+```
+
+This does not recover a finalization, delivery or ambiguous create. Inspect the provider even for local drafts. A document finalized outside the worker can lack the finalization warning prefix.

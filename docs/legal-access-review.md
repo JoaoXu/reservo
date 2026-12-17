@@ -37,3 +37,29 @@ In [platform privacy](../src/web/platform-privacy.ts), replace the opening verif
 The risks above describe c61f151. The new implementation binds both routes to the offered versions, preserves later dated acceptances on rollback and shows the actual deadline in Lisbon time. Verification warnings are still claimed before delivery. A failed delivery needs investigation, and an ambiguous response must not be blindly replayed.
 
 For new assisted businesses, the founder prepares the site. The owner activates it in the dashboard. The trial clock still starts at creation. Do not start assisted handoffs during the transition from an older image. Before reverting to a build without activation checks, count unaccepted assisted tenants and active assisted drafts. If any exist, retain the guard and roll forward with a fix. An older image would expose those sites. Never clear historical acceptance records automatically.
+
+## Release packet · internal only, no scheduled send
+
+Before editing seller settings, preserve the actual rendered terms and Annex I for each accepted version in restricted storage, including the seller fields in use when accepted. Verify against the history of configuration changes. Do not infer missing history from today's settings. Confirm the registered identity. Prepare a distinct annex version for changed seller details, with the old version still retrievable. Never put personal addresses in Git. Review the annex transition separately. The following notice covers §2.2 only.
+
+Use the same content in the dashboard and email, with working links to both complete texts and the cancellation route. Do not publish placeholders. Verify delivery for each channel and business before scheduling a common effective date at least 30 days after the later notice. Reconcile failed deliveries and new signups before cutover. No automatic acceptance.
+
+### Português
+
+**Alteração aos termos da Marca-me em [data]**
+
+Vamos atualizar a secção 2.2 para explicar como se confirma o email. Se criar o site por conta própria, pode usar o código de seis algarismos recebido por email ou uma conta Google com email verificado. Se prepararmos o site consigo, use a ligação no email de boas-vindas e ative o site no painel.
+
+Se já confirmou o email, não precisa de voltar a fazê-lo. Esta alteração não muda o preço do plano. Pode consultar os [termos atuais] e os [novos termos]. Se não concordar, pode [cancelar sem custos] antes de [data]. Se tiver dúvidas, escreva para [contacto].
+
+### English
+
+**Marca-me terms will change on [date]**
+
+We’re updating section 2.2 to explain how email verification works. If you create your own site, you can use the six-digit code sent by email or a Google account with a verified email address. If we help prepare your site, use the link in your welcome email and activate your site in the dashboard.
+
+If you’ve already verified your email, you won’t need to do it again. Your plan price stays the same. Read the [current terms] and [new terms]. If you disagree, you can [cancel at no cost] before [date]. For help, email [contact].
+
+### Separate provider request · unsent
+
+Podem disponibilizar uma conta de testes isolada da produção, sem comunicação à AT, efeitos fiscais ou envio de emails para destinatários reais? Precisamos de validar pela API uma fatura-recibo de 29 € com isenção M10, a respetiva numeração, ATCUD e código QR, duas notas de crédito associadas de 10 € e 19 € e, num segundo caso, um crédito integral. Podem confirmar as limitações do ambiente e eventuais custos antes de o ativarem?

@@ -4,6 +4,12 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## Production aa28eab
+
+17 December 2026 · FISC-01, ACCESS-03 · Claude Code Fable Medium, static R1/R2. R1 prompted distinct holds after finalization and clearer disclosures. R2 found no blocker for deployment with issuance off. P2 seller mismatches require manual recovery. Astra added [single-source recovery](deploy/aws/BILLING.md#recover-a-seller-mismatch) and tested the exact query in a temporary local table with rollback. One eligible row changed, repeat, existing document and uncertain delivery updated zero. An externally finalized draft might lack the final hold prefix. Always inspect the original. Legacy opaque links can still follow the saved draft lifetime.
+
+Astra reviewed the application diff and Terraform plan, updated the app and migration task images without running migrations. ECS 43 stable, digest matched, rollback c8732d9. Production health, Maré home, booking and admin login returned 200. Chromium EN 1440 and WebKit PT 375 passed signup entry, password visibility, email transfer to password and recovery, synthetic recovery confirmation and privacy copy checks. No horizontal overflow or automated axe findings in the tested main regions. No production inbox test of the new alias. First-test publicly offered full online booking payment for a six-service catalogue. No booking or charge made. This does not verify subscription invoicing.
+
 ## Production c8732d9
 
 17 December 2026 · ECS 42 completed with one running task matching the built digest. All four live smoke checks returned 200. No migrations, published terms, trial length, prices or financial switches changed. Previous image c61f151 lacks the activation guard. Before any rollback check for assisted drafts and pending activations. Roll forward if present. See [transition notes](docs/legal-access-review.md).
