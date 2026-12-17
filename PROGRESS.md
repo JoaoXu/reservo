@@ -4,6 +4,13 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-17 · LEGAL-01, PILOT-01, BILL-01, FISC-01 · c8732d9
+
+- Astra implemented version-bound signup and dashboard acceptance, protection for newer dated acceptances, bilingual verification deadline text and owner-only assisted activation. Published terms and DPA versions unchanged. Local typecheck and all 174 tests passed in a disposable database. Old forms (including an old version of just one document) made no partial writes. Local Chromium 1440 EN and WebKit 375 PT rejected a stale dashboard form and accepted the refreshed form. PT Chromium 390 and 1440 ran assisted wizard from synthetic founder draft through password setup and owner activation, using a local set-password token. Booking was unavailable before and available after activation. No live assisted business created.
+- Two synthetic home studios, two employees each, signup and publication on desktop and phone. Local PT Chromium at 390px selected the second employee, confirmed, reloaded, moved, dismissed cancellation, cancelled and reloaded. Address absent from public site and initial booking HTML, visible on confirmation. Same employee after move. See [repeat steps](docs/creator-field-test.md). Payment and delivery disabled.
+- Stripecheck agent used Stripe test mode only. Application checkout sent through test CLI transport, €29 monthly with zero due during trial, repeated lookup consistent. Unpaid session expired. Separate provider test clocks covered 30-day trial, first invoice, renewal, €10 and €19 refunds, decline to past due, payment method replacement and settlement on the same invoice, scheduled cancellation. Synthetic clocks removed and products archived. Portal configuration inspected. Hosted payment, portal navigation and actual webhook delivery into this app remain unverified.
+- Astra read-only InvoiceXpress defaults matched all three ECS identifiers and included M10. Preflight found no waiting fiscal documents. No live sales, fiscal documents, notices or changes to issuer configuration.
+
 ## 2026-12-17 · ACCESS-01, QA-01, BILL-01, PILOT-01 · Astra · c61f151
 
 - f7653bb splits signed resume links and browser grants. Reopening a draft does not extend the link. Saving preserves browser access within its own deadline. Tested same-length tampering, changed email, expiry, partial throttling and portfolio limits. c61f151 drains account mail during graceful shutdown.
