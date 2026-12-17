@@ -206,8 +206,13 @@ test('visual editor: upload, save and publish show the photo; a later words-only
   page.setDefaultTimeout(10_000);
   await page.goto(`${base}/admin/login`);
   await page.fill('[name=email]', DEMO.email);
+  const toggle = page.locator('.access-password button[type=button]');
+  await toggle.click();
+  assert.equal(await page.getAttribute('[name=password]', 'type'), 'text');
+  await toggle.click();
+  assert.equal(await page.getAttribute('[name=password]', 'type'), 'password');
   await page.fill('[name=password]', DEMO.password);
-  await Promise.all([page.waitForURL(/\/admin$/), page.click('form[action^="/admin/login"] button')]);
+  await Promise.all([page.waitForURL(/\/admin$/), page.click('form[action^="/admin/login"] button[type=submit]')]);
 
   const form = page.locator('.ed-form[data-for="hero"]');
   const layout = () => form.locator('input[name=variant]:checked').inputValue();

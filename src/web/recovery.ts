@@ -19,7 +19,7 @@ const LINK_MIN = 15;
 export function recoveryPage(ctx: Ctx, sent = false): Reply {
   const l = ctx.locale;
   const title = sent ? tr(l, 'Veja o seu email', 'Check your inbox') : tr(l, 'Recuperar palavra-passe', 'Reset your password');
-  return platformPage(ctx, { title, wizard: true, noindex: true, nav: html``,
+  return platformPage(ctx, { title, wizard: true, scripts: ['/static/js/access.js'], noindex: true, nav: html``,
     body: html`<section class="account-entry">
       <h1 class="mc-h1">${title}</h1>
       ${sent ? html`<p>${tr(l, `Se o email estiver associado a um negócio, vai receber um link para escolher uma nova palavra-passe. É válido durante ${LINK_MIN} minutos e só pode ser usado uma vez.`, `If this email belongs to a business, you’ll receive a link to choose a new password. It works once and expires in ${LINK_MIN} minutes.`)}</p>

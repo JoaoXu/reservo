@@ -214,3 +214,14 @@ input.mc-switch:checked::after { transform: translateX(16px); }
 .access-links a { display:inline-flex; align-items:center; min-height:44px; }
 .account-policy { line-height:1.65; overflow-wrap:anywhere; }
 .wizard .account-policy h1.mc-h1 { font:400 clamp(2.2rem,5vw,3.8rem)/1.08 var(--mc-display); }
+
+/* Access forms: reserve the end of the field only when the toggle exists. */
+.access-password { position:relative; min-width:0; }
+.form .access-password input:is([type=password], [type=text])[name] { padding-inline-end:5.25rem; min-height:46px; }
+.form .access-password button {
+  position:absolute; inset-inline-end:2px; bottom:1px; min-height:44px; min-width:44px;
+  padding:0 .7rem; border:0; border-radius:6px; background:transparent;
+  font:600 .875rem var(--mc-font); color:var(--mc-accent); cursor:pointer;
+}
+.form .access-password button:hover { text-decoration:underline; }
+.form .access-password button:focus-visible { outline:2px solid currentColor; outline-offset:-3px; }

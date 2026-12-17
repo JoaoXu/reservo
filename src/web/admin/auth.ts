@@ -66,7 +66,7 @@ function loginForm(ctx: Ctx, error = '', email = ''): Reply {
   const l = ctx.locale;
   const next = ctx.query.get('next') ?? '/admin';
   return htmlReply(adminPage(ctx, {
-    title: tr(l, 'Entrar', 'Sign in'),
+    title: tr(l, 'Entrar', 'Sign in'), scripts: ['/static/js/access.js'],
     body: html`<section class="login">
       <h1>${ctx.tenant!.name}</h1>
       <form method="post" action="/admin/login?next=${encodeURIComponent(next)}" class="form">
@@ -140,7 +140,7 @@ export async function setPasswordPage(ctx: Ctx, error = ''): Promise<Reply> {
   const l = ctx.locale;
   if (!(await peekToken(ctx.params.token, ['set_password'], ctx.tenant!.id))) return linkExpired(ctx);
   const title = tr(l, 'Escolher palavra-passe', 'Choose a password');
-  return platformPage(ctx, { title, wizard: true, noindex: true, status: error ? 422 : 200,
+  return platformPage(ctx, { title, wizard: true, scripts: ['/static/js/access.js'], noindex: true, status: error ? 422 : 200,
     home: platformBaseUrl(), nav: html`<a href="/admin/login">${tr(l,'Entrar','Sign in')}</a>`,
     headers: { 'referrer-policy': 'origin' },
     body: html`<section class="account-entry">

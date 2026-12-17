@@ -1,5 +1,13 @@
 # Independent review
 
+## 17 December 2026 · Local homepage comparison and account access
+
+- Previewed three palettes at 375, 390, 430, 768, 1024, 1440 and 1920 CSS pixels without horizontal overflow. Inspected screenshots and ran selected axe checks at 390 and 1440. Switched palettes, collapsed the tray, changed salon styles, example businesses and dashboard views, toggled questions and followed sign-in at both sizes. Production homepage unchanged.
+- Verified on WebKit 375 PT and Chromium 1440 EN with synthetic data. Checked signup, returning owner, preserving email from sign-in to password and recovery, show/hide, password reset and subsequent keyboard dashboard entry. Reopened an unfinished introduction in a separate browser via intercepted sign-in email in both languages.
+- The editor upload test selected the first button on the login form, now the password toggle. Added checks for both toggle states and explicitly targeted submit. Typecheck and all 169 tests passed on the final run.
+- Mailbox proof via Google or email lets users access matching verified self-service drafts with saved content. A business password remains scoped to businesses with that password. More than five password-enabled memberships or a full 50-row result requires email or Google for platform sign-in. Password recovery remains per business.
+- The platform carries typed email between same-origin sign-in and recovery forms only with script and tab storage available. Signup codes and single-use dashboard links remain distinct. Clause 2.2 stays queued for a separately announced revision under 10.1. No live mail or provider calls for these changes.
+
 ## 17 December 2026 · Dashboard chooser, local
 
 Checked the sign-in and returning signup screens in Chromium 1440 EN and WebKit 375 PT. Verified keyboard access to the account switch and Enter through to the demo dashboard. Exercised long names using extra synthetic rows in the browser for layout only. No horizontal overflow or axe findings on the tested main regions. Typecheck and all 168 tests passed.

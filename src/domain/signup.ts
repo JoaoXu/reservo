@@ -86,6 +86,44 @@ export interface Draft {
 /** Whether the draft may go past the first step: its email is confirmed, or a founder started it with the owner. */
 export const isProved = (d: Pick<Draft, 'email_verified_at' | 'assisted_by'>): boolean => !!d.email_verified_at || !!d.assisted_by;
 
+// A login request must never rotate a working draft cookie or invalidate an
+// earlier email. Issue a scoped alias for verified self-serve drafts only.
+// Reconfirming an address replaces the underlying hash and revokes all aliases.
+type ResumeProof = Pick<Draft, 'tenant_id' | 'email' | 'email_verified_at'> & { current_hash: string };
+function resumeGrant(d: ResumeProof, expiry: number): string {
+  const signature = hmacSha256Hex(config.dataKey, JSON.stringify([
+    'draft-resume-v1', d.tenant_id, d.current_hash, d.email, d.email_verified_at, expiry,
+  ]));
+  return `d_${d.tenant_id}_${expiry}_${Buffer.from(signature,'hex').toString('base64url')}`;
+}
+
+async function draftHash(token: string, tx: Tx = sql): Promise<string | null> {
+  const alias = /^d_([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})_(\d{13})_[\w-]{43}$/.exec(token);
+  if (!alias) return sha256(token);
+  const expiry = Number(alias[2]);
+  if (expiry <= Date.now()) return null;
+  const [d] = await tx<ResumeProof[]>`
+    select tenant_id, email, email_verified_at, coalesce(token_hash,id) as current_hash
+    from signup_drafts where tenant_id = ${alias[1]} and email_verified_at is not null
+      and assisted_by is null and expires_at > now()`;
+  return d && safeEqual(resumeGrant(d, expiry), token) ? d.current_hash : null;
+}
+
+// Only deliver these through the mailbox or immediately after Google verification.
+export async function resumeChoices(email: string, locale: 'pt' | 'en') {
+  const drafts = await sql<(ResumeProof & { name: string | null; expires_at: Date })[]>`
+    select tenant_id, email, email_verified_at, coalesce(token_hash,id) as current_hash,
+      data->'business'->>'name' as name, expires_at
+    from signup_drafts where lower(email) = ${email.toLowerCase()} and email_verified_at is not null
+      and assisted_by is null and expires_at > now()
+      and (data ? 'business' or length(trim(data->>'brief')) > 0)
+    order by updated_at desc limit 10`;
+  return drafts.map((d,i) => ({
+    name: d.name || (locale === 'en' ? 'Draft ' : 'Rascunho ') + (i + 1),
+    url: `${platformBaseUrl()}/criar/continuar/${resumeGrant(d,d.expires_at.getTime())}?lang=${locale}`,
+  }));
+}
+
 /**
  * The draft for a sign-up cookie, if it exists and hasn't expired. Until its
  * email is confirmed a draft is on the first step, whatever it already holds
@@ -93,7 +131,7 @@ export const isProved = (d: Pick<Draft, 'email_verified_at' | 'assisted_by'>): b
  */
 export async function findDraft(token: string | undefined): Promise<Draft | null> {
   if (!token || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
-  const [d] = await sql<Draft[]>`select * from signup_drafts where coalesce(token_hash, id) = ${sha256(token)} and expires_at > now()`;
+  const [d] = await sql<Draft[]>`select * from signup_drafts where coalesce(token_hash, id) = ${await draftHash(token)} and expires_at > now()`;
   if (!d) return null;
   if (!isProved(d)) d.step = 1;
   return d;
@@ -139,7 +177,7 @@ export async function sendEmailCode(token: string, email: string, locale: 'pt' |
   const started = await sql.begin(async (tx): Promise<{ id: string; hash: string } | 'cooldown' | 'gone'> => {
     const [d] = await tx<(Draft & { recent: boolean | null })[]>`
       select *, code_sent_at > now() - make_interval(secs => ${CODE_COOLDOWN_SEC}) as recent
-      from signup_drafts where coalesce(token_hash, id) = ${sha256(token)} and expires_at > now() for update`;
+      from signup_drafts where coalesce(token_hash, id) = ${await draftHash(token, tx)} and expires_at > now() for update`;
     if (!d || d.assisted_by) return 'gone';
     if (d.recent && d.code_email === email && d.code_hash) return 'cooldown';
     const hash = codeHash(token, d.id, email, code);
@@ -171,7 +209,7 @@ export async function confirmEmailCode(token: string, code: string): Promise<Cod
   return sql.begin(async (tx): Promise<CodeResult> => {
     const [d] = await tx<(Draft & { code_attempts: number; live: boolean })[]>`
       select *, code_expires_at > clock_timestamp() as live
-      from signup_drafts where coalesce(token_hash, id) = ${sha256(token)} and expires_at > now() for update`;
+      from signup_drafts where coalesce(token_hash, id) = ${await draftHash(token, tx)} and expires_at > now() for update`;
     if (!d || d.assisted_by || !codePending(d)) return { ok: false, reason: 'gone', left: 0 };
     if (!d.live) return { ok: false, reason: 'expired', left: 0 };
     if (d.code_attempts >= CODE_ATTEMPTS) return { ok: false, reason: 'locked', left: 0 };
@@ -679,19 +717,32 @@ export async function peekToken(token: string, purposes: TokenPurpose[], tenantI
 /** Where the platform's own pages live (sign-up, sign-in by email, email confirmation). */
 
 /** /entrar: emails a sign-in link for every business this address owns. Says nothing about whether it does. */
-export async function emailSignInLinks(email: string): Promise<number> {
-  const owners = await sql<{ user_id: string; tenant_id: string; slug: string; name: string; primary_domain: string | null }[]>`
-    select u.id as user_id, t.id as tenant_id, t.slug, t.name,
-      (select domain from tenant_domains p where p.tenant_id = t.id and p.is_primary and p.status = 'active') as primary_domain
+export async function emailSignInLinks(email: string, locale: 'pt' | 'en'): Promise<number> {
+  const owners = await sql<{ user_id: string; tenant_id: string; slug: string; name: string }[]>`
+    select u.id as user_id, t.id as tenant_id, t.slug, t.name
     from users u join tenants t on t.id = u.tenant_id
-    where lower(u.email) = ${email.toLowerCase()} and t.status <> 'suspended' order by t.name limit 10`;
-  if (!owners.length) return 0;
-  const { emailAccount } = await import('./notify.ts');
-  const links: string[] = [];
-  for (const o of owners) links.push(`${o.name}: ${tenantBaseUrl(o)}/admin/entrar/${await createToken(o.tenant_id, o.user_id, 'magic', 30 * 60)}`);
-  await emailAccount({ id: owners[0].tenant_id }, email, 'magic_link', `Entrar no painel (${config.platformName})`,
-    ['Para entrar no painel, use o link do seu negócio (válido 30 minutos, só uma vez):', '', ...links, '', 'Se não pediu este email, pode ignorá-lo.'].join('\n'));
-  return owners.length;
+    where lower(u.email) = ${email.toLowerCase()} and t.status <> 'suspended' order by t.name limit 50`;
+  const drafts = await resumeChoices(email, locale);
+  if (!owners.length && !drafts.length) return 0;
+  const { emailAccount, emailPlatform } = await import('./notify.ts');
+  const en = locale === 'en';
+  const lines: string[] = [];
+  if (owners.length) {
+    lines.push(en ? 'Open your dashboard. Each link works once and expires in 30 minutes.' : 'Entre no painel. Cada link é válido durante 30 minutos e só pode ser usado uma vez.', '');
+    for (const o of owners) {
+      const base = tenantBaseUrl({slug:o.slug, primary_domain:null});
+      lines.push(`${o.name}: ${base}/admin/entrar/${await createToken(o.tenant_id, o.user_id, 'magic', 30 * 60)}?lang=${locale}`);
+    }
+  }
+  if (drafts.length) {
+    lines.push('', en ? 'Continue your website before your draft expires. Keep these links private.' : 'Continue a criar o site antes de o rascunho expirar. Não partilhe estes links.', '');
+    for (const d of drafts) lines.push(`${d.name}: ${d.url}`);
+  }
+  const subject = en ? `Sign in to ${config.platformName}` : `Entrar na ${config.platformName}`;
+  const text = [...lines, '', en ? 'If you didn’t request this email, you can ignore it.' : 'Se não pediu este email, pode ignorá-lo.'].join('\n');
+  if (owners.length) await emailAccount({id:owners[0].tenant_id}, email, 'magic_link', subject, text);
+  else await emailPlatform(email, 'signup_resume', subject, text);
+  return owners.length + drafts.length;
 }
 
 // --- Housekeeping ----------------------------------------------------------------------

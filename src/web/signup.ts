@@ -52,7 +52,7 @@ const COOKIE = SIGNUP_COOKIE;
  * The steps shown at the top, short enough for a phone. The checklist's pages belong to the fourth (review);
  * the fifth is the publish page, where the site really goes online. A draft's own stages are still 1 to 4.
  */
-const STEPS = [['Email', 'Email'], ['Negócio', 'Business'], ['Estilo', 'Style'], ['Rever', 'Review'], ['Publicar', 'Publish']] as const;
+const STEPS = [['Conta', 'Account'], ['Negócio', 'Business'], ['Estilo', 'Style'], ['Rever', 'Review'], ['Publicar', 'Publish']] as const;
 type Page = 1 | 2 | 3 | 4 | ChecklistItem | 'publicar';
 const NAMED = [...CHECKLIST, 'publicar'] as const;
 const WEEKDAYS: [number, string, string][] = [[1, 'Segunda', 'Monday'], [2, 'Terça', 'Tuesday'], [3, 'Quarta', 'Wednesday'], [4, 'Quinta', 'Thursday'], [5, 'Sexta', 'Friday'], [6, 'Sábado', 'Saturday'], [0, 'Domingo', 'Sunday']];

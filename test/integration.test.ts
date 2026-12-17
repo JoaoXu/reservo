@@ -5231,7 +5231,21 @@ test('platform identity: password, Google state and PKCE, verified mailbox, isol
       values (${second.id},${email},'Second business','staff',false,'unused') returning id`;
     try {
       // A password at one business is never proof of access to another.
-      assert.equal((await call('POST','/entrar',{host,form:{email,password:'mare-demo-2026'}})).status,401);
+      const passwordLogin = (password:string) => call('POST','/entrar',{host,form:{email,password}});
+      const one = await passwordLogin('mare-demo-2026');
+      assert.equal(one.status,200);
+      assert.match(one.text,/mare\.localhost/);
+      assert.doesNotMatch(one.text,/navalha\.localhost/);
+      const { hashPassword } = await import('../src/lib/crypto.ts');
+      await sql`update users set password_set=true,password_hash=${await hashPassword('second-account-pass')} where id=${staff.id}`;
+      const two = await passwordLogin('second-account-pass');
+      assert.match(two.text,/navalha\.localhost/);
+      assert.doesNotMatch(two.text,/mare\.localhost/);
+      assert.equal((await passwordLogin('wrong-password')).status,401);
+      await sql`update users set password_hash=${await hashPassword('mare-demo-2026')} where id=${staff.id}`;
+      const both = await passwordLogin('mare-demo-2026');
+      assert.match(both.text,/mare\.localhost/);
+      assert.match(both.text,/navalha\.localhost/);
       f = await start('login');
       const picker = await finish();
       assert.match(picker.text,/mare\.localhost[^"]+\/admin\/entrar/);
@@ -5259,6 +5273,10 @@ test('platform identity: password, Google state and PKCE, verified mailbox, isol
     const draft = await findDraft(token);
     assert.equal(draft?.email,'fixture@gmail.com');
     assert.equal(draft?.data.brief,'Atelier');
+    f = await start('login');
+    const resume = await finish();
+    assert.match(resume.text,/criar\/continuar\/d_/);
+    assert.doesNotMatch(resume.text,/admin\/entrar\//);
     assert.equal((await call('GET','/criar/2',{host,cookie:'signup='+token})).status,200);
     await sql`delete from signup_drafts where id=${draft!.id}`;
   } finally {
@@ -5443,4 +5461,43 @@ test('existing signup email: only fresh proof offers dashboards, and another sit
   assert.equal(draft!.email,email);
   assert.equal(draft!.data.brief,brief);
   assert.equal((await call('POST','/criar/1',{host:APP,form:{action:'another'}})).headers.location,'/criar');
+});
+
+test('email sign-in localizes dashboard and draft access without rotating an active draft', async () => {
+  const { googleDraft, findDraft, resumeChoices } = await import('../src/domain/signup.ts');
+  const { log } = await import('../src/lib/log.ts');
+  const email = 'demo@reservo.pt';
+  await sql`delete from rate_limits`;
+  const token = await googleDraft('127.0.0.1',email,'Test salon','en',false);
+  const draft = (await findDraft(token))!;
+  const info = log.info;
+  let mail = '';
+  log.info = (m,f) => { if (m === 'notification (not sent)') mail = String(f?.text); };
+  try {
+    const password = await call('POST','/entrar',{host:APP,form:{email,password:'mare-demo-2026'}});
+    assert.doesNotMatch(password.text,/criar\/continuar/);
+    for (const lang of ['en','pt']) {
+      const response = await call('POST','/entrar',{host:APP,cookie:'lang='+lang,form:{email}});
+      assert.equal(response.status,200);
+      assert.doesNotMatch(response.text,/criar\/continuar/);
+      assert.match(mail,lang === 'en' ? /Open your dashboard/ : /Entre no painel/);
+      assert.ok(mail.includes('?lang='+lang));
+      assert.match(mail,/mare\.localhost[^\s]+\/admin\/entrar/);
+    }
+    const alias = /criar\/continuar\/(d_[\w-]+)/.exec(mail)![1];
+    assert.equal((await findDraft(alias))?.id,draft.id);
+    assert.equal((await findDraft(token))?.id,draft.id);
+    assert.equal(await findDraft(alias.slice(0,-2)+'XX'+alias.slice(-1)),null);
+    const opened = await call('GET','/criar/continuar/'+alias,{host:APP});
+    assert.equal(opened.headers.location,'/criar/2');
+    assert.doesNotMatch(String(opened.headers['set-cookie']),/session=/);
+    await sql`update signup_drafts set email_verified_at=null where id=${draft.id}`;
+    assert.equal(await findDraft(alias),null);
+    assert.ok(!(await resumeChoices(email,'en')).some(d=>d.url.includes(alias)));
+    await sql`update signup_drafts set email_verified_at=now(),token_hash=repeat('a',64) where id=${draft.id}`;
+    assert.equal(await findDraft(alias),null);
+  } finally {
+    log.info=info;
+    await sql`delete from signup_drafts where id=${draft.id}`;
+  }
 });
