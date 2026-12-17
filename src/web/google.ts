@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { config } from '../config.ts';
 import { sql } from '../db.ts';
-import { createToken, emailSignInLinks, findDraft, googleDraft, isProved, SIGNUP_COOKIE } from '../domain/signup.ts';
+import { createToken, emailResumeLink, emailSignInLinks, findDraft, googleDraft, isProved, SIGNUP_COOKIE } from '../domain/signup.ts';
 import { tenantBaseUrl } from '../domain/tenants.ts';
 import { checkSameOrigin, cookie, isSecureRequest, readBody, redirect, type Ctx, type Reply } from '../http/core.ts';
 import { enforceRateLimit, rateLimit } from '../http/guards.ts';
@@ -78,8 +78,8 @@ export async function googleCallback(ctx: Ctx): Promise<Reply> {
   if (flow.intent === 'signup') {
     if (await hasWork(ctx)) return redirect('/criar',303,{'set-cookie':clear});
     await enforceRateLimit('signup-new:' + ctx.ip, 20, 3600);
-    const token = await googleDraft(ctx.ip, email, flow.brief, ctx.locale);
-    return redirect('/criar/2',303,{'set-cookie':[clear,cookie(SIGNUP_COOKIE,token,{secure,maxAge:7*86400})]});
+    const token = await googleDraft(ctx.ip, email, flow.brief, ctx.locale, false);
+    return afterSignupProof(ctx, email, token, clear);
   }
   return enter(ctx, email, undefined, clear);
 }
@@ -103,6 +103,7 @@ export function signInPage(ctx: Ctx, sent = false, invalid = false): Reply {
           html`<p>${tr(l,'Receba um link para entrar sem palavra-passe.','We’ll email you a link to sign in without a password.')}</p>`}
         <button class="mc-btn" type="submit">${password ? tr(l,'Entrar','Sign in') : tr(l,'Enviar link de acesso','Email me a sign-in link')}</button>
       </form>
+      ${password ? html`<a href="/recuperar">${tr(l,'Esqueci-me da palavra-passe','Forgot password?')}</a>` : ''}
       <a href="${password ? '/entrar' : '/entrar?modo=password'}">${password ? tr(l,'Entrar com um link por email','Sign in with an email link') : tr(l,'Já tenho palavra-passe','Sign in with a password')}</a>`}
       <footer>${tr(l,'Ainda não tem site?', 'New to Marca-me?')} <a href="/criar">${tr(l,'Criar o meu site','Create my site')}</a></footer>
     </section>` });
@@ -124,26 +125,70 @@ export async function signInSubmit(ctx: Ctx): Promise<Reply> {
   return signInPage(ctx,true);
 }
 
+function businesses(email: string, limit: number) {
+  return sql<{id:string;tenant_id:string;slug:string;name:string;password_hash:string;password_set:boolean}[]>`
+    select u.id,u.tenant_id,t.slug,t.name,u.password_hash,u.password_set from users u join tenants t on t.id=u.tenant_id
+    where lower(u.email)=${email} and t.status <> 'suspended' order by t.name limit ${limit}`;
+}
+
 async function enter(ctx: Ctx, email: string, password?: string, clear?: string): Promise<Reply> {
   const l = ctx.locale;
-  const users = await sql<{id:string;tenant_id:string;slug:string;name:string;password_hash:string;password_set:boolean}[]>`
-    select u.id,u.tenant_id,t.slug,t.name,u.password_hash,u.password_set from users u join tenants t on t.id=u.tenant_id
-    where lower(u.email)=${email} and t.status <> 'suspended' order by t.name limit ${password ? 2 : 50}`;
+  const users = await businesses(email, password ? 2 : 50);
   if (password) {
     // Passwords are tenant-specific. Never let a password for one tenant open another.
     const user = users.length === 1 && users[0].password_set ? users[0] : null;
     if (user) await enforceRateLimit('login:' + user.tenant_id + ':' + email,8,900);
     if (!(user ? await verifyPassword(password,user.password_hash) : (await burnPasswordCheck(password),false))) return signInPage(ctx,false,true);
   }
-  const links = await Promise.all(users.map(async u => {
-    const token = await createToken(u.tenant_id,u.id,'login',120);
-    const base = tenantBaseUrl({slug:u.slug,primary_domain:null});
-    return html`<a class="mc-btn" href="${base}/admin/entrar/${token}">${u.name} →</a>`;
-  }));
+  const links = await dashboardLinks(users, password !== undefined);
+  if (password && !links.length) return signInPage(ctx, false, true);
   const title = users.length ? tr(l,'Abrir o painel','Open dashboard') : tr(l,'Ainda não há nenhum negócio','No business found');
   return platformPage(ctx,{title,wizard:true,noindex:true,languageSwitch:html``,nav:html``,
     headers:{'referrer-policy':'no-referrer',...(clear ? {'set-cookie':clear} : {})},
     body:html`<section class="account-entry"><h1 class="mc-h1">${title}</h1>
     ${users.length ? links : html`<p>${tr(l,'Ainda não publicou um site com este email. Se tem um rascunho, use o link que recebeu por email.','There’s no published site for this email yet. To resume a draft, use the link in your inbox.')}</p><a class="mc-btn" href="/criar">${tr(l,'Criar o meu site','Create my site')}</a>`}
     <a href="/entrar">${tr(l,'Usar outra conta','Use a different account')}</a></section>`});
+}
+
+async function dashboardLinks(users: Awaited<ReturnType<typeof businesses>>, recheckPassword = false) {
+  const links = await Promise.all(users.map(async u => {
+    // A concurrent reset must also invalidate an in-flight platform password login.
+    const token = recheckPassword ? await sql.begin(async tx => {
+      const [same] = await tx`select id from users where id=${u.id} and tenant_id=${u.tenant_id}
+        and password_set and password_hash=${u.password_hash} for no key update`;
+      return same ? createToken(u.tenant_id, u.id, 'login', 120, tx) : null;
+    }) : await createToken(u.tenant_id, u.id, 'login', 120);
+    if (!token) return null;
+    const base = tenantBaseUrl({slug:u.slug,primary_domain:null});
+    return html`<a class="mc-btn" href="${base}/admin/entrar/${token}">${u.name} →</a>`;
+  }));
+  return links.filter(link => link !== null);
+}
+
+// Only called immediately after a valid code or Google callback. An old resume
+// link or a draft cookie must never be enough to mint a dashboard session.
+export async function afterSignupProof(ctx: Ctx, email: string, token: string, clear?: string): Promise<Reply> {
+  const l = ctx.locale;
+  const users = await businesses(email, 50);
+  const draftCookie = cookie(SIGNUP_COOKIE, token, { secure: isSecureRequest(ctx.req), maxAge: 7 * 86400 });
+  const cookies = clear ? [clear, draftCookie] : draftCookie;
+  if (!users.length) {
+    await emailResumeLink(email, token, l);
+    return redirect('/criar/2', 303, { 'set-cookie': cookies });
+  }
+  const title = tr(l,'Já tem acesso à Marca-me','You already have access to Marca-me');
+  const page = platformPage(ctx, { title, wizard: true, noindex: true, nav: html``, languageSwitch: html``,
+    // Preserve Origin on the same-site form POST without leaking a callback query.
+    headers: { 'referrer-policy': 'origin' },
+    body: html`<section class="account-entry">
+      <h1 class="mc-h1">${title}</h1>
+      <p>${tr(l,'Este email já tem acesso ao painel. Escolha um negócio ou crie outro site.','This email already has dashboard access. Choose a business or create another site.')}</p>
+      ${await dashboardLinks(users)}
+      <form method="post" action="/criar/1">
+        <input type="hidden" name="action" value="another">
+        <button class="mc-btn mc-btn-secondary" type="submit">${tr(l,'Criar outro site','Create another site')}</button>
+      </form>
+      <p>${tr(l,'Os seus sites existentes ficam como estão.','Your existing sites are unchanged.')}</p>
+    </section>` });
+  return { ...page, headers: { ...page.headers, 'set-cookie': cookies } };
 }

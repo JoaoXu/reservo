@@ -202,12 +202,12 @@ export async function cancelEmailCode(d: Draft): Promise<void> {
  * step. Returns the cookie's token. Always a new draft: the caller must not
  * call this over one that is already in the browser.
  */
-export async function googleDraft(ip: string, email: string, brief: string, locale: 'pt' | 'en'): Promise<string> {
+export async function googleDraft(ip: string, email: string, brief: string, locale: 'pt' | 'en', sendResume = true): Promise<string> {
   const { token, draft } = await createDraft(ip);
   const address = email.trim().toLowerCase(), text = brief.trim().slice(0, 300);
   await sql`update signup_drafts set email = ${address}, email_verified_at = now(), step = 2,
     data = ${sql.json(text ? { brief: text, briefLocale: locale } : {} as never)} where id = ${draft.id}`;
-  await emailResumeLink(address, token, locale);
+  if (sendResume) await emailResumeLink(address, token, locale);
   return token;
 }
 

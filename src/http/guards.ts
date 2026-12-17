@@ -1,6 +1,6 @@
 // Rate limiting and admin sessions, both stored in Postgres so they work
 // the same with one app instance or twenty.
-import { sql } from '../db.ts';
+import { sql, type Tx } from '../db.ts';
 import { config } from '../config.ts';
 import { randomToken, sha256 } from '../lib/crypto.ts';
 import { HttpError, cookie, isSecureRequest, type Ctx, type Session } from './core.ts';
@@ -28,11 +28,11 @@ export function sessionCookieName(ctx: Ctx): string {
 }
 
 /** A dashboard session; `impersonatedBy` (a founder's id) makes it a one-hour "log in as owner" session. */
-export async function createSession(ctx: Ctx, userId: string, tenantId: string, opts: { impersonatedBy?: string; ttlSec?: number } = {}): Promise<string> {
+export async function createSession(ctx: Ctx, userId: string, tenantId: string, opts: { impersonatedBy?: string; ttlSec?: number; tx?: Tx } = {}): Promise<string> {
   const token = randomToken(32);
   const csrf = randomToken(24);
   const ttl = opts.ttlSec ?? SESSION_DAYS * 86400;
-  await sql`insert into sessions (id_hash, user_id, tenant_id, csrf_token, expires_at, impersonated_by)
+  await (opts.tx ?? sql)`insert into sessions (id_hash, user_id, tenant_id, csrf_token, expires_at, impersonated_by)
             values (${sha256(token)}, ${userId}, ${tenantId}, ${csrf}, now() + make_interval(secs => ${ttl}), ${opts.impersonatedBy ?? null})`;
   return cookie(sessionCookieName(ctx), token, { maxAge: ttl, secure: isSecureRequest(ctx.req), sameSite: 'Lax' });
 }

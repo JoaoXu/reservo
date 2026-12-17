@@ -1,5 +1,12 @@
 # Independent review
 
+## 17 December 2026 · Returning owners and recovery, local
+
+- Start /criar with an existing business email and verify it. Previously this led straight into a new draft. Now the owner can open a dashboard or explicitly continue creating another site. Fresh proof is required for dashboard links. Draft-only users still resume via their draft link or browser.
+- The first browser run caught an origin check failure on “Criar outro site”. Sending the origin alone on the chooser fixed the POST without exposing the Google callback query. Retested with the original brief.
+- Tested the password form, recovery request, confirmation, reset and subsequent password login on synthetic data. Checked six screens each with axe and Playwright in Portuguese WebKit at 375px and English Chromium at 1440px. No automated violations reported.
+- Typecheck and all 168 tests passed using a disposable database. Email was intercepted locally and Google was simulated. Production delivery remains unverified. A process restart can interrupt recovery email dispatch. No terms change or production release.
+
 ## 17 December 2026 · Production release 7b846bb
 
 Applied migrations 027 and 028 and deployed ECS revision 37. The web role gained read access to two Google credential entries. Billing remains paused and fiscal issuance is off. AWS reported a completed rollout and all four release smoke checks returned 200.

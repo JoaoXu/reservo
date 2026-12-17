@@ -44,7 +44,7 @@ import { photos, renderPage } from './sections.ts';
 import { tr } from './admin/layout.ts';
 import { ASSET_VERSION } from './layout.ts';
 import { wordmark } from './brand.ts';
-import { googleButton } from './google.ts';
+import { afterSignupProof, googleButton } from './google.ts';
 import { TRIAL_DAYS } from '../domain/plans.ts';
 
 const COOKIE = SIGNUP_COOKIE;
@@ -81,7 +81,7 @@ ${o.wizard ? html`<link rel="preload" href="/static/fonts/instrument-sans.woff2"
 <header class="platform-bar">${o.wizard ? wordmark(o.home ?? '/') : html`<a class="platform-name" href="${o.home ?? '/'}">${config.platformName}</a>`}
   <nav>${o.nav ?? html`<a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>`} ${o.languageSwitch ?? html`<a href="?${languageQuery.toString()}" hreflang="${other}">${other === 'en' ? 'English' : 'Português'}</a>`}</nav></header>
 <main class="platform-main" id="main">${o.body}</main>
-${o.wizard && (ctx.path === '/entrar' || ctx.path === '/criar/1' || ctx.path === '/criar/inicio' || ctx.path === '/entrar/google/callback') ? html`<footer class="access-links"><a href="/privacidade">${tr(l,'Privacidade','Privacy')}</a><a href="/termos">${tr(l,'Termos','Terms')}</a><a href="mailto:${config.contactEmail || 'ola@marcame.pt'}">${tr(l,'Ajuda','Help')}</a></footer>` : ''}
+${o.wizard && (ctx.path === '/recuperar' || ctx.path === '/entrar' || ctx.path === '/criar/1' || ctx.path === '/criar/inicio' || ctx.path === '/entrar/google/callback') ? html`<footer class="access-links"><a href="/privacidade">${tr(l,'Privacidade','Privacy')}</a><a href="/termos">${tr(l,'Termos','Terms')}</a><a href="mailto:${config.contactEmail || 'ola@marcame.pt'}">${tr(l,'Ajuda','Help')}</a></footer>` : ''}
 ${(o.scripts ?? []).map((src) => html`<script src="${src}?v=${ASSET_VERSION}" defer></script>`)}
 </body>
 </html>`;
@@ -122,7 +122,7 @@ const PAGE_TITLES: Record<Exclude<Page, number>, [string, string]> = {
   publicar: ['Endereço e publicar', 'Address and publish'],
 };
 const STAGE_TITLES: Record<1 | 2 | 3 | 4, [string, string]> = {
-  1: ['Comece pelo seu email', 'Start with your email'],
+  1: ['Crie o site do seu negócio', 'Create your business website'],
   2: ['O seu negócio', 'Your business'],
   3: ['Escolha um começo', 'Pick a starting point'],
   4: ['Reveja o seu site', 'Review your site'],
@@ -299,6 +299,11 @@ async function saveEmail(ctx: Ctx, d: Draft | null, body: Record<string, unknown
   const l = ctx.locale;
   const action = String(body.action ?? '');
   if (action === 'verify') return verifyCode(ctx, d, body);
+  if (action === 'another') {
+    if (!d?.email_verified_at || !d.email || d.assisted_by || d.step !== 2 || d.data.business) return redirect('/criar');
+    await emailResumeLink(d.email, ctx.cookies[COOKIE], l);
+    return redirect('/criar/2');
+  }
   if (action === 'cancel') {
     if (d && isProved(d)) await cancelEmailCode(d);
     return redirect(resumePath(d), 303);
@@ -357,7 +362,8 @@ async function verifyCode(ctx: Ctx, d: Draft | null, body: Record<string, unknow
   if (code.length !== 6) return stepCode(ctx, d, { code: tr(l, 'Escreva os 6 números do código.', 'Enter the 6 digits of the code.') });
   const r = await confirmEmailCode(token, code);
   if (r.ok) {
-    // The link to carry on elsewhere goes only to an address that has been confirmed.
+    if (!r.draft.data.business && r.draft.step === 2) return afterSignupProof(ctx, r.draft.email!, r.token);
+    // Keep an in-progress site at its current step after an email change.
     await emailResumeLink(r.draft.email!, r.token, l);
     return redirect(resumePath(r.draft), 303, { 'set-cookie': cookie(COOKIE, r.token, { maxAge: 7 * 86400, secure: isSecureRequest(ctx.req) }) });
   }
@@ -406,6 +412,7 @@ function stepEmail(ctx: Ctx, d: Draft | null, errors: Record<string, string>, va
       <small>${tr(l, 'O email é privado. Serve para entrar no painel e receber avisos de marcações.', 'Your email stays private. Use it to sign in and receive booking alerts.')}</small></label>`;
   return stepPage(ctx, d, 1, inner, {
     errors, languageSwitch,
+    title: d?.assisted_by ? ['Email do responsável', 'Owner email'] : d && isProved(d) ? ['Email de acesso', 'Sign-in email'] : undefined,
     submit: !d?.assisted_by && !(d && isProved(d)) ? tr(l,'Enviar código','Send code') : undefined,
     intro: d?.assisted_by ? tr(l, 'O email do responsável. Quando publicar, recebe um link para escolher a palavra-passe.', 'The owner’s email. When you publish, they get a link to choose their password.')
       : d && isProved(d) ? tr(l, `Confirmou ${d.email}. Se o mudar, enviamos um código para o novo endereço.`, `You confirmed ${d.email}. If you change it, we’ll send a code to the new address.`)

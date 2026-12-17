@@ -1,5 +1,17 @@
 # Implementation handoff
 
+## 2026-12-17 · Forgotten password, local only (Claude)
+
+- **Flow:** `/recuperar` on the platform host (`src/web/recovery.ts`, PT/EN) emails one link per business the address belongs to, suspended ones excluded. Links work once, for 15 minutes, and open the existing `/admin/palavra-passe/<token>` form. Opening the form doesn't use the link.
+- **Same answer for everyone:** unknown, invalid and rate-limited addresses see the same page. The email is sent after the response, so timing doesn't show whether an address exists. A restart at that moment loses the email. Limits per hour: 3 per address, 10 per IP.
+- **Ways in:** links on the business login, the expired-link page and the account page.
+- **New password** (`src/web/admin/auth.ts`): one transaction, under a lock on the user's row, saves it, ends unused `login`, `magic` and `set_password` links and deletes the sessions. A change from the account page keeps the current session. Business password and email-link sign-ins take the same lock, so one already in progress can't outlive the change. Founder links are unchanged.
+- **Review fix.** Platform password login now rechecks the verified hash under the same row lock before issuing its short-lived link. The reset email uses the platform's business subdomains.
+- **Returning owners.** After a fresh signup code or Google proof, owners can open their existing dashboards or continue with another site. A draft resume token cannot issue dashboard links.
+- **Test:** «forgotten password…», at the end of `test/integration.test.ts`. No migration.
+
+Codex checked the local flows in WebKit and Chromium. See REVIEW.md for release limits.
+
 ## 2026-12-17 · Email confirmed before sign-up step 2, local only (Claude)
 
 - **Flow:** `POST /criar/1` emails a 6-digit code. Its `action` can be empty (send), `verify`, `resend` or `cancel` (give up a change of email). `/criar/1?alterar=1` corrects the address. Nothing after step 1 opens until the email is confirmed.

@@ -27,6 +27,7 @@ import {
   dpaPage, signupPreview, signupResume, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
 } from './web/signup.ts';
 import { platformPrivacy } from './web/platform-privacy.ts';
+import { recoveryPage, recoverySubmit } from './web/recovery.ts';
 import { googleStart, googleCallback, signInPage, signInSubmit } from './web/google.ts';
 import { devDirection, devFamily } from './web/site.ts';
 import { draftStep, familyApply, accentPreview } from './web/admin/themes.ts';
@@ -84,6 +85,8 @@ const signup = new Router()
   .get('/criar/continuar/:token', signupResume)
   .get('/criar/:step', (ctx) => signupStep(ctx))
   .post('/criar/:step', signupSave)
+  .get('/recuperar', (ctx) => recoveryPage(ctx))
+  .post('/recuperar', recoverySubmit)
   .get('/entrar', (ctx) => signInPage(ctx))
   .post('/entrar', signInSubmit)
   .post('/entrar/google', googleStart)

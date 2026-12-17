@@ -1582,7 +1582,7 @@ test('sign-up with the family rollout off: email, business details, three propos
   t.after(() => { Object.assign(config, { siteFamiliesEnabled: previous }); });
   await sql`delete from rate_limits`;
   assert.equal((await call('GET', '/criar', { host: APP })).headers.location, '/criar/1');
-  assert.match((await call('GET', '/criar/1', { host: APP })).text, /Comece pelo seu email \| Marca-me/, 'the platform name comes from config');
+  assert.match((await call('GET', '/criar/1', { host: APP })).text, /Crie o site do seu negócio \| Marca-me/, 'the platform name comes from config');
   assert.equal((await call('GET', '/criar/3', { host: APP })).headers.location, '/criar/1', 'no skipping ahead without a draft');
   assert.equal((await call('GET', '/criar/servicos', { host: APP })).headers.location, '/criar/1');
   assert.equal((await call('GET', '/criar/nada', { host: APP })).status, 404);
@@ -5245,6 +5245,12 @@ test('platform identity: password, Google state and PKCE, verified mailbox, isol
       f = await start('login');
       assert.equal((await finish()).headers.location,'/entrar?erro=google');
     }
+    claims = {};
+    f = await start('signup');
+    const returning = await finish();
+    assert.match(returning.text,/Já tem acesso à Marca-me|You already have access to Marca-me/);
+    assert.match(returning.text,/mare\.localhost[^"]+\/admin\/entrar/);
+    assert.doesNotMatch(returning.text,/code=fake/);
     claims = {hd:null,email:'fixture@gmail.com'};
     f = await start('signup');
     const signup = await finish();
@@ -5272,4 +5278,169 @@ test('platform privacy is available in both languages and separate from salon pr
     for (const path of ['/','/entrar','/criar/1']) assert.match((await call('GET',path,{host})).text,/href="\/privacidade"/);
   }
   assert.doesNotMatch((await call('GET','/privacidade',{host:'localhost'})).text,/account-policy/);
+});
+
+test('forgotten password: same answer for everyone, one link per business, single use; a new password ends other access', async () => {
+  const { createToken, peekToken } = await import('../src/domain/signup.ts');
+  const { hashPassword } = await import('../src/lib/crypto.ts');
+  const email = 'dona@recovery.example';
+  const old = 'a-palavra-antiga';
+  const A = 'mare.localhost', B = 'navalha.localhost';
+  const navalha = await ensureDemo('navalha');
+  const [closed] = await sql<{ id: string }[]>`insert into tenants (slug, name, status) values ('rec-suspenso', 'Suspenso', 'suspended') returning id`;
+  const hash = await hashPassword(old);
+  const user: Record<string, string> = {};
+  for (const t of [tenantId, navalha, closed.id]) {
+    const [u] = await sql<{ id: string }[]>`insert into users (tenant_id, email, name, password_hash) values (${t}, ${email}, 'Dona', ${hash}) returning id`;
+    user[t] = u.id;
+  }
+  await sql`delete from rate_limits`;
+  const mails: string[] = [];
+  const info = log.info;
+  log.info = (msg, f) => { if (msg === 'notification (not sent)' && /palavra-passe\//.test(String(f?.text))) mails.push(String(f?.text)); info(msg, f); };
+  // The email goes out after the answer.
+  const mailed = async (n: number) => {
+    for (let i = 0; i < 100 && mails.length < n; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(mails.length, n);
+    return mails[n - 1];
+  };
+  const ask = (address: string, path = '/recuperar') => call('POST', path, { host: APP, form: { email: address } });
+  const linkFor = (text: string, host: string) => {
+    const m = new RegExp(`http://${host.replace('.', '\\.')}[^/]*(/admin/palavra-passe/[\\w-]+)`).exec(text);
+    assert.ok(m, `the email has a link for ${host}`);
+    return m[1];
+  };
+  const choose = (host: string, path: string, next: string) => call('POST', path, { host, form: { next } });
+  const signedIn = async (host: string, cookie: string) => (await call('GET', '/admin/account', { host, cookie })).status === 200;
+  const tryLogin = async (host: string, password: string) => (await call('POST', '/admin/login', { host, form: { email, password } })).status;
+  const reset = (t: string) => createToken(t, user[t], 'set_password', 900);
+
+  try {
+    // The page, the ways in, and cross-site posts.
+    assert.match((await call('GET', '/recuperar', { host: APP })).text, /Recuperar palavra-passe/);
+    assert.match((await call('GET', '/recuperar?lang=en', { host: APP })).text, /Reset your password/);
+    assert.match((await call('GET', '/admin/login', { host: A })).text, /\/recuperar\?lang=pt/);
+    assert.equal((await call('POST', '/recuperar', { host: APP, form: { email }, headers: { origin: 'https://evil.example' } })).status, 403);
+
+    // Known and unknown addresses get the same answer; only the known one gets an email, without the suspended business.
+    const unknown = await ask('ninguem@recovery.example');
+    const known = await ask(email);
+    assert.equal(known.status, 200);
+    assert.deepEqual([known.status, known.text], [unknown.status, unknown.text]);
+    const mail = await mailed(1);
+    assert.equal(mail.match(/\/admin\/palavra-passe\//g)!.length, 2);
+    assert.equal((await sql`select 1 from login_tokens where tenant_id = ${closed.id}`).length, 0);
+    const [ttl] = await sql<{ ok: boolean }[]>`select bool_and(expires_at between now() + interval '13 minutes' and now() + interval '15 minutes') as ok from login_tokens where user_id = ${user[tenantId]}`;
+    assert.equal(ttl.ok, true);
+    const link = linkFor(mail, A), linkB = linkFor(mail, B);
+
+    // Everything below that belongs to Maré's account ends with the reset; the other business is untouched.
+    const a1 = await login(A, email, old);
+    const b1 = await login(B, email, old);
+    const magic = await createToken(tenantId, user[tenantId], 'magic', 900);
+    const handoff = await createToken(tenantId, user[tenantId], 'login', 900);
+    const verify = await createToken(tenantId, user[tenantId], 'verify', 900);
+    const secondReset = await reset(tenantId);
+    const magicB = await createToken(navalha, user[navalha], 'magic', 900);
+
+    // The wrong business, scanners opening the link and a short password don't use it up.
+    assert.equal((await call('GET', link, { host: B })).status, 404);
+    assert.equal((await choose(B, link, 'uma-palavra-nova')).status, 404);
+    for (let i = 0; i < 2; i++) assert.equal((await call('GET', link, { host: A })).status, 200);
+    assert.equal((await choose(A, link, 'curta')).status, 422);
+    assert.equal(await signedIn(A, a1), true);
+
+    const done = await choose(A, link, 'uma-palavra-nova');
+    assert.equal(done.headers.location, '/admin?ok=password');
+    assert.equal(await signedIn(A, String(done.headers['set-cookie']).split(';')[0]), true);
+    assert.equal((await choose(A, link, 'outra-palavra-nova')).status, 404, 'the link works once');
+    assert.equal(await signedIn(A, a1), false);
+    for (const path of [`/admin/entrar/${magic}`, `/admin/entrar/${handoff}`, `/admin/palavra-passe/${secondReset}`]) assert.equal((await call('GET', path, { host: A })).status, 404);
+    assert.equal(await peekToken(verify, ['verify'], tenantId), 'verify', 'confirming the email still works');
+    assert.equal(await tryLogin(A, old), 401);
+    assert.equal(await tryLogin(A, 'uma-palavra-nova'), 303);
+
+    assert.equal(await signedIn(B, b1), true);
+    assert.equal(await tryLogin(B, old), 303);
+    assert.equal((await call('GET', linkB, { host: B })).status, 200);
+    assert.equal(await peekToken(magicB, ['magic'], navalha), 'magic');
+
+    // An expired link.
+    const late = await reset(tenantId);
+    await sql`update login_tokens set expires_at = now() - interval '1 second' where user_id = ${user[tenantId]} and used_at is null and purpose = 'set_password'`;
+    assert.equal((await call('GET', `/admin/palavra-passe/${late}`, { host: A })).status, 404);
+    assert.equal((await choose(A, `/admin/palavra-passe/${late}`, 'tarde-de-mais-1')).status, 404);
+
+    // Two valid links at the same moment: one password wins, with one session.
+    const pair = [await reset(tenantId), await reset(tenantId)];
+    const race = await Promise.all(pair.map((t, i) => choose(A, `/admin/palavra-passe/${t}`, `corrida-numero-${i}`)));
+    assert.deepEqual(race.map((r) => r.status).sort(), [303, 404]);
+    const won = race.findIndex((r) => r.status === 303);
+    assert.equal((await sql`select 1 from sessions where user_id = ${user[tenantId]}`).length, 1);
+    assert.equal(await tryLogin(A, `corrida-numero-${1 - won}`), 401);
+
+    // Changing it from the account page: this session stays, the others and the unused links end.
+    const here = await login(A, email, `corrida-numero-${won}`);
+    const there = await login(A, email, `corrida-numero-${won}`);
+    const unused = await reset(tenantId);
+    const unusedMagic = await createToken(tenantId, user[tenantId], 'magic', 900);
+    const account = await call('GET', '/admin/account', { host: A, cookie: here });
+    assert.match(account.text, /\/recuperar\?lang=pt/);
+    const _csrf = /name="_csrf" value="([^"]+)"/.exec(account.text)![1];
+    const change = await call('POST', '/admin/account/password', { host: A, cookie: here, form: { _csrf, current: `corrida-numero-${won}`, next: 'mudada-na-conta' } });
+    assert.equal(change.headers.location, '/admin/account?ok=password');
+    assert.equal(await signedIn(A, here), true);
+    assert.equal(await signedIn(A, there), false);
+    assert.equal((await call('GET', `/admin/palavra-passe/${unused}`, { host: A })).status, 404);
+    assert.equal((await call('GET', `/admin/entrar/${unusedMagic}`, { host: A })).status, 404);
+    assert.equal(await tryLogin(A, 'mudada-na-conta'), 303);
+
+    // In English; from the fourth request in an hour the answer is the same and nothing is sent.
+    assert.match((await ask(email, '/recuperar?lang=en')).text, /Check your inbox/);
+    assert.match(await mailed(2), /To choose a new password/);
+    await ask(email);
+    await mailed(3);
+    assert.equal((await ask(email)).text, known.text);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(mails.length, 3);
+  } finally {
+    log.info = info;
+    await sql`delete from users where lower(email) = ${email}`;
+    await sql`delete from tenants where id = ${closed.id}`;
+    await sql`delete from rate_limits`;
+  }
+});
+
+test('existing signup email: only fresh proof offers dashboards, and another site is an explicit choice', async () => {
+  await sql`delete from rate_limits`;
+  const email = 'demo@reservo.pt';
+  const w = wizard();
+  const brief = 'Quero outro estúdio';
+  const from = mailbox.length;
+  const start = await w.post('/criar/1',{email,brief});
+  assert.equal(start.headers.location,'/criar/1');
+  const prompt = await w.get('/criar/1');
+  assert.doesNotMatch(prompt.text,/mare\.localhost|Já tem acesso|\/admin\/entrar/);
+  const old = w.cookie;
+  const ok = await w.post('/criar/1',{action:'verify',code:codeSince(from)});
+  assert.equal(ok.status,200);
+  assert.match(ok.text,/Já tem acesso à Marca-me/);
+  assert.match(ok.text,/Criar outro site/);
+  assert.match(ok.text,/mare\.localhost[^"]+\/admin\/entrar/);
+  assert.equal(ok.headers['referrer-policy'],'origin');
+  assert.match(String(ok.headers['cache-control']),/no-store/);
+  assert.equal(mailbox.length,from+1,'no draft email for an owner wanting to sign in');
+  const replay = await call('POST','/criar/1',{host:APP,cookie:old,form:{action:'verify',code:codeSince(from)}});
+  assert.doesNotMatch(replay.text,/\/admin\/entrar/);
+  const again = await w.post('/criar/1',{action:'verify',code:codeSince(from)});
+  assert.doesNotMatch(again.text,/\/admin\/entrar/);
+  assert.equal((await w.post('/criar/1',{action:'another'})).headers.location,'/criar/2');
+  assert.match(mailbox.at(-1)!.text,/criar\/continuar/);
+  assert.equal((await w.get('/criar/2')).status,200);
+  const { findDraft } = await import('../src/domain/signup.ts');
+  const draft = await findDraft(w.cookie.split('=')[1]);
+  assert.notEqual(draft!.tenant_id,tenantId);
+  assert.equal(draft!.email,email);
+  assert.equal(draft!.data.brief,brief);
+  assert.equal((await call('POST','/criar/1',{host:APP,form:{action:'another'}})).headers.location,'/criar');
 });
