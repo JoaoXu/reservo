@@ -1,0 +1,149 @@
+import { createHash } from 'node:crypto';
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
+import { config } from '../config.ts';
+import { sql } from '../db.ts';
+import { createToken, emailSignInLinks, findDraft, googleDraft, isProved, SIGNUP_COOKIE } from '../domain/signup.ts';
+import { tenantBaseUrl } from '../domain/tenants.ts';
+import { checkSameOrigin, cookie, isSecureRequest, readBody, redirect, type Ctx, type Reply } from '../http/core.ts';
+import { enforceRateLimit, rateLimit } from '../http/guards.ts';
+import { burnPasswordCheck, decryptJson, encryptJson, randomToken, verifyPassword } from '../lib/crypto.ts';
+import { html } from '../lib/html.ts';
+import { tr } from './admin/layout.ts';
+import { platformPage } from './signup.ts';
+
+const enabled = () => !!(config.googleClientId && config.googleClientSecret);
+type Intent = 'signup' | 'login';
+type Flow = { state: string; nonce: string; verifier: string; expires: number; uri: string; intent: Intent; brief: string };
+const keySet = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
+const flowCookie = (ctx: Ctx) => isSecureRequest(ctx.req) ? '__Host-mm-google' : 'mm-google';
+const callback = (ctx: Ctx) => (config.platformDomain === 'localhost' ? 'http://' + ctx.host + ':' + config.port : 'https://' + ctx.host) + '/entrar/google/callback';
+
+export function googleButton(ctx: Ctx, intent: Intent, brief = '') {
+  if (!enabled()) return html``;
+  return html`<form class="google-entry" method="post" action="/entrar/google">
+    <input type="hidden" name="intent" value="${intent}"><input type="hidden" name="brief" value="${brief}">
+    <button class="mc-btn mc-btn-secondary" type="submit"><img src="/static/img/google-signin.png" width="20" height="20" alt="">${tr(ctx.locale,'Continuar com Google','Continue with Google')}</button>
+    <span>${tr(ctx.locale,'ou','or')}</span></form>`;
+}
+
+async function hasWork(ctx: Ctx) {
+  const draft = await findDraft(ctx.cookies[SIGNUP_COOKIE]);
+  return draft && (isProved(draft) || draft.data.business);
+}
+
+export async function googleStart(ctx: Ctx): Promise<Reply> {
+  checkSameOrigin(ctx);
+  if (!enabled()) return redirect('/entrar');
+  await enforceRateLimit('google:' + ctx.ip, 30, 600);
+  const body = await readBody(ctx);
+  const intent = body.intent === 'signup' ? 'signup' : 'login';
+  if (intent === 'signup' && await hasWork(ctx)) return redirect('/criar');
+  const f: Flow = { state: randomToken(), nonce: randomToken(), verifier: randomToken(), expires: Date.now()+600000,
+    uri: callback(ctx), intent, brief: String(body.brief ?? '').slice(0,300) };
+  const params = new URLSearchParams({ client_id: config.googleClientId, redirect_uri: f.uri, response_type: 'code',
+    scope: 'openid email', prompt: 'select_account', state: f.state, nonce: f.nonce,
+    code_challenge_method: 'S256', code_challenge: createHash('sha256').update(f.verifier).digest('base64url') });
+  return { status: 303, body: '', headers: { location: 'https://accounts.google.com/o/oauth2/v2/auth?' + params,
+    'cache-control': 'no-store', 'set-cookie': cookie(flowCookie(ctx), encryptJson(f).toString('base64url'), { secure: isSecureRequest(ctx.req), maxAge: 600 }) } };
+}
+
+// Use Google only as fresh proof of control of a mailbox, never as a permanent email-to-sub mapping.
+export async function googleEmail(token: string, nonce: string, keys: JWTVerifyGetKey = keySet) {
+  const { payload: p } = await jwtVerify(token, keys, { algorithms: ['RS256'], issuer: ['https://accounts.google.com','accounts.google.com'],
+    audience: config.googleClientId, requiredClaims: ['sub','exp','iat','nonce'], maxTokenAge: '10m', clockTolerance: 5 });
+  if (p.nonce !== nonce || p.aud !== config.googleClientId || (p.azp !== undefined && p.azp !== config.googleClientId)
+    || !p.sub || p.email_verified !== true || typeof p.email !== 'string' || p.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email)) return null;
+  const email = p.email.toLowerCase();
+  return email.endsWith('@gmail.com') || (typeof p.hd === 'string' && p.hd.length > 0) ? email : null;
+}
+
+export async function googleCallback(ctx: Ctx): Promise<Reply> {
+  const secure = isSecureRequest(ctx.req);
+  const clear = cookie(flowCookie(ctx), '', { secure, maxAge: 0 });
+  const fail = () => redirect('/entrar?erro=google', 303, { 'set-cookie': clear });
+  if (!enabled()) return fail();
+  let flow: Flow | null;
+  let email: string | null;
+  try {
+    flow = decryptJson<Flow>(Buffer.from(ctx.cookies[flowCookie(ctx)] ?? '', 'base64url'));
+    const code = ctx.query.get('code');
+    if (!flow || !code || !flow.state || flow.state !== ctx.query.get('state') || flow.uri !== callback(ctx) || flow.expires <= Date.now()) return fail();
+    const res = await fetch('https://oauth2.googleapis.com/token', { method:'POST', redirect:'error', signal: AbortSignal.timeout(8000),
+      body: new URLSearchParams({ client_id: config.googleClientId, client_secret: config.googleClientSecret, redirect_uri: flow.uri,
+        grant_type:'authorization_code', code, code_verifier:flow.verifier }) });
+    if (!res.ok) return fail();
+    email = await googleEmail((await res.json() as { id_token: string }).id_token, flow.nonce);
+  } catch { return fail(); }
+  if (!email) return fail();
+  if (flow.intent === 'signup') {
+    if (await hasWork(ctx)) return redirect('/criar',303,{'set-cookie':clear});
+    await enforceRateLimit('signup-new:' + ctx.ip, 20, 3600);
+    const token = await googleDraft(ctx.ip, email, flow.brief, ctx.locale);
+    return redirect('/criar/2',303,{'set-cookie':[clear,cookie(SIGNUP_COOKIE,token,{secure,maxAge:7*86400})]});
+  }
+  return enter(ctx, email, undefined, clear);
+}
+
+export function signInPage(ctx: Ctx, sent = false, invalid = false): Reply {
+  const l = ctx.locale;
+  const password = invalid || ctx.query.get('modo') === 'password';
+  const label = tr(l,'Entrar no painel','Sign in to your dashboard');
+  return platformPage(ctx, { title: label, wizard:true, noindex:true, nav:html``, status:invalid ? 401 : 200,
+    body:html`<section class="account-entry">
+      <h1 class="mc-h1">${sent ? tr(l,'Veja o seu email','Check your inbox') : label}</h1>
+      ${sent ? html`<p>${tr(l,'Se o email estiver associado a um negócio, enviámos um link para entrar. É válido durante 30 minutos e só pode ser usado uma vez.','If this email belongs to a business, we sent a sign-in link. It works once and expires in 30 minutes.')}</p>
+        <a href="/entrar">${tr(l,'Voltar a entrar','Back to sign in')}</a>` : html`
+      ${ctx.query.get('erro') === 'google' ? html`<p role="alert">${tr(l,'Não foi possível confirmar a conta Google. Tente outra vez ou use o email.','We couldn’t verify your Google account. Try again or use email.')}</p>` : ''}
+      ${googleButton(ctx,'login')}
+      <form class="form" method="post" action="/entrar">
+        ${invalid ? html`<p role="alert" class="flash flash-error">${tr(l,'Não foi possível entrar. Verifique os dados ou peça um link por email.','Couldn’t sign in. Check your details or request an email link.')}</p>` : ''}
+        <label>Email<input name="email" type="email" required maxlength="254" autocomplete="username"></label>
+        <p class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></p>
+        ${password ? html`<label>${tr(l,'Palavra-passe','Password')}<input type="password" name="password" required autocomplete="current-password" maxlength="200"></label>` :
+          html`<p>${tr(l,'Receba um link para entrar sem palavra-passe.','We’ll email you a link to sign in without a password.')}</p>`}
+        <button class="mc-btn" type="submit">${password ? tr(l,'Entrar','Sign in') : tr(l,'Enviar link de acesso','Email me a sign-in link')}</button>
+      </form>
+      <a href="${password ? '/entrar' : '/entrar?modo=password'}">${password ? tr(l,'Entrar com um link por email','Sign in with an email link') : tr(l,'Já tenho palavra-passe','Sign in with a password')}</a>`}
+      <footer>${tr(l,'Ainda não tem site?', 'New to Marca-me?')} <a href="/criar">${tr(l,'Criar o meu site','Create my site')}</a></footer>
+    </section>` });
+}
+
+export async function signInSubmit(ctx: Ctx): Promise<Reply> {
+  checkSameOrigin(ctx);
+  const body = await readBody(ctx);
+  const email = String(body.email ?? '').trim().toLowerCase();
+  const valid = !body.website && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  if (body.password !== undefined) {
+    const password = String(body.password);
+    if (!valid || !password || password.length > 200) return signInPage(ctx,false,true);
+    await enforceRateLimit('login-ip:' + ctx.ip,20,900);
+    await enforceRateLimit('platform-login:' + email,8,900);
+    return enter(ctx,email,password);
+  }
+  if (valid && await rateLimit('entrar-ip:' + ctx.ip,10,3600) && await rateLimit('entrar:' + email,3,3600)) await emailSignInLinks(email);
+  return signInPage(ctx,true);
+}
+
+async function enter(ctx: Ctx, email: string, password?: string, clear?: string): Promise<Reply> {
+  const l = ctx.locale;
+  const users = await sql<{id:string;tenant_id:string;slug:string;name:string;password_hash:string;password_set:boolean}[]>`
+    select u.id,u.tenant_id,t.slug,t.name,u.password_hash,u.password_set from users u join tenants t on t.id=u.tenant_id
+    where lower(u.email)=${email} and t.status <> 'suspended' order by t.name limit ${password ? 2 : 50}`;
+  if (password) {
+    // Passwords are tenant-specific. Never let a password for one tenant open another.
+    const user = users.length === 1 && users[0].password_set ? users[0] : null;
+    if (user) await enforceRateLimit('login:' + user.tenant_id + ':' + email,8,900);
+    if (!(user ? await verifyPassword(password,user.password_hash) : (await burnPasswordCheck(password),false))) return signInPage(ctx,false,true);
+  }
+  const links = await Promise.all(users.map(async u => {
+    const token = await createToken(u.tenant_id,u.id,'login',120);
+    const base = tenantBaseUrl({slug:u.slug,primary_domain:null});
+    return html`<a class="mc-btn" href="${base}/admin/entrar/${token}">${u.name} →</a>`;
+  }));
+  const title = users.length ? tr(l,'Abrir o painel','Open dashboard') : tr(l,'Ainda não há nenhum negócio','No business found');
+  return platformPage(ctx,{title,wizard:true,noindex:true,languageSwitch:html``,nav:html``,
+    headers:{'referrer-policy':'no-referrer',...(clear ? {'set-cookie':clear} : {})},
+    body:html`<section class="account-entry"><h1 class="mc-h1">${title}</h1>
+    ${users.length ? links : html`<p>${tr(l,'Ainda não publicou um site com este email. Se tem um rascunho, use o link que recebeu por email.','There’s no published site for this email yet. To resume a draft, use the link in your inbox.')}</p><a class="mc-btn" href="/criar">${tr(l,'Criar o meu site','Create my site')}</a>`}
+    <a href="/entrar">${tr(l,'Usar outra conta','Use a different account')}</a></section>`});
+}

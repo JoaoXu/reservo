@@ -38,6 +38,8 @@ function fiscalSequences() {
 }
 
 export const config = {
+  googleClientId: optional('GOOGLE_CLIENT_ID'),
+  googleClientSecret: optional('GOOGLE_CLIENT_SECRET'),
   env: nodeEnv,
   isProd,
   // AI website generation and editing (OpenAI, src/ai). Off unless switched on

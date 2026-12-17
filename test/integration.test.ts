@@ -24,6 +24,7 @@ const { DEMO_FILE, seedDemoFile } = await import('../scripts/seed-demo.ts');
 // Client files refer to their photos relative to their own folder.
 const CLIENTS_DIR = (await import('node:path')).dirname(DEMO_FILE);
 const { readFile } = await import('node:fs/promises');
+const { log } = await import('../src/lib/log.ts');
 const { request } = await import('node:http');
 const { makePng, makeJpeg } = await import('./helpers/images.ts');
 
@@ -1242,14 +1243,32 @@ test('every section type and variant renders in every theme: no inline styles, b
 });
 
 const APP = 'app.localhost';
+/** Platform emails, as the development provider «sends» them. */
+const mailbox: { subject: string; text: string }[] = [];
+const logInfo = log.info;
+log.info = (msg, f) => { if (msg === 'email (not sent)') mailbox.push({ subject: String(f?.subject), text: String(f?.text) }); logInfo(msg, f); };
+/** The last sign-up code emailed since `from`: alone on its line. */
+const codeSince = (from: number): string => {
+  const code = mailbox.slice(from).map((m) => /^\d{6}$/m.exec(m.text)?.[0]).filter(Boolean).at(-1);
+  assert.ok(code, 'a code was emailed');
+  return code;
+};
+
 /** A browser going through the sign-up wizard on the platform host, keeping its cookie. */
 function wizard() {
   let cookie = '';
   const port = new URL(base).port;
   const keep = (r: Res) => { const c = String(r.headers['set-cookie'] ?? ''); if (c.startsWith('signup=')) cookie = c.split(';')[0]; return r; };
+  const post = async (path: string, form: Record<string, string>) => keep(await call('POST', path, { host: APP, cookie, form }));
   return {
     get: async (path: string) => keep(await call('GET', path, { host: APP, cookie })),
-    post: async (path: string, form: Record<string, string>) => keep(await call('POST', path, { host: APP, cookie, form })),
+    post,
+    /** The first step as a person does it: asks for a code, reads it in the email and types it. */
+    proveEmail: async (form: Record<string, string>) => {
+      const from = mailbox.length;
+      assert.equal((await post('/criar/1', form)).headers.location, '/criar/1');
+      return post('/criar/1', { action: 'verify', code: codeSince(from) });
+    },
     /** Steps 3 and 4 are multipart (they can carry photos). */
     multi: async (path: string, form: Record<string, string>, files: { field: string; data: Buffer }[] = []) => {
       const m = multipart([...Object.entries(form).map(([name, value]) => ({ name, value })), ...files.map((f) => ({ name: f.field, file: { filename: 'foto.png', data: f.data, type: 'image/png' } }))]);
@@ -1269,6 +1288,145 @@ async function publishForm(w: ReturnType<typeof wizard>, slug: string): Promise<
   return { slug, terms: 'on', dpa: 'on', ...(reviewed ? { reviewed } : {}) };
 }
 
+test('sign-up: the email is confirmed with a one-time code before the second step, and again whenever it changes', async () => {
+  await sql`delete from rate_limits`;
+  const { confirmEmailCode, findDraft, googleDraft, publishDraft, saveDraftStep, sendEmailCode, SignupError } = await import('../src/domain/signup.ts');
+  const { createHash } = await import('node:crypto');
+  const tokenOf = (w: ReturnType<typeof wizard>) => w.cookie.slice('signup='.length);
+  const other = (code: string) => (code === '000000' ? '111111' : '000000');
+  const verify = (w: ReturnType<typeof wizard>, code: string) => w.post('/criar/1', { action: 'verify', code });
+  const isCode = (code: string) => (e: unknown) => e instanceof SignupError && e.code === code;
+
+  // 1. Asking: a code and nothing else by email, and no way past the first step.
+  const w = wizard();
+  let from = mailbox.length;
+  const brief = 'Um espaço calmo em Coimbra.';
+  assert.equal((await w.post('/criar/1', { email: 'Enganado@Signup.example', brief })).headers.location, '/criar/1');
+  const wrongAddress = codeSince(from);
+  assert.equal(mailbox.length, from + 1);
+  assert.doesNotMatch(mailbox.at(-1)!.subject, /\d{6}/, 'subjects are logged');
+  assert.doesNotMatch(mailbox.at(-1)!.text, /continuar\//, 'no resume link before the email is confirmed');
+  const page = (await w.get('/criar/1')).text;
+  assert.match(page, /Enviámos um código para <strong>enganado@signup\.example<\/strong>/);
+  assert.match(page, /name="code"[^>]*autocomplete="one-time-code"/);
+  assert.match((await call('GET', '/criar/1', { host: APP, cookie: `${w.cookie}; lang=en` })).text, /We sent a code to[\s\S]*6-digit code/);
+  assert.equal((await w.get('/criar/2')).headers.location, '/criar/1');
+  assert.equal((await w.post('/criar/2', businessForm('unhas', 'Sem Email'))).headers.location, '/criar');
+  assert.equal((await w.get('/criar/previa')).headers.location, '/criar');
+  assert.equal((await wizard().get(`/criar/continuar/${tokenOf(w)}`)).status, 404, 'its token is not a resume link yet');
+  const [row] = await sql<{ id: string; code_hash: string }[]>`select id, code_hash from signup_drafts where code_email = 'enganado@signup.example'`;
+  assert.notEqual(row.code_hash, createHash('sha256').update(wrongAddress).digest('hex'), 'not a plain hash of six digits');
+
+  // 2. Correcting the address needs no wait, and the code sent to the wrong one is dead.
+  assert.match((await w.get('/criar/1?alterar=1')).text, /name="email" type="email" value="enganado@signup\.example"/);
+  from = mailbox.length;
+  await w.post('/criar/1', { email: 'certo@signup.example' });
+  let code = codeSince(from);
+  if (wrongAddress !== code) assert.equal((await verify(w, wrongAddress)).status, 422);
+
+  // 3. Asking again: not within a minute; then the new code replaces the old one.
+  from = mailbox.length;
+  assert.equal((await w.post('/criar/1', { action: 'resend' })).headers.location, '/criar/1?codigo=espera');
+  assert.equal((await w.post('/criar/1', { email: 'certo@signup.example' })).headers.location, '/criar/1?codigo=espera');
+  assert.equal(mailbox.length, from, 'nothing sent while waiting');
+  await sql`update signup_drafts set code_sent_at = now() - interval '61 seconds' where id = ${row.id}`;
+  assert.equal((await w.post('/criar/1', { action: 'resend' })).headers.location, '/criar/1?codigo=novo');
+  const before = code;
+  code = codeSince(from);
+  if (before !== code) assert.equal((await verify(w, before)).status, 422);
+
+  // 4. Five tries, counted even when they arrive together; then not even the right code works.
+  await sql`update signup_drafts set code_attempts = 0 where id = ${row.id}`;
+  const tries = await Promise.all(Array.from({ length: 9 }, () => confirmEmailCode(tokenOf(w), other(code))));
+  assert.equal(tries.filter((r) => !r.ok && r.reason === 'wrong').length, 4);
+  const [{ code_attempts }] = await sql<{ code_attempts: number }[]>`select code_attempts from signup_drafts where id = ${row.id}`;
+  assert.equal(code_attempts, 5);
+  const locked = await verify(w, code);
+  assert.equal(locked.status, 422);
+  assert.match(locked.text, /Demasiadas tentativas/);
+
+  // 5. An expired code.
+  await sql`update signup_drafts set code_attempts = 0, code_expires_at = now() - interval '1 second' where id = ${row.id}`;
+  assert.match((await verify(w, code)).text, /Este código expirou/);
+  await sql`update signup_drafts set code_expires_at = now() + interval '5 minutes' where id = ${row.id}`;
+  assert.match((await verify(w, '12')).text, /Escreva os 6 números/);
+
+  // 6. The right one, typed with a space: once. The cookie changes, the text is kept and the resume link goes out now.
+  const oldToken = tokenOf(w), stranger = wizard();
+  from = mailbox.length;
+  assert.equal((await verify(w, `${code.slice(0, 3)} ${code.slice(3)}`)).headers.location, '/criar/2');
+  assert.notEqual(tokenOf(w), oldToken);
+  assert.equal(await findDraft(oldToken), null, 'the token from before the proof is dead');
+  assert.equal((await stranger.get(`/criar/continuar/${oldToken}`)).status, 404);
+  assert.ok(mailbox.slice(from).some((m) => m.text.includes(`/criar/continuar/${tokenOf(w)}`)), 'the resume link carries the new token');
+  const proved = (await findDraft(tokenOf(w)))!;
+  assert.equal(proved.id, row.id);
+  assert.deepEqual([proved.email, !!proved.email_verified_at, proved.step, proved.data.brief, proved.code_hash], ['certo@signup.example', true, 2, brief, null]);
+  assert.equal((await confirmEmailCode(oldToken, code)).ok, false, 'a replay with the old cookie');
+  assert.equal((await confirmEmailCode(tokenOf(w), code)).ok, false, 'and with the new one');
+  assert.equal((await verify(w, code)).headers.location, '/criar/2', 'going back and sending it again changes nothing');
+
+  // 7. Changing a confirmed email: the old one stays, everywhere, until the new one is confirmed.
+  await w.post('/criar/2', businessForm('unhas', 'Troca Email'));
+  await w.post('/criar/3', formValues((await w.get('/criar/3')).text, '/criar/3'));
+  const copy = (await findDraft(tokenOf(w)))!;
+  from = mailbox.length;
+  assert.equal((await w.post('/criar/1', { email: 'novo@signup.example' })).headers.location, '/criar/1');
+  let now = (await findDraft(tokenOf(w)))!;
+  assert.deepEqual([now.email, now.data.business!.owner_email, now.step], ['certo@signup.example', 'certo@signup.example', 4], 'the work is all still there');
+  assert.match((await w.get('/criar/1')).text, /Manter certo@signup\.example/);
+  const firstToken = tokenOf(w);
+  assert.equal((await verify(w, codeSince(from))).headers.location, '/criar/4');
+  assert.equal(await findDraft(firstToken), null, 'the link sent to the earlier address no longer opens it');
+  now = (await findDraft(tokenOf(w)))!;
+  assert.deepEqual([now.email, now.data.business!.owner_email], ['novo@signup.example', 'novo@signup.example']);
+  // A save from a page opened before the change can't bring the old address back; nor can publishing from that copy.
+  await saveDraftStep(copy, { business: { ...now.data.business!, owner_email: 'certo@signup.example' } }, 4);
+  now = (await findDraft(tokenOf(w)))!;
+  assert.deepEqual([now.email, now.data.business!.owner_email], ['novo@signup.example', 'novo@signup.example']);
+  const ready = { ...now, data: { ...now.data, slug: 'troca-email', checked: ['servicos', 'equipa'] as ('servicos' | 'equipa')[] } };
+  await assert.rejects(publishDraft(ready), isCode('changed'), 'not what the draft holds');
+  await sql`update signup_drafts set data = ${sql.json(ready.data as never)} where id = ${row.id}`;
+  await assert.rejects(publishDraft({ ...ready, data: { ...ready.data, business: { ...ready.data.business!, owner_email: 'certo@signup.example' } } }), isCode('changed'));
+  // A change that is given up leaves the confirmed email in place.
+  await w.post('/criar/1', { email: 'talvez@signup.example' });
+  assert.equal((await w.post('/criar/1', { action: 'cancel' })).headers.location, '/criar/4');
+  assert.equal((await w.get('/criar/1?x=1')).text.includes('value="novo@signup.example"'), true);
+
+  // 8. A finished draft whose email was never confirmed (from before codes existed) goes no further, in the pages or the transaction.
+  await sql`update signup_drafts set email_verified_at = null where id = ${row.id}`;
+  for (const path of ['/criar', '/criar/4', '/criar/publicar']) assert.equal((await w.get(path)).headers.location, '/criar/1', path);
+  assert.equal((await w.post('/criar/publicar', { slug: 'troca-email', terms: 'on', dpa: 'on', assisted_by: 'ops@localhost' })).headers.location, '/criar');
+  await assert.rejects(publishDraft(ready), isCode('unverified'));
+  await assert.rejects(publishDraft({ ...ready, assisted_by: 'ops@localhost' }), isCode('unverified'), 'nobody makes themselves assisted');
+  assert.equal((await sql`select 1 from tenants where slug = 'troca-email'`).length, 0);
+  assert.equal((await stranger.get(`/criar/continuar/${tokenOf(w)}`)).headers.location, '/criar/1', 'its old link brings it back, to confirm the email');
+  from = mailbox.length;
+  await w.post('/criar/1', { email: 'novo@signup.example' });
+  assert.equal((await verify(w, codeSince(from))).headers.location, '/criar/4', 'and then everything is still there');
+  // Published at the same moment from two windows: one business, and the draft is gone.
+  const final = (await findDraft(tokenOf(w)))!;
+  const both = await Promise.allSettled([publishDraft(final), publishDraft(final)]);
+  assert.equal(both.filter((r) => r.status === 'fulfilled').length, 1);
+  assert.equal((await sql`select 1 from tenants where slug = 'troca-email' and email_verified_at is not null`).length, 1);
+  assert.equal(await findDraft(tokenOf(w)), null);
+
+  // 9. One address gets five codes an hour, however many drafts ask.
+  for (let i = 0; i < 5; i++) assert.equal((await wizard().post('/criar/1', { email: 'alvo@signup.example' })).status, 303);
+  from = mailbox.length;
+  const refused = await wizard().post('/criar/1', { email: 'alvo@signup.example' });
+  assert.equal(refused.status, 429);
+  assert.match(refused.text, /Já pediu vários códigos/);
+  assert.equal(mailbox.length, from);
+
+  // 10. Google has confirmed the address already: a new draft, on the second step.
+  const google = await googleDraft('10.0.0.8', 'Google@Signup.example', ' Olá ', 'en');
+  const g = (await findDraft(google))!;
+  assert.deepEqual([g.email, !!g.email_verified_at, g.step, g.data.brief, g.data.briefLocale, g.assisted_by], ['google@signup.example', true, 2, 'Olá', 'en', null]);
+  assert.ok(mailbox.at(-1)!.text.includes(`/criar/continuar/${google}`));
+  assert.equal(await sendEmailCode('x'.repeat(43), 'a@signup.example', 'pt'), 'gone');
+});
+
 test('sign-up safety: the sign-in email stays private, and suggested services and hours need confirming before publishing', async () => {
   await sql`delete from rate_limits`;
   const { findDraft, publishDraft, SignupError } = await import('../src/domain/signup.ts');
@@ -1280,7 +1438,7 @@ test('sign-up safety: the sign-in email stays private, and suggested services an
   // 1. The default path: nothing reviewed, no public email.
   const w = wizard();
   const login = 'privado-login@signup.example';
-  await w.post('/criar/1', { email: login });
+  await w.proveEmail({ email: login });
   const step2 = (await w.get('/criar/2')).text;
   assert.match(step2, /Email público para os clientes \(opcional\)<input name="public_email" value="" type="email"[^>]*autocomplete="off"/, 'empty, and never filled in with the sign-in email');
   assert.ok(!step2.includes(login));
@@ -1339,7 +1497,7 @@ test('sign-up safety: the sign-in email stays private, and suggested services an
 
   // 2. Opting in: checked, kept in the draft, shown on the site. Reviewing each page leaves nothing to confirm.
   const o = wizard();
-  await o.post('/criar/1', { email: 'dona@signup.example' });
+  await o.proveEmail({ email: 'dona@signup.example' });
   const bad = await o.post('/criar/2', { ...businessForm('massagem', 'Casa Aberta'), public_email: 'ola@casa' });
   assert.equal(bad.status, 422);
   assert.match(bad.text, /Escreva um email válido/);
@@ -1374,7 +1532,7 @@ test('sign-up: a manual family proposal previews and publishes its own business 
   const brief = 'Um salão para caracóis em Coimbra.';
   const emailStep = await w.post('/criar/inicio', { brief });
   assert.equal(formValues(emailStep.text, '/criar/1').brief, brief);
-  await w.post('/criar/1', { email: 'family@signup.example', brief });
+  await w.proveEmail({ email: 'family@signup.example', brief });
   await w.post('/criar/2', { ...businessForm('cabeleireiro', 'Estúdio Família'), brief });
   // Returning drafts created by the original wizard also get the new gallery.
   const { findDraft } = await import('../src/domain/signup.ts');
@@ -1444,7 +1602,7 @@ test('sign-up with the family rollout off: email, business details, three propos
     assert.equal((await w.post('/criar/1', { email: 'bot@x.example', website: 'spam' })).status, 303);
     assert.equal(w.cookie, '', 'no draft for a bot');
     assert.equal((await w.post('/criar/1', { email: 'nope' })).status, 422);
-    assert.equal((await w.post('/criar/1', { email: `${trade}@signup.example` })).headers.location, '/criar/2');
+    assert.equal((await w.proveEmail({ email: `${trade}@signup.example` })).headers.location, '/criar/2');
     assert.ok(w.cookie, 'the draft lives behind an HttpOnly cookie');
     assert.equal((await w.get('/criar')).headers.location, '/criar/2', 'a refresh, or coming back later, resumes');
 
@@ -1513,7 +1671,8 @@ test('sign-up with the family rollout off: email, business details, three propos
 
     const [t] = await sql<{ id: string; business_type: string; status: string; created_via: string; email_verified_at: Date | null; terms_version: string; dpa_version: string; terms_accepted_at: Date; payment_mode: string; content: { address?: string; mobile?: boolean; address_private?: boolean; city?: string; email?: string }; site: { schema: number; design: { direction: string }; pages: { sections: { type: string; data: Record<string, unknown> }[] }[] } }[]>`
       select id, business_type, status, created_via, email_verified_at, terms_version, dpa_version, terms_accepted_at, payment_mode, content, site from tenants where slug = ${slug}`;
-    assert.deepEqual([t.business_type, t.status, t.created_via, t.email_verified_at, t.payment_mode], [want.type, 'trial', 'self', null, 'none']);
+    assert.deepEqual([t.business_type, t.status, t.created_via, !!t.email_verified_at, t.payment_mode], [want.type, 'trial', 'self', true, 'none']);
+    assert.equal((await sql`select 1 from login_tokens where tenant_id = ${t.id} and purpose = 'verify'`).length, 0, 'the email was confirmed already: no second confirmation');
     assert.ok(t.terms_version.startsWith('termos-') && t.dpa_version.startsWith('dpa-') && t.terms_accepted_at, 'the accepted documents are recorded');
     assert.ok(!t.content.email, 'the email from the first step is private');
     assert.deepEqual([t.content.address ?? null, t.content.mobile ?? false, t.content.address_private ?? false, t.content.city],
@@ -1533,7 +1692,7 @@ test('sign-up with the family rollout off: email, business details, three propos
     assert.deepEqual(m, { tenant_id: t.id, draft_id: null }, 'the sign-up photo now belongs to the business');
     const site = await call('GET', '/', { host: `${slug}.localhost` });
     assert.equal(site.status, 200);
-    assert.match(site.text, /<meta name="robots" content="noindex">/, 'not indexed until the email is confirmed');
+    assert.doesNotMatch(site.text, /name="robots"/, 'the email is confirmed, so it can be indexed at once');
     if (mobile) assert.match(site.text, /Atendemos ao domicílio em Coimbra\./, 'no address: the site says it visits customers');
     else if (home) {
       assert.doesNotMatch(site.text, /Rua Direita|3000-001|streetAddress/, 'a home address is never on the public site');
@@ -1548,7 +1707,6 @@ test('sign-up with the family rollout off: email, business details, three propos
     const owner = String(signIn.headers['set-cookie']).split(';')[0];
     const agenda = (await call('GET', '/admin', { host: `${slug}.localhost`, cookie: owner })).text;
     assert.match(agenda, /Primeiros passos/);
-    assert.match(agenda, /Confirmar o seu email/);
     assert.equal((await call('GET', path, { host: `${slug}.localhost` })).status, 404, 'used up');
     // The welcome email also signs in (7 days, once): a 'magic' link was made for the owner.
     const [magic] = await sql<{ n: number }[]>`select count(*)::int as n from login_tokens where tenant_id = ${t.id} and purpose = 'magic' and expires_at > now() + interval '6 days'`;
@@ -1560,7 +1718,7 @@ test('sign-up: publishing with the trade’s default services untouched works fo
   await sql`delete from rate_limits`;
   for (const trade of ['massagem', 'unhas', 'barbearia', 'cabeleireiro', 'depilacao', 'rosto']) {
     const w = wizard();
-    await w.post('/criar/1', { email: `defaults-${trade}@signup.example` });
+    await w.proveEmail({ email: `defaults-${trade}@signup.example` });
     await w.post('/criar/2', businessForm(trade, `Defaults ${trade}`));
     const props = await w.get('/criar/3');
     assert.equal((await w.post('/criar/3', formValues(props.text, '/criar/3'))).status, 303);
@@ -1574,7 +1732,7 @@ test('sign-up: publishing with the trade’s default services untouched works fo
 test('sign-up: the emailed link carries the draft into another browser (started inside Instagram, finished in Safari)', async () => {
   await sql`delete from rate_limits`;
   const inApp = wizard();
-  await inApp.post('/criar/1', { email: 'instagram@signup.example' });
+  await inApp.proveEmail({ email: 'instagram@signup.example' });
   assert.equal((await inApp.post('/criar/2', businessForm('unhas', 'Unhas da Joana'))).headers.location, '/criar/3');
   const token = inApp.cookie.split('=')[1];
 
@@ -1606,8 +1764,11 @@ test('sign-up: addresses, limits, email confirmation, sign-in links, assisted si
   assert.equal(await check('teste-barbearia'), 'taken');
   assert.equal(await check('Má-Ideia'), 'invalid');
 
-  // Email confirmation: once; it lets the site be indexed.
+  // Email confirmation by link (assisted sign-ups, and businesses from before codes existed): once; it lets the site be indexed.
   const [t] = await sql<{ id: string; owner: string }[]>`select t.id, u.id as owner from tenants t join users u on u.tenant_id = t.id where t.slug = 'teste-unhas'`;
+  await sql`update tenants set email_verified_at = null where id = ${t.id}`;
+  invalidateTenantCache();
+  assert.match((await call('GET', '/', { host: 'teste-unhas.localhost' })).text, /<meta name="robots" content="noindex">/, 'not indexed until the email is confirmed');
   const token = await createToken(t.id, t.owner, 'verify', 3600);
   assert.match((await call('GET', `/verificar/${token}`, { host: APP })).text, /Email confirmado/);
   assert.equal((await call('GET', `/verificar/${token}`, { host: APP })).status, 404);
@@ -1639,21 +1800,27 @@ test('sign-up: addresses, limits, email confirmation, sign-in links, assisted si
       team: { people: [{ name: 'Ana', photo: '', services: 'all' }], hours: { 2: [540, 1140] }, lunch: false },
       look: { theme: 'dark', palette: 'carvao', logo: '', cover: '', photos: [] }, slug, checked: ['servicos', 'equipa'],
     };
+    draft.email = 'limite@signup.example';
+    await sql`update signup_drafts set email = ${draft.email}, email_verified_at = now(), step = 4, data = ${sql.json(draft.data as never)} where id = ${draft.id}`;
     return { draft, publish: () => publishDraft(draft) };
   };
   for (const n of [1, 2, 3]) await (await limited(`limite-${n}`)).publish();
   await assert.rejects((await limited('limite-4')).publish(), /limit/);
+  // These stand for businesses from before codes existed, whose owner never confirmed the email.
+  await sql`update tenants set email_verified_at = null where slug in ('limite-1', 'limite-2')`;
 
   // Assisted: no sign-in link; the owner is emailed a link to choose a password.
   const assisted = await limited('assistido');
-  await sql`update signup_drafts set assisted_by = 'fundador' where id = ${assisted.draft.id}`;
   assisted.draft.assisted_by = 'fundador';
+  await assert.rejects(assisted.publish(), /unverified/, 'only the draft’s own row says it is assisted');
+  await sql`update signup_drafts set assisted_by = 'fundador', email_verified_at = null where id = ${assisted.draft.id}`;
   const r = await assisted.publish();
   assert.equal(r.loginUrl, null);
   const [a] = await sql<{ id: string; created_via: string; owner: string; password_set: boolean }[]>`
     select t.id, t.created_via, u.id as owner, u.password_set from tenants t join users u on u.tenant_id = t.id where t.slug = 'assistido'`;
   assert.deepEqual([a.created_via, a.password_set], ['assisted', false]);
   assert.equal((await sql`select 1 from login_tokens where tenant_id = ${a.id} and purpose = 'set_password'`).length, 1);
+  assert.equal((await sql`select 1 from tenants t join login_tokens k on k.tenant_id = t.id and k.purpose = 'verify' where t.id = ${a.id} and t.email_verified_at is null`).length, 1, 'an assisted owner still confirms the email');
   const choose = await createToken(a.id, a.owner, 'set_password', 600);
   assert.match((await call('GET', `/admin/palavra-passe/${choose}`, { host: 'assistido.localhost' })).text, /Escolher palavra-passe/);
   assert.equal((await call('POST', `/admin/palavra-passe/${choose}`, { host: 'assistido.localhost', form: { next: 'curta' } })).status, 422);
@@ -1685,14 +1852,20 @@ test('sign-up: addresses, limits, email confirmation, sign-in links, assisted si
 
 test('platform home page: demos, prices, contact form saved for /ops', async () => {
   await sql`delete from rate_limits`;
-  const { PLANS } = await import('../src/domain/plans.ts');
+  // The homepage must also be testable without running the themes test first.
+  for (const slug of ['navalha', 'esmalte']) {
+    if (!(await sql`select 1 from tenants where slug=${slug}`).length) {
+      await seedDemoFile(DEMO_FILE.replace('mare.json', slug + '.json'));
+    }
+  }
+  const { PLAN } = await import('../src/domain/plans.ts');
   const r = await call('GET', '/', { host: APP });
   assert.equal(r.status, 200);
   assert.match(String(r.headers['content-security-policy']), /script-src 'self'/);
   assert.match(r.text, /href="\/criar"/);
   for (const demo of ['Navalha', 'Esmalte', 'Maré']) assert.match(r.text, new RegExp(`<strong>${demo}</strong>`));
   assert.match(r.text, /barbearia no Porto/, 'Porto takes an article');
-  for (const p of PLANS) assert.match(r.text, new RegExp(`${p.price_cents / 100}\\s€`));
+  assert.match(r.text, new RegExp(`${PLAN.price_cents / 100}\\s€`));
   assert.doesNotMatch(r.text, /name="robots"/, 'the home page is indexed');
   const english = (await call('GET', '/?lang=en', { host: 'www.localhost' })).text;
   assert.match(english, /Create my site/);
@@ -1879,6 +2052,9 @@ test('ops: founder setup and sign-in with a code, the business list, suspend/rea
   assert.equal(started.headers.location, '/criar/1');
   const signupCookie = String(started.headers['set-cookie']).split(';')[0];
   assert.match((await call('GET', '/criar/1', { host: APP, cookie: signupCookie })).text, /Criação assistida por ops@localhost/);
+  const mailed = mailbox.length;
+  assert.equal((await call('POST', '/criar/1', { host: APP, cookie: signupCookie, form: { email: 'com-fundador@signup.example' } })).headers.location, '/criar/2', 'no code: the founder is there');
+  assert.equal(mailbox.length, mailed);
 
   assert.equal((await ops('/ops/sair')).headers.location, '/ops/entrar');
   assert.equal((await call('GET', '/ops', { host: APP, cookie })).headers.location, '/ops/entrar');
@@ -3452,7 +3628,7 @@ test('sign-up AI: off by default; with it on, proposals for the draft only, prev
   });
   const start = async (trade = 'cabeleireiro', name = 'Estúdio IA') => {
     const w = wizard();
-    await w.post('/criar/1', { email: `ia-${Math.random().toString(36).slice(2, 8)}@signup.example`, brief: 'Quero um salão calmo.' });
+    await w.proveEmail({ email: `ia-${Math.random().toString(36).slice(2, 8)}@signup.example`, brief: 'Quero um salão calmo.' });
     await w.post('/criar/2', { ...businessForm(trade, name), brief: 'Quero um salão calmo.' });
     return w;
   };
@@ -3481,7 +3657,7 @@ test('sign-up AI: off by default; with it on, proposals for the draft only, prev
   assert.equal([...on.matchAll(/class="creator-option /g)].length, FAMILIES.length);
   assert.match(on, /data-ai-signup/); assert.match(on, /signup-ai\.js/);
   assert.match(on, /Os campos de contacto, morada e preços e os ficheiros das fotografias ficam de fora/);
-  const fresh = wizard(); await fresh.post('/criar/1', { email: 'early@signup.example' });
+  const fresh = wizard(); await fresh.proveEmail({ email: 'early@signup.example' });
   assert.equal((await fresh.post('/criar/ia/gerar', { request_id: 'early-0000001' })).status, 404);
 
   // 3. Ask. What the model is sent, and what it is not.
@@ -3580,7 +3756,7 @@ test('sign-up AI: results go stale when the details change; a draft sees only it
       gates.push((v) => { clearTimeout(t); resolve({ json: v, inputTokens: 1000, outputTokens: 500 }); });
     });
   } });
-  const start = async (name: string) => { const w = wizard(); await w.post('/criar/1', { email: `s-${Math.random().toString(36).slice(2, 8)}@signup.example` }); await w.post('/criar/2', businessForm('cabeleireiro', name)); return w; };
+  const start = async (name: string) => { const w = wizard(); await w.proveEmail({ email: `s-${Math.random().toString(36).slice(2, 8)}@signup.example` }); await w.post('/criar/2', businessForm('cabeleireiro', name)); return w; };
 
   // Stale: asked, then a detail changes. The result is shown as out of date and cannot be chosen.
   const a = await start('Estúdio Alfa'), b = await start('Estúdio Beta');
@@ -3738,7 +3914,7 @@ test('sign-up AI: choosing is atomic with the draft’s current details, and dra
   const answer = () => ({ content: { headline_pt: 'Calma em Coimbra', headline_en: 'Calm in Coimbra', intro_pt: 'Um espaço tranquilo.', intro_en: 'A quiet place.', about_pt: 'Trabalhamos com atenção.', about_en: 'We work with care.', cta_pt: 'Marque já', cta_en: 'Book now' }, proposals: [fam('aura'), fam('sereno'), fam('studio')], notes: [] });
   setAiProvider({ name: 'fake', async respond() { return { json: answer(), inputTokens: 1000, outputTokens: 500 }; } });
   const w = wizard();
-  await w.post('/criar/1', { email: 'atomic@signup.example' });
+  await w.proveEmail({ email: 'atomic@signup.example' });
   await w.post('/criar/2', businessForm('cabeleireiro', 'Estúdio Atómico'));
   const key = w.cookie.replace(/^signup=/, '');
   const job = JSON.parse((await w.post('/criar/ia/gerar', { request_id: 'at-0000000001' })).text);
@@ -3794,7 +3970,7 @@ test('sign-up team: who does which service persists; invalid hours and conflicts
   const { findDraft } = await import('../src/domain/signup.ts');
   await sql`delete from rate_limits`;
   const w = wizard();
-  await w.post('/criar/1', { email: 'team@signup.example' });
+  await w.proveEmail({ email: 'team@signup.example' });
   await w.post('/criar/2', businessForm('cabeleireiro', 'Equipa Teste'));
   await w.post('/criar/3', { family: 'future', palette: 'cobalto' });
   const key = () => w.cookie.replace(/^signup=/, '');
@@ -3909,7 +4085,7 @@ test('sign-up photos: removal takes effect only on Save and only for this page�
   const { addMedia } = await import('../src/domain/media.ts');
   await sql`delete from rate_limits`;
   const w = wizard();
-  await w.post('/criar/1', { email: 'photos@signup.example' });
+  await w.proveEmail({ email: 'photos@signup.example' });
   await w.post('/criar/2', businessForm('cabeleireiro', 'Fotos Teste'));
   // Upload before choosing a style, then return to the picker.
   const key = () => w.cookie.replace(/^signup=/, '');
@@ -3986,7 +4162,7 @@ test('sign-up team and photos in a browser: removal is marked and undoable befor
   try {
     await sql`delete from rate_limits`;
     const w = wizard();
-    await w.post('/criar/1', { email: 'browser-team@signup.example' });
+    await w.proveEmail({ email: 'browser-team@signup.example' });
     await w.post('/criar/2', businessForm('cabeleireiro', 'Browser Equipa'));
     await w.post('/criar/3', { family: 'future', palette: 'cobalto' });
     const key = () => w.cookie.replace(/^signup=/, '');
@@ -4093,7 +4269,7 @@ test('sign-up services and team: renames keep who does a service, removals and p
   const { findDraft, publishDraft, SignupError } = await import('../src/domain/signup.ts');
   await sql`delete from rate_limits`;
   const w = wizard();
-  await w.post('/criar/1', { email: 'quem-faz@signup.example' });
+  await w.proveEmail({ email: 'quem-faz@signup.example' });
   await w.post('/criar/2', businessForm('cabeleireiro', 'Quem Faz'));
   await w.post('/criar/3', { family: 'future', palette: 'cobalto' });
   const key = () => w.cookie.replace(/^signup=/, '');
@@ -4396,8 +4572,6 @@ test('notifications distinguish simulated and accepted, recover from rejection a
 test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scoped', async () => {
   const { config } = await import('../src/config.ts');
   const { jobBilling } = await import('../src/domain/billing.ts');
-  const { planForTeam } = await import('../src/domain/plans.ts');
-  assert.deepEqual([1,2,4,5].map(n => planForTeam(n).price_cents), [1900,3900,3900,5900]);
   const original = (await tenantById(tenantId))!;
   const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
   const { hashPassword } = await import('../src/lib/crypto.ts');
@@ -4527,6 +4701,140 @@ test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scop
     Object.assign(config.notify,{emailProvider:saved.provider});
     await sql`delete from platform_subscriptions where tenant_id=${tenantId}`;
     await sql`delete from billing_notices where tenant_id=${tenantId}`;
+    await sql`update tenants set status=${original.status},trial_ends_at=${original.trial_ends_at},email_verified_at=${original.email_verified_at} where id=${tenantId}`;
+    invalidateTenantCache();
+  }
+});
+
+test('one plan for every team size; older subscriptions keep the terms they accepted', async () => {
+  const { config } = await import('../src/config.ts');
+  const { PLAN } = await import('../src/domain/plans.ts');
+  assert.deepEqual(PLAN, { id: 'marcame', name: 'Marca-me', price_cents: 2900 });
+  const legacy = [['solo', 'Solo', 1900], ['equipa', 'Equipa', 3900], ['salao', 'Salão', 5900]] as const;
+  await sql`delete from rate_limits`;
+  const original = (await tenantById(tenantId))!;
+  const active = (await sql<{ id: string }[]>`select id from staff where tenant_id=${tenantId} and active`).map((x) => x.id);
+  const cookie = await login('localhost', 'demo@reservo.pt', 'mare-demo-2026');
+  const _csrf = await csrf('localhost', cookie);
+  const page = async () => (await call('GET', '/admin/billing', { cookie })).text;
+  const post = (form: Record<string, string>) => call('POST', '/admin/billing/checkout', { cookie, form: { _csrf, accept: 'yes', ...form } });
+  const offerOn = (text: string): Record<string, string> => Object.fromEntries(['vatMode', 'plan', 'price', 'offer', 'trialEnd']
+    .map((name) => [name, new RegExp(`name="${name}" value="([^"]*)"`).exec(text)![1]]));
+  const heading = (name: string) => new RegExp(`id="bill-now-title">(Plano ${name}|${name} plan)<`);
+  const price = (cents: number) => new RegExp(`(${cents / 100}\\s€|€${cents / 100}(?!\\d))`);
+  const setTeam = async (n: number) => {
+    await sql`delete from staff where tenant_id=${tenantId} and name like 'Plan QA %'`;
+    await sql`update staff set active=false where tenant_id=${tenantId}`;
+    for (let i = 0; i < n; i++) await sql`insert into staff (tenant_id,name) values (${tenantId},${'Plan QA ' + i})`;
+  };
+  const stored = async () => (await sql`select plan_id,price_cents,state from platform_subscriptions where tenant_id=${tenantId}`).map((x) => ({ ...x }));
+  const clear = () => sql`delete from platform_subscriptions where tenant_id=${tenantId}`;
+  const saved = { paused: config.checkoutPaused, vat: config.billingVatMode, portal: config.billingPortalConfig, enabled: config.billingEnabled, stripe: { ...config.stripe } };
+  const checkout = 'https://checkout.stripe.com/c/pay/cs_plan';
+  const sent: { cents: number; name: string | null }[] = [];
+  let attempt = '', amount = 0, status = 'active';
+  globalThis.fetch = (async (input, init) => {
+    const url = new URL(String(input));
+    assert.equal(url.host, 'api.stripe.com');
+    if (url.pathname === '/v1/checkout/sessions') {
+      const body = new URLSearchParams(String(init?.body));
+      sent.push({ cents: Number(body.get('line_items[0][price_data][unit_amount]')), name: body.get('line_items[0][price_data][product_data][name]') });
+      return Response.json({ id: 'cs_plan', status: 'open', url: checkout });
+    }
+    assert.equal(url.pathname, '/v1/subscriptions/sub_plan');
+    return Response.json({
+      id: 'sub_plan', customer: 'cus_plan', status, metadata: { tenant_id: tenantId, attempt },
+      latest_invoice: { id: 'in_plan', amount_paid: amount, status: 'paid', customer: 'cus_plan', currency: 'eur' },
+      items: { data: [{ quantity: 1, price: { currency: 'eur', unit_amount: amount, recurring: { interval: 'month', interval_count: 1 } } }] },
+    });
+  }) as typeof fetch;
+  try {
+    Object.assign(config, { checkoutPaused: false, billingEnabled: true, billingPortalConfig: 'bpc_test', billingVatMode: 'automatic' });
+    Object.assign(config.stripe, { secretKey: 'sk_test_fake', apiBase: 'https://api.stripe.com' });
+    await clear();
+    await sql`update tenants set status='trial',trial_ends_at=${new Date(Date.now() + 10 * 86400_000)},email_verified_at=now() where id=${tenantId}`;
+    invalidateTenantCache();
+
+    // The team size changes nothing, and forms opened under the old prices are refused.
+    for (const size of [1, 3, 6]) {
+      await setTeam(size);
+      const text = await page();
+      const offer = offerOn(text);
+      assert.deepEqual([offer.plan, offer.price], ['marcame', '2900'], `${size} people`);
+      assert.match(text, heading('Marca-me'));
+      assert.match(text, price(2900));
+      for (const [, name, cents] of legacy) {
+        assert.doesNotMatch(text, heading(name));
+        assert.doesNotMatch(text, price(cents));
+      }
+      const before = sent.length;
+      for (const [id, , cents] of legacy) {
+        const outdated: Record<string, string>[] = [{ plan: id, price: String(cents) }, { plan: id }, { price: String(cents) }];
+        for (const stale of outdated) {
+          assert.equal((await post({ ...offer, ...stale })).headers.location, '/admin/billing?error=1');
+        }
+      }
+      assert.equal(sent.length, before);
+      assert.deepEqual(await stored(), []);
+      assert.ok((await post(offer)).text.includes(checkout));
+      assert.deepEqual(sent.at(-1), { cents: 2900, name: 'Marca-me' });
+      assert.deepEqual(await stored(), [{ plan_id: 'marcame', price_cents: 2900, state: 'pending' }]);
+      await clear();
+    }
+
+    for (const [id, name, cents] of legacy) {
+      // An accepted but unfinished checkout resumes on the terms accepted.
+      await sql`insert into platform_subscriptions (tenant_id,plan_id,price_cents,state,vat_mode)
+        values (${tenantId},${id},${cents},'pending','automatic')`;
+      const pending = await page();
+      const resume = offerOn(pending);
+      assert.deepEqual([resume.plan, resume.price, resume.offer], [id, String(cents), 'pending']);
+      assert.match(pending, heading(name));
+      assert.doesNotMatch(pending, price(2900));
+      const before = sent.length;
+      assert.equal((await post({ ...resume, plan: 'marcame', price: '2900' })).headers.location, '/admin/billing?error=1');
+      assert.equal(sent.length, before);
+      assert.ok((await post(resume)).text.includes(checkout));
+      assert.deepEqual(sent.at(-1), { cents, name: 'Marca-me · ' + name });
+      assert.deepEqual(await stored(), [{ plan_id: id, price_cents: cents, state: 'pending' }]);
+      await clear();
+
+      // An active subscription keeps its plan and price, with nothing to switch to.
+      [{ attempt }] = await sql<{ attempt: string }[]>`insert into platform_subscriptions
+        (tenant_id,plan_id,price_cents,state,vat_mode,checkout_id,customer_id,subscription_id)
+        values (${tenantId},${id},${cents},'active','automatic','cs_plan','cus_plan','sub_plan') returning attempt`;
+      amount = cents; status = 'active';
+      const current = await page();
+      assert.match(current, heading(name));
+      assert.match(current, price(cents));
+      assert.doesNotMatch(current, price(2900));
+      assert.match(current, /billing\/portal/);
+      assert.doesNotMatch(current, /billing\/checkout/);
+      const count = sent.length;
+      assert.equal((await post({ ...resume, plan: 'marcame', price: '2900', offer: 'trial' })).headers.location, '/admin/billing?error=1');
+      assert.equal(sent.length, count);
+      assert.deepEqual(await stored(), [{ plan_id: id, price_cents: cents, state: 'active' }]);
+
+      // Once it has ended, subscribing again is on the current plan.
+      status = 'canceled';
+      const ended = offerOn(await page());
+      assert.deepEqual([ended.plan, ended.price, ended.offer], ['marcame', '2900', 'canceled']);
+      assert.equal((await post({ ...ended, plan: id, price: String(cents) })).headers.location, '/admin/billing?error=1');
+      assert.equal(sent.length, count);
+      assert.ok((await post(ended)).text.includes(checkout));
+      assert.deepEqual(sent.at(-1), { cents: 2900, name: 'Marca-me' });
+      assert.deepEqual(await stored(), [{ plan_id: 'marcame', price_cents: 2900, state: 'pending' }]);
+      await clear();
+    }
+    await assert.rejects(async () => { await sql`insert into platform_subscriptions (tenant_id,plan_id,price_cents,state,vat_mode)
+      values (${tenantId},'premium',2900,'pending','automatic')`; }, /platform_subscriptions_plan_id_check/);
+  } finally {
+    globalThis.fetch = realFetch;
+    Object.assign(config, { checkoutPaused: saved.paused, billingEnabled: saved.enabled, billingPortalConfig: saved.portal, billingVatMode: saved.vat });
+    Object.assign(config.stripe, saved.stripe);
+    await clear();
+    await sql`delete from staff where tenant_id=${tenantId} and name like 'Plan QA %'`;
+    await sql`update staff set active=true where tenant_id=${tenantId} and id in ${sql(active)}`;
     await sql`update tenants set status=${original.status},trial_ends_at=${original.trial_ends_at},email_verified_at=${original.email_verified_at} where id=${tenantId}`;
     invalidateTenantCache();
   }
@@ -4866,4 +5174,102 @@ test('Article 53 documents: signed events, duplicate renewals, refunds, identity
       or source_id in ('re_qa','re_undelivered','re_unissued','re_sequence','re_nif_conflict','re_date_next','re_line_tax','in_late','in_malformed')`;
     await sql`delete from billing_profiles where attempt in (${attempt},${late})`;
   }
+});
+
+test('platform identity: password, Google state and PKCE, verified mailbox, isolated handoff', async () => {
+  const { config } = await import('../src/config.ts');
+  const { SignJWT, exportJWK, generateKeyPair } = await import('jose');
+  const { createHash } = await import('node:crypto');
+  const { findDraft } = await import('../src/domain/signup.ts');
+  const { privateKey, publicKey } = await generateKeyPair('RS256');
+  const prev = { googleClientId: config.googleClientId, googleClientSecret: config.googleClientSecret };
+  const host = APP;
+  const email = 'demo@reservo.pt';
+  await sql`delete from rate_limits`;
+  try {
+    Object.assign(config,{googleClientId:'',googleClientSecret:''});
+    assert.doesNotMatch((await call('GET','/entrar',{host})).text,/entrar\/google/);
+    const wrong = await call('POST','/entrar',{host,form:{email,password:'incorrect'}});
+    assert.equal(wrong.status,401);
+    const password = await call('POST','/entrar',{host,form:{email,password:'mare-demo-2026'}});
+    assert.match(password.text,/mare\.localhost[^"]+\/admin\/entrar\//);
+    Object.assign(config,{googleClientId:'test-client',googleClientSecret:'only-a-test'});
+    assert.match((await call('GET','/criar/1',{host})).text,/entrar\/google/);
+    const start = async (intent:string) => {
+      const r = await call('POST','/entrar/google',{host,form:{intent,brief:'Atelier'}});
+      const params = new URL(String(r.headers.location)).searchParams;
+      assert.equal(params.get('scope'),'openid email');
+      assert.equal(params.get('code_challenge_method'),'S256');
+      assert.equal(params.has('client_secret'),false);
+      const cookie = String(r.headers['set-cookie']).split(';')[0];
+      const callback = '/entrar/google/callback?code=fake&state=' + params.get('state');
+      return { params,cookie,callback };
+    };
+    let f = await start('login');
+    let claims:Record<string,unknown> = {};
+    let exchanged = 0;
+    globalThis.fetch = async (input,init) => {
+      if (String(input) === 'https://www.googleapis.com/oauth2/v3/certs') return Response.json({keys:[{...await exportJWK(publicKey),kid:'k'}]});
+      assert.equal(String(input),'https://oauth2.googleapis.com/token');
+      const form = init!.body as URLSearchParams;
+      assert.equal(createHash('sha256').update(form.get('code_verifier')!).digest('base64url'), f.params.get('code_challenge'));
+      exchanged++;
+      const id_token = await new SignJWT({email,email_verified:true,hd:'reservo.pt',nonce:f.params.get('nonce'),aud:'test-client',...claims})
+        .setProtectedHeader({alg:'RS256',kid:'k'}).setIssuer('https://accounts.google.com').setSubject('123').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+      return Response.json({id_token});
+    };
+    const finish = (path = f.callback) => call('GET',path,{host,cookie:f.cookie});
+    assert.equal((await finish(f.callback+'x')).headers.location,'/entrar?erro=google');
+    assert.equal(exchanged,0);
+    const success = await finish();
+    assert.equal(exchanged,1);
+    const path = /href="http:\/\/mare\.localhost[^/]*(\/admin\/entrar\/[^"]+)"/.exec(success.text)![1];
+    assert.equal((await call('GET',path,{host:'localhost'})).status,303);
+    assert.equal((await call('GET',path,{host:'localhost'})).status,404);
+    const second = await seedDemoFile(DEMO_FILE.replace('mare.json','navalha.json'));
+    const [staff] = await sql`insert into users (tenant_id,email,name,role,password_set,password_hash)
+      values (${second.id},${email},'Second business','staff',false,'unused') returning id`;
+    try {
+      // A password at one business is never proof of access to another.
+      assert.equal((await call('POST','/entrar',{host,form:{email,password:'mare-demo-2026'}})).status,401);
+      f = await start('login');
+      const picker = await finish();
+      assert.match(picker.text,/mare\.localhost[^"]+\/admin\/entrar/);
+      const staffPath = /href="http:\/\/navalha\.localhost[^/]*(\/admin\/entrar\/[^"]+)"/.exec(picker.text)![1];
+      assert.equal((await call('GET',staffPath,{host:'localhost'})).status,404);
+      assert.equal((await call('GET',staffPath,{host:'navalha.localhost'})).status,303);
+    } finally {
+      await sql`delete from users where id=${staff.id}`;
+    }
+    for (claims of [{nonce:'wrong'},{email_verified:false},{hd:null},{aud:'other'}]) {
+      f = await start('login');
+      assert.equal((await finish()).headers.location,'/entrar?erro=google');
+    }
+    claims = {hd:null,email:'fixture@gmail.com'};
+    f = await start('signup');
+    const signup = await finish();
+    assert.equal(signup.headers.location,'/criar/2');
+    const token = /signup=([\w-]+)/.exec(String(signup.headers['set-cookie']))![1];
+    const draft = await findDraft(token);
+    assert.equal(draft?.email,'fixture@gmail.com');
+    assert.equal(draft?.data.brief,'Atelier');
+    assert.equal((await call('GET','/criar/2',{host,cookie:'signup='+token})).status,200);
+    await sql`delete from signup_drafts where id=${draft!.id}`;
+  } finally {
+    globalThis.fetch = realFetch;
+    Object.assign(config,prev);
+  }
+});
+
+test('platform privacy is available in both languages and separate from salon privacy', async () => {
+  for (const host of ['app.localhost','www.localhost']) {
+    for (const lang of ['pt','en']) {
+      const page = await call('GET','/privacidade?lang='+lang,{host});
+      assert.equal(page.status,200);
+      assert.match(page.text,lang==='pt'? /Política de privacidade/ : /Privacy policy/);
+      assert.match(page.text,/policies.google.com\/privacy/);
+    }
+    for (const path of ['/','/entrar','/criar/1']) assert.match((await call('GET',path,{host})).text,/href="\/privacidade"/);
+  }
+  assert.doesNotMatch((await call('GET','/privacidade',{host:'localhost'})).text,/account-policy/);
 });

@@ -197,3 +197,20 @@ input.mc-switch:checked::after { transform: translateX(16px); }
 @media (prefers-reduced-motion: reduce) {
   .mc *, .mc *::before, .mc *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Access to a business dashboard */
+.account-entry { display:grid; gap:1.35rem; max-width:26rem; margin:clamp(1.5rem,7vh,5rem) auto; line-height:1.5; overflow-wrap:anywhere; }
+.account-entry .form { display:grid; gap:1rem; }
+.account-entry p { margin:0; color:var(--mc-ink-2); }
+.account-entry footer { border-top:1px solid var(--mc-line); padding-top:1.35rem; }
+.account-entry .mc-btn, .google-entry .mc-btn { width:100%; min-height:48px; }
+.google-entry span { display:flex; align-items:center; gap:1rem; margin-block:1.25rem 0; color:var(--mc-ink-2); font-size:.875rem; }
+.google-entry span::before,.google-entry span::after { content:""; height:1px; background:var(--mc-line); flex:1; }
+.google-entry .mc-btn { background:white; color:#1f1f1f; border:1px solid #747775; font-size:1rem; font-weight:500; gap:12px; }
+.google-entry .mc-btn:hover { background:#f2f5fa; }
+.wizard .account-entry h1.mc-h1 { font:400 clamp(2.1rem, 4vw, 3rem)/1.07 var(--mc-display); letter-spacing:-.025em; text-wrap:balance; }
+.wizard .wizard-intro { overflow-wrap:anywhere; }
+.access-links { display:flex; flex-wrap:wrap; gap:1.6rem; justify-content:center; padding:0 1rem 2rem; font-size:.9rem; }
+.access-links a { display:inline-flex; align-items:center; min-height:44px; }
+.account-policy { line-height:1.65; overflow-wrap:anywhere; }
+.wizard .account-policy h1.mc-h1 { font:400 clamp(2.2rem,5vw,3.8rem)/1.08 var(--mc-display); }

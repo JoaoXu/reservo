@@ -1,5 +1,21 @@
 # Independent review
 
+## 17 December 2026 · Account access, local only
+
+Previously an unverified email could reach publication. The first message carried the draft credential. Self-service now requires email proof before business details, and publishing checks the stored proof and locks the draft. Existing unfinished drafts must confirm before continuing. Assisted signup keeps its founder workflow.
+
+Verified migration 028 locally, typecheck, 165 tests and Terraform validation. Tested wrong and correct codes in Chromium. WebKit phone and Chromium desktop completed the wizard through the publish form. The accessibility audit reached 72 screens with no serious or critical findings. A desktop selector enlarged the Google logo to the size of the site illustration. Scoped it to the figure and rechecked at 320, 390 and 1440 px.
+
+Google testing used signed synthetic tokens, mock exchange and mock keys. Covered state, PKCE, nonce, audience, unverified and third-party emails, a shared mailbox, tenant separation and single-use handoff. Password sign-in for multiple businesses stays on the individual business dashboard. Email links and Google can access the matching businesses.
+
+Production credentials and Google consent remain unverified. Keep Google disabled until client setup and an end-to-end check. See deploy/aws/README.md. Apply migrations 027 and 028 before rollout. Avoid overlapping old and new signup workers. A rollback must retain rotated draft cookie lookup and verified publication checks.
+
+## 17 December 2026 · Single monthly plan, local only
+
+The old team count affected Stripe as well as marketing. Verified €29 for 1, 3 and 6 staff against mocked Stripe, rejection of stale forms and preservation of pending and active legacy subscriptions. Migration 027 preserved legacy rows in an isolated database. Apply it before releasing code. Keep checkout paused. Once new subscriptions exist, rollback requires code that understands the marcame ID.
+
+Full suite passed 163/163. After simplifying legacy label lookup, the isolated homepage test exposed a dependency on the themes test for two demo businesses. Added missing fixture setup. Final typecheck and five focused tests passed. Checked PT and EN pricing, expansion and signup in Chromium at 320–1920 px and WebKit at 390 px. No axe violations in the pricing section at 390 or 1440 px. Verified the trial dashboard has no checkout form. No live charges or invoices.
+
 ## 16 December 2026 · Shorter homepage and product tour, local only
 
 The time picker illustrated a single rule and hid the actual owner controls. Replaced it with day and team previews, put the longer journey on /como-funciona and kept one graphite background across example businesses. The mobile homepage at 390 px fell from 8,103 to 5,885 px. Desktop at 1440 px fell from 6,963 to 5,047 px. The previous acquisition comparison predates this split.

@@ -2,7 +2,8 @@
 // business's): /criar, /entrar (sign-in links by email), /verificar/:token
 // (confirm the email), /termos and /dpa.
 //
-// The sign-up asks for the email first, then the business in five fields, then
+// The sign-up asks for the email first and confirms it with a one-time code (or
+// Google), then the business in five fields, then
 // shows the person's own site in the styles to pick from. A checklist to review
 // follows (services, team and hours, photos, where they work), and then a page
 // of its own to choose the address, accept the terms and publish.
@@ -30,8 +31,8 @@ import { luminance } from '../domain/design.ts';
 import { PRESETS, TRADES, uniqueNames, type Trade } from '../domain/presets.ts';
 import { parsePriceList } from '../domain/price-list.ts';
 import {
-  CHECKLIST, DPA_DATE, DPA_VERSION, PLACES, SignupError, TERMS_VERSION, checkSlug, createDraft, draftSpec, emailResumeLink, emailSignInLinks, findDraft,
-  hasGaps, openShifts, presetLook, presetServices, presetTeam, publishDraft, reconcileTeam, reviewKey, saveDraftServices, saveDraftStep, saveDraftTeam, teamGaps, setDraftEmail, suggestSlug, unreviewed, useToken,
+  CHECKLIST, CODE_MINUTES, DPA_DATE, DPA_VERSION, PLACES, SignupError, TERMS_VERSION, cancelEmailCode, checkSlug, codePending, confirmEmailCode, createDraft, draftSpec, emailResumeLink, findDraft,
+  hasGaps, isProved, openShifts, presetLook, presetServices, presetTeam, publishDraft, reconcileTeam, reviewKey, saveDraftServices, saveDraftStep, saveDraftTeam, sendEmailCode, teamGaps, setDraftEmail, suggestSlug, unreviewed, useToken,
   type ChecklistItem, type Draft, type DraftBusiness, type DraftLook, type DraftPerson, type DraftService, type DraftTeam, type Place, type TeamGaps,
 } from '../domain/signup.ts';
 import { sql } from '../db.ts';
@@ -43,6 +44,7 @@ import { photos, renderPage } from './sections.ts';
 import { tr } from './admin/layout.ts';
 import { ASSET_VERSION } from './layout.ts';
 import { wordmark } from './brand.ts';
+import { googleButton } from './google.ts';
 import { TRIAL_DAYS } from '../domain/plans.ts';
 
 const COOKIE = SIGNUP_COOKIE;
@@ -79,6 +81,7 @@ ${o.wizard ? html`<link rel="preload" href="/static/fonts/instrument-sans.woff2"
 <header class="platform-bar">${o.wizard ? wordmark(o.home ?? '/') : html`<a class="platform-name" href="${o.home ?? '/'}">${config.platformName}</a>`}
   <nav>${o.nav ?? html`<a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>`} ${o.languageSwitch ?? html`<a href="?${languageQuery.toString()}" hreflang="${other}">${other === 'en' ? 'English' : 'Português'}</a>`}</nav></header>
 <main class="platform-main" id="main">${o.body}</main>
+${o.wizard && (ctx.path === '/entrar' || ctx.path === '/criar/1' || ctx.path === '/criar/inicio' || ctx.path === '/entrar/google/callback') ? html`<footer class="access-links"><a href="/privacidade">${tr(l,'Privacidade','Privacy')}</a><a href="/termos">${tr(l,'Termos','Terms')}</a><a href="mailto:${config.contactEmail || 'ola@marcame.pt'}">${tr(l,'Ajuda','Help')}</a></footer>` : ''}
 ${(o.scripts ?? []).map((src) => html`<script src="${src}?v=${ASSET_VERSION}" defer></script>`)}
 </body>
 </html>`;
@@ -127,10 +130,10 @@ const STAGE_TITLES: Record<1 | 2 | 3 | 4, [string, string]> = {
 const titleOf = (page: Page): [string, string] => (typeof page === 'number' ? STAGE_TITLES[page] : PAGE_TITLES[page]);
 
 /** One page of the sign-up: progress, title, its form and the buttons. */
-function stepPage(ctx: Ctx, d: Draft | null, page: Page, inner: SafeHtml, opts: { errors?: Record<string, string>; multipart?: boolean; submit?: string; scripts?: string[]; intro?: SafeHtml | string; notice?: SafeHtml | ''; back?: string; status?: number; actionQuery?: string; languageSwitch?: SafeHtml } = {}): Reply {
+function stepPage(ctx: Ctx, d: Draft | null, page: Page, inner: SafeHtml, opts: { errors?: Record<string, string>; multipart?: boolean; submit?: string; scripts?: string[]; intro?: SafeHtml | string; notice?: SafeHtml | ''; back?: string; status?: number; actionQuery?: string; languageSwitch?: SafeHtml; title?: [string, string]; before?: SafeHtml | ''; after?: SafeHtml | '' } = {}): Reply {
   const l = ctx.locale;
   const errors = opts.errors ?? {};
-  const [pt, en] = titleOf(page);
+  const [pt, en] = opts.title ?? titleOf(page);
   const back = opts.back ?? (typeof page === 'number' ? (page > 1 ? `/criar/${page - 1}` : '') : '/criar/4');
   const body = html`${d?.assisted_by ? html`<p class="flash flash-reminder">${tr(l, `Criação assistida por ${d.assisted_by}. O responsável não escolhe palavra-passe agora: recebe um email para a escolher.`, `Assisted sign-up by ${d.assisted_by}. The owner doesn’t choose a password now: they get an email to choose one.`)} <a href="/ops">/ops</a></p>` : ''}
   ${progress(ctx, page, d?.step ?? 1)}
@@ -138,6 +141,7 @@ function stepPage(ctx: Ctx, d: Draft | null, page: Page, inner: SafeHtml, opts: 
   ${opts.intro ? html`<p class="wizard-intro">${opts.intro}</p>` : ''}
   ${opts.notice ?? ''}
   ${errorsBox(ctx, errors)}
+  ${opts.before ?? ''}
   <form method="post" action="/criar/${page}${opts.actionQuery ?? ''}" class="form wizard-form" ${opts.multipart ? raw('enctype="multipart/form-data"') : ''}>
     ${inner}
     <p class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></p>
@@ -146,6 +150,7 @@ function stepPage(ctx: Ctx, d: Draft | null, page: Page, inner: SafeHtml, opts: 
       ${back ? html`<a class="mc-btn mc-btn-quiet" href="${back}">${tr(l, 'Voltar', 'Back')}</a>` : ''}
     </div>
   </form>
+  ${opts.after ?? ''}
   ${page === 1 ? html`<p class="signup-terms">${tr(l, `Ao publicar, tem ${TRIAL_DAYS} dias grátis. Não precisa de cartão.`, `Your ${TRIAL_DAYS}-day free trial starts when you publish. No card needed.`)}</p>` : ''}`;
   const entry = page === 1 && config.siteFamiliesEnabled ? html`<div class="signup-entry">
     <div>${body}</div>
@@ -170,7 +175,8 @@ export async function signupResume(ctx: Ctx): Promise<Reply> {
   const l = ctx.locale;
   await enforceRateLimit(`resume-ip:${ctx.ip}`, 30, 3600);
   const d = await findDraft(ctx.params.token);
-  if (!d) {
+  // Links are only sent to confirmed emails. One from before codes existed still brings its answers back, to confirm the email first.
+  if (!d || (!isProved(d) && !d.data.business)) {
     return platformPage(ctx, { status: 404, wizard: true, noindex: true, title: tr(l, 'Link expirado', 'Link expired'), body: html`<h1 class="mc-h1">${tr(l, 'Este link já não funciona', 'This link no longer works')}</h1>
       <p>${tr(l, 'Os rascunhos ficam guardados 7 dias. Se já publicou o site, entre no painel.', 'Drafts are kept for 7 days. If you already published your site, sign in to the dashboard.')}</p>
       <p class="mc-row"><a class="mc-btn" href="/criar/1">${tr(l, 'Começar de novo', 'Start again')}</a> <a class="mc-btn mc-btn-secondary" href="/entrar">${tr(l, 'Entrar no painel', 'Sign in')}</a></p>` });
@@ -221,40 +227,17 @@ export async function signupSave(ctx: Ctx): Promise<Reply> {
       if (brief) await saveDraftStep(existing, { brief, briefLocale: ctx.locale }, existing.step);
       return redirect(brief ? '/criar/2' : resumePath(existing), 303);
     }
-    return stepEmail(ctx, existing, {}, { brief, email: existing?.email ?? '' });
+    return stepEmail(ctx, existing, {}, { brief, email: existing?.code_email ?? existing?.email ?? '' });
   }
   const page = pageOf(ctx.params.step);
   if (!page) throw new HttpError(404, 'Not found');
-  let d = await findDraft(ctx.cookies[COOKIE]);
+  const d = await findDraft(ctx.cookies[COOKIE]);
   if (stage(page) > 1 && (!d || stage(page) > d.step)) return redirect('/criar', 303);
   if (page === 'equipa' || page === 'fotos') return saveWithPhotos(ctx, d!, page);
   const body = await readBody(ctx);
   if (String(body.website ?? '')) return redirect('/criar', 303); // the honeypot: bots fill every field
 
-  if (page === 1) {
-    const errs = new FieldErrors();
-    const email = (emailField(body, 'email', errs, true) ?? '').toLowerCase();
-    if (!errs.ok) return stepEmail(ctx, d, errs.errors, body);
-    const headers: Record<string, string> = {};
-    let token = ctx.cookies[COOKIE];
-    let changed = true;
-    if (!d) {
-      await enforceRateLimit(`signup-new:${ctx.ip}`, 20, 3600);
-      const created = await createDraft(ctx.ip, null, email);
-      d = created.draft;
-      token = created.token;
-      headers['set-cookie'] = cookie(COOKIE, token, { maxAge: 7 * 86400, secure: isSecureRequest(ctx.req) });
-    } else {
-      changed = d.email !== email;
-      if (changed) await setDraftEmail(d, email);
-    }
-    // The link to carry on elsewhere. Not for assisted sign-ups (the founder is
-    // there with the owner), and at most three a day to one address.
-    if (changed && !d.assisted_by && token && (await rateLimit(`resume:${email}`, 3, 86400))) await emailResumeLink(email, token);
-    const brief = String(body.brief ?? '').trim().slice(0, 300);
-    await saveDraftStep(d, brief ? { brief, briefLocale: brief === d.data.brief ? d.data.briefLocale ?? ctx.locale : ctx.locale } : {}, 2);
-    return redirect('/criar/2', 303, headers);
-  }
+  if (page === 1) return saveEmail(ctx, d, body);
   if (page === 2) {
     const errs = new FieldErrors();
     const b = readBusiness(body, d!, errs);
@@ -311,9 +294,104 @@ const keepPhotos = (look?: DraftLook) => (look ? { logo: look.logo, cover: look.
 const tick = (d: Draft, item: ChecklistItem): ChecklistItem[] => [...new Set([...(d.data.checked ?? []), item])];
 
 // --- 1: email ----------------------------------------------------------------------------
+/** POST /criar/1. `action`: send a code (the default), `resend` it, `verify` it, or `cancel` a change of email. */
+async function saveEmail(ctx: Ctx, d: Draft | null, body: Record<string, unknown>): Promise<Reply> {
+  const l = ctx.locale;
+  const action = String(body.action ?? '');
+  if (action === 'verify') return verifyCode(ctx, d, body);
+  if (action === 'cancel') {
+    if (d && isProved(d)) await cancelEmailCode(d);
+    return redirect(resumePath(d), 303);
+  }
+  if (action === 'resend' && !codePending(d)) return redirect('/criar/1', 303);
+  const errs = new FieldErrors();
+  const email = action === 'resend' ? d!.code_email! : (emailField(body, 'email', errs, true) ?? '').toLowerCase();
+  if (!errs.ok) return stepEmail(ctx, d, errs.errors, body);
+
+  const text = String(body.brief ?? '').trim().slice(0, 300);
+  const briefOf = (draft: Draft) => (text ? { brief: text, briefLocale: text === draft.data.brief ? draft.data.briefLocale ?? l : l } : {});
+  // The founder is there with the owner: no code. The owner confirms the email from the welcome message.
+  if (d?.assisted_by) {
+    await setDraftEmail(d, email);
+    await saveDraftStep(d, briefOf(d), 2);
+    return redirect('/criar/2', 303);
+  }
+  // Already confirmed, and not changing.
+  if (d && isProved(d) && d.email === email) {
+    if (codePending(d)) await cancelEmailCode(d);
+    await saveDraftStep(d, briefOf(d), 2);
+    return redirect('/criar/2', 303);
+  }
+
+  const waiting = codePending(d) && d.code_email === email && Date.now() - d.code_sent_at!.getTime() < 60_000;
+  if (!waiting && !((await rateLimit(`signup-code-ip:${ctx.ip}`, 30, 3600)) && (await rateLimit(`signup-code:${email}`, 5, 3600)))) {
+    return { ...stepEmail(ctx, d, { _: tr(l, 'Já pediu vários códigos. Tente de novo daqui a uma hora.', 'You’ve asked for several codes. Try again in an hour.') }, { email, brief: text }), status: 429 };
+  }
+  const headers: Record<string, string> = {};
+  let token = ctx.cookies[COOKIE];
+  if (!d) {
+    await enforceRateLimit(`signup-new:${ctx.ip}`, 20, 3600);
+    const created = await createDraft(ctx.ip);
+    d = created.draft;
+    token = created.token;
+    headers['set-cookie'] = cookie(COOKIE, token, { maxAge: 7 * 86400, secure: isSecureRequest(ctx.req) });
+  }
+  if (text) await saveDraftStep(d, briefOf(d), 1);
+  const sent = waiting ? 'cooldown' : await sendEmailCode(token, email, l);
+  if (sent === 'gone') return redirect('/criar', 303);
+  if (sent === 'failed') {
+    const page = stepEmail(ctx, d, { _: tr(l, 'Não conseguimos enviar o email. Confira o endereço e tente de novo.', 'We couldn’t send the email. Check the address and try again.') }, { email, brief: text });
+    return { ...page, headers: { ...page.headers, ...headers } };
+  }
+  return redirect(`/criar/1${sent === 'cooldown' ? '?codigo=espera' : action === 'resend' ? '?codigo=novo' : ''}`, 303, headers);
+}
+
+async function verifyCode(ctx: Ctx, d: Draft | null, body: Record<string, unknown>): Promise<Reply> {
+  const l = ctx.locale;
+  const token = ctx.cookies[COOKIE];
+  const restart = () => stepEmail(ctx, null, { _: tr(l, 'Este código já não serve. Se acabou de confirmar o email, use o link que lhe enviámos; se não, peça outro código.', 'This code no longer works. If you just confirmed your email, use the link we sent you; if not, ask for another code.') }, {});
+  if (!d) return restart();
+  if (!codePending(d)) return redirect(resumePath(d), 303);
+  await enforceRateLimit(`signup-verify:${ctx.ip}`, 60, 3600);
+  const code = String(body.code ?? '').replace(/\D/g, '');
+  if (code.length !== 6) return stepCode(ctx, d, { code: tr(l, 'Escreva os 6 números do código.', 'Enter the 6 digits of the code.') });
+  const r = await confirmEmailCode(token, code);
+  if (r.ok) {
+    // The link to carry on elsewhere goes only to an address that has been confirmed.
+    await emailResumeLink(r.draft.email!, r.token, l);
+    return redirect(resumePath(r.draft), 303, { 'set-cookie': cookie(COOKIE, r.token, { maxAge: 7 * 86400, secure: isSecureRequest(ctx.req) }) });
+  }
+  if (r.reason === 'gone') return restart();
+  return stepCode(ctx, d, { code: r.reason === 'expired' ? tr(l, 'Este código expirou. Peça outro abaixo.', 'This code has expired. Ask for another below.')
+    : r.reason === 'locked' ? tr(l, 'Demasiadas tentativas. Peça outro código abaixo.', 'Too many tries. Ask for another code below.')
+    : r.left === 1 ? tr(l, 'Código errado. Resta uma tentativa.', 'Wrong code. One try left.')
+    : tr(l, `Código errado. Restam ${r.left} tentativas.`, `Wrong code. ${r.left} tries left.`) });
+}
+
+/** The first step while a code is being waited for. */
+function stepCode(ctx: Ctx, d: Draft, errors: Record<string, string>): Reply {
+  const l = ctx.locale;
+  const state = ctx.query.get('codigo');
+  const note = Object.keys(errors).length ? '' : state === 'novo' ? tr(l, 'Enviámos um código novo. O anterior já não funciona.', 'We sent a new code. The previous one no longer works.')
+    : state === 'espera' ? tr(l, 'Já lhe enviámos um código. Pode pedir outro um minuto depois do último.', 'We already sent you a code. You can ask for another one minute after the last.') : '';
+  const action = (name: string, label: string) => html`<form method="post" action="/criar/1"><input type="hidden" name="action" value="${name}"><button class="mc-btn mc-btn-quiet" type="submit">${label}</button></form>`;
+  return stepPage(ctx, d, 1, html`
+    <input type="hidden" name="action" value="verify">
+    <label>${tr(l, 'Código de 6 dígitos', '6-digit code')}<input class="code-input" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required autofocus ${errors.code ? raw('aria-invalid="true"') : ''}>${fieldErr(ctx, errors, 'code')}
+      <small>${tr(l, `Válido durante ${CODE_MINUTES} minutos. Se não o encontrar, veja no spam.`, `Valid for ${CODE_MINUTES} minutes. If you can’t find it, check your spam.`)}</small></label>`, {
+    errors, title: ['Confirme o seu email', 'Confirm your email'], submit: tr(l, 'Confirmar', 'Confirm'),
+    intro: html`${tr(l, 'Enviámos um código para', 'We sent a code to')} <strong>${d.code_email}</strong>.`,
+    notice: note ? html`<p class="mc-notice" role="status">${note}</p>` : '',
+    after: html`<div class="code-actions">${action('resend', tr(l, 'Enviar outro código', 'Send another code'))}
+      <a class="mc-btn mc-btn-quiet" href="/criar/1?alterar=1">${tr(l, 'Corrigir o email', 'Correct the email')}</a>
+      ${isProved(d) ? action('cancel', tr(l, `Manter ${d.email}`, `Keep ${d.email}`)) : ''}</div>`,
+  });
+}
+
 function stepEmail(ctx: Ctx, d: Draft | null, errors: Record<string, string>, values?: Record<string, unknown>): Reply {
   const l = ctx.locale;
-  const value = String(values?.email ?? d?.email ?? '');
+  if (!values && codePending(d) && ctx.query.get('alterar') !== '1') return stepCode(ctx, d, errors);
+  const value = String(values?.email ?? d?.code_email ?? d?.email ?? '');
   const brief = String(values?.brief ?? d?.data.brief ?? '');
   // The text written on the home page: shown, so nobody wonders whether to write it again. It is edited on the next page.
   const showBrief = config.siteFamiliesEnabled && !!brief.trim();
@@ -328,7 +406,13 @@ function stepEmail(ctx: Ctx, d: Draft | null, errors: Record<string, string>, va
       <small>${tr(l, 'O email é privado. Serve para entrar no painel e receber avisos de marcações.', 'Your email stays private. Use it to sign in and receive booking alerts.')}</small></label>`;
   return stepPage(ctx, d, 1, inner, {
     errors, languageSwitch,
-    intro: tr(l, 'Enviamos-lhe um link para retomar a criação do site noutro dispositivo.', 'We’ll email you a link so you can continue on another device.'),
+    submit: !d?.assisted_by && !(d && isProved(d)) ? tr(l,'Enviar código','Send code') : undefined,
+    intro: d?.assisted_by ? tr(l, 'O email do responsável. Quando publicar, recebe um link para escolher a palavra-passe.', 'The owner’s email. When you publish, they get a link to choose their password.')
+      : d && isProved(d) ? tr(l, `Confirmou ${d.email}. Se o mudar, enviamos um código para o novo endereço.`, `You confirmed ${d.email}. If you change it, we’ll send a code to the new address.`)
+      : !d && config.googleClientId && config.googleClientSecret ? tr(l, 'Use a sua conta Google ou receba um código por email.', 'Use Google or get a code by email.')
+      : tr(l, 'Enviamos-lhe um código de 6 dígitos para confirmar o email.', 'We’ll send you a 6-digit code to confirm your email.'),
+    // Google starts a new draft, so it is offered only where there is none to lose.
+    before: d && (isProved(d) || d.data.business) ? '' : googleButton(ctx, 'signup', brief),
     notice: html`${showBrief ? html`<div class="mc-notice brief-kept"><div>
         <p><strong>${tr(l, 'Já temos o seu texto.', 'We have your text.')}</strong> ${tr(l, 'Não precisa de o escrever outra vez; pode alterá-lo no próximo passo.', 'No need to write it again; you can edit it in the next step.')}</p>
         <blockquote>${brief}</blockquote></div></div>` : ''}`,
@@ -975,7 +1059,7 @@ function stepPlace(ctx: Ctx, d: Draft, errors: Record<string, string>, values?: 
 /** The person's own site as it will be, in a chosen style, before it exists. In the proposals it is framed by this page. */
 export async function signupPreview(ctx: Ctx): Promise<Reply> {
   const d = await findDraft(ctx.cookies[COOKIE]);
-  if (!d?.data.business || !d.data.services || !d.data.team) return redirect('/criar', 302);
+  if (!d?.data.business || !d.data.services || !d.data.team || !isProved(d)) return redirect('/criar', 302);
   const framed = ctx.query.get('moldura') === '1';
   if (framed) ctx.frameSameOrigin = true;
   // ?lingua=en|pt shows the preview in that language without changing the person's own.
@@ -1090,7 +1174,9 @@ async function stepPublish(ctx: Ctx, d: Draft, errors: Record<string, string>, v
         <li>${tr(l, 'O site fica online neste endereço, com marcações online.', 'The site goes online at this address, with online booking.')}</li>
         <li>${tr(l, 'Os clientes pagam no dia, no seu espaço. Os pagamentos online (MB WAY, cartão) ligam-se depois, no painel.', 'Customers pay on the day, at your place. Online payments (MB WAY, card) are switched on later, in the dashboard.')}</li>
         <li>${tr(l, 'Fica 30 dias em período experimental, sem compromisso.', 'It starts with a 30-day trial, no commitment.')}</li>
-        <li>${tr(l, `Enviamos um email para ${d.email ?? b.owner_email} para o confirmar, com um link para entrar no painel.`, `We email ${d.email ?? b.owner_email} to confirm it, with a link to sign in to the dashboard.`)}</li>
+        <li>${d.assisted_by
+          ? tr(l, `Enviamos um email para ${d.email ?? b.owner_email} para o confirmar, com um link para escolher a palavra-passe.`, `We email ${d.email ?? b.owner_email} to confirm it, with a link to choose a password.`)
+          : tr(l, `Enviamos um email para ${d.email} com um link para entrar no painel.`, `We email ${d.email} a link to sign in to the dashboard.`)}</li>
       </ul>
     </section>
     <label class="check"><input type="checkbox" name="terms" ${values?.terms === 'on' ? 'checked' : ''} required> <span>${tr(l, 'Aceito os', 'I accept the')} <a href="/termos" target="_blank" rel="noopener">${tr(l, 'termos de serviço', 'terms of service')}</a>.</span></label>
@@ -1142,7 +1228,7 @@ async function publish(ctx: Ctx, d: Draft, body: Record<string, unknown>): Promi
       <h1 class="mc-h1">${tr(l, 'O seu site está online', 'Your site is online')}</h1>
       <p class="done-link"><a href="${site}" target="_blank" rel="noopener">${site.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a></p>
       ${r.loginUrl
-        ? html`<p>${tr(l, 'No painel vê as marcações e muda o que quiser no site. Enviámos-lhe também um email com um link para entrar e para confirmar o endereço.', 'In the dashboard you see bookings and change anything on the site. We also emailed you a link to sign in and to confirm your address.')}</p>
+        ? html`<p>${tr(l, 'No painel vê as marcações e muda o que quiser no site. Enviámos-lhe também um email com um link para entrar.', 'In the dashboard you see bookings and change anything on the site. We also emailed you a link to sign in.')}</p>
           <p><a class="mc-btn mc-btn-lg" href="${r.loginUrl}">${tr(l, 'Abrir o meu painel', 'Open my dashboard')}</a></p>
           <p class="mc-hint">${tr(l, 'Este botão entra sem palavra-passe durante 5 minutos. Depois, use o link do email ou peça outro em', 'This button signs you in without a password for 5 minutes. After that, use the emailed link or ask for another at')} <a href="/entrar">/entrar</a>.</p>`
         : html`<p>${tr(l, 'Enviámos ao responsável um email para escolher a palavra-passe e confirmar o email.', 'We emailed the owner a link to choose their password and confirm their email.')}</p>
@@ -1152,35 +1238,15 @@ async function publish(ctx: Ctx, d: Draft, body: Record<string, unknown>): Promi
     if (!(err instanceof SignupError)) throw err;
     if (err.code === 'slug') return stepPublish(ctx, d, { slug: tr(l, SLUG_MESSAGES.taken[0], SLUG_MESSAGES.taken[1]) }, body);
     if (err.code === 'providers') return redirect('/criar/4', 303);
+    if (err.code === 'changed') {
+      // Saved in another window between reading the draft and publishing it: shown again as it is now.
+      const now = await findDraft(ctx.cookies[COOKIE]);
+      return now && now.step >= 4 ? stepPublish(ctx, now, { _: tr(l, 'Os dados mudaram entretanto, noutra janela. Nada foi publicado. Confira-os abaixo e publique outra vez.', 'The details changed in the meantime, in another window. Nothing was published. Check them below and publish again.') }, body) : redirect('/criar', 303);
+    }
     if (err.code === 'review') return stepPublish(ctx, d, { reviewed: changed }, body);
     if (err.code === 'limit') return stepPublish(ctx, d, { _: tr(l, 'Este email já criou vários negócios hoje. Tente amanhã ou fale connosco.', 'This email has already created several businesses today. Try tomorrow or contact us.') }, body);
     return redirect('/criar', 303);
   }
-}
-
-// --- Sign in by email, confirm the email, documents ----------------------------------------
-export function signInPage(ctx: Ctx, sent = false): Reply {
-  const l = ctx.locale;
-  return platformPage(ctx, { title: tr(l, 'Entrar', 'Sign in'), body: html`<h1>${tr(l, 'Entrar no painel', 'Sign in to the dashboard')}</h1>
-    ${sent ? html`<p class="flash flash-ok" role="status">${tr(l, 'Se houver um negócio com esse email, enviámos um link para entrar. Veja a caixa de correio (e o spam).', 'If a business uses that email, we sent a sign-in link. Check your inbox (and spam).')}</p>` : ''}
-    <form method="post" action="/entrar" class="form">
-      <label>Email<input name="email" type="email" required autocomplete="email"></label>
-      <p class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></p>
-      <button class="btn" type="submit">${tr(l, 'Enviar link para entrar', 'Email me a sign-in link')}</button>
-    </form>
-    <p class="muted">${tr(l, 'Ainda não tem site?', 'No website yet?')} <a href="/criar">${tr(l, 'Criar o meu site', 'Create my site')}</a></p>` });
-}
-
-export async function signInSubmit(ctx: Ctx): Promise<Reply> {
-  checkSameOrigin(ctx);
-  const body = await readBody(ctx);
-  const email = String(body.email ?? '').trim().toLowerCase().slice(0, 254);
-  // Same answer whatever happens: it never says whether an address has a business.
-  if (!String(body.website ?? '') && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-    && (await rateLimit(`entrar-ip:${ctx.ip}`, 10, 3600)) && (await rateLimit(`entrar:${email}`, 3, 3600))) {
-    await emailSignInLinks(email);
-  }
-  return signInPage(ctx, true);
 }
 
 export async function verifyEmail(ctx: Ctx): Promise<Reply> {

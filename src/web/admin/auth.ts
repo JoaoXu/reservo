@@ -1,3 +1,4 @@
+import { config } from '../../config.ts';
 import { sql } from '../../db.ts';
 import { html } from '../../lib/html.ts';
 import { burnPasswordCheck, hashPassword, verifyPassword } from '../../lib/crypto.ts';
@@ -41,6 +42,7 @@ function loginForm(ctx: Ctx, error = '', email = ''): Reply {
         <label>${tr(l, 'Palavra-passe', 'Password')}<input type="password" name="password" autocomplete="current-password" required></label>
         <button class="btn" type="submit">${tr(l, 'Entrar', 'Sign in')}</button>
       </form>
+      ${config.googleClientId && config.googleClientSecret ? html`<p><a class="btn" href="${platformBaseUrl()}/entrar?lang=${l}">${tr(l,'Entrar com Google na Marca-me','Use Google via Marca-me')}</a></p>` : ''}
       <p><a href="${platformBaseUrl()}/entrar?lang=${l}">${tr(l, 'Entrar com um link por email', 'Sign in with an email link')}</a></p>
     </section>`,
   }), error ? 401 : 200);
@@ -193,7 +195,7 @@ export async function accountPage(ctx: Ctx, error = ''): Promise<Reply> {
     </form>
     ${s.impersonatedBy ? html`<p class="muted">${tr(l, 'A palavra-passe só pode ser mudada pelo próprio responsável.', 'Only the owner can change the password.')}</p>` : html`
     <h2>${password_set ? tr(l, 'Alterar palavra-passe', 'Change password') : tr(l, 'Escolher uma palavra-passe', 'Choose a password')}</h2>
-    ${password_set ? '' : html`<p class="muted">${tr(l, 'Ainda não tem palavra-passe: entrou por um link. Escolha uma para entrar quando quiser.', 'You don’t have a password yet: you came in through a link. Choose one to sign in whenever you like.')}</p>`}
+    ${password_set ? '' : html`<p class="muted">${tr(l, 'A palavra-passe é opcional. Pode continuar a entrar por email.', 'A password is optional. You can keep signing in by email.')}</p>`}
     <form method="post" action="/admin/account/password" class="form">${csrfField(ctx)}
       ${password_set ? html`<label>${tr(l, 'Palavra-passe atual', 'Current password')}<input type="password" name="current" autocomplete="current-password" required></label>` : ''}
       <label>${tr(l, 'Nova palavra-passe (mín. 10 caracteres)', 'New password (at least 10 characters)')}<input type="password" name="next" autocomplete="new-password" minlength="10" required></label>

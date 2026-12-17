@@ -54,7 +54,8 @@ body.home {
 html:has(> body.home) { scroll-padding-top: 80px; }
 /* These sections bring their own space above the heading. */
 .home #como { scroll-margin-top: -16px; }
-.home #exemplos, .home #precos, .home #contacto { scroll-margin-top: -24px; }
+.home #precos { scroll-margin-top: -50px; }
+.home #exemplos, .home #contacto { scroll-margin-top: -24px; }
 /* What shows behind the floating bar until the page has scrolled past it. */
 .home.home-families { background-image: linear-gradient(#09090b, #09090b); background-size: 100% 100px; background-repeat: no-repeat; }
 .bar { --inset: 8px; --side: max(8px, calc(var(--gutter) - 16px)); position: sticky; top: 0; z-index: 9; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px var(--gutter); border-bottom: 1px solid var(--mc-line); background: var(--mc-paper); color: var(--mc-ink); }
@@ -285,25 +286,24 @@ html:has(> body.home) { scroll-padding-top: 80px; }
   .proof-panel > li + li { border-top: 0; border-left: 1px solid var(--mc-line); }
 }
 
-/* Prices: one list read top to bottom, one button, then what every plan has */
+/* A single monthly price per business. */
 .included summary { font: 400 var(--mc-t-24)/1.2 var(--mc-display); letter-spacing: -0.02em; }
 .prices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: clamp(44px, 5vw, 72px); }
 .prices-lead p { margin-top: 18px; color: var(--mc-ink-2); }
-.plans { list-style: none; margin: 0; padding: 0; border-block: 1px solid var(--mc-ink); }
-.plans li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: center; padding: clamp(18px, 2.4vw, 32px) 0; }
-.plans li + li { border-top: 1px solid var(--mc-line); }
-.home .plans h3 { font: 400 clamp(1.625rem, 3vw, 2.25rem)/1.15 var(--mc-display); letter-spacing: -0.02em; }
-.plans .team { grid-column: 1; margin: 2px 0 0; color: var(--mc-ink-2); font-size: var(--mc-t-14); }
-.plans .price { grid-column: 2; grid-row: 1 / 3; margin: 0; text-align: right; color: var(--mc-ink-2); font-size: var(--mc-t-14); }
-.plans .amount { display: block; color: var(--mc-ink); font: 400 clamp(2.75rem, 5.4vw, 4.5rem)/1 var(--mc-display); letter-spacing: -0.035em; white-space: nowrap; }
+.prices-lead .price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-top: 24px; font-size: var(--mc-t-18); }
+.prices-lead .amount { color: var(--mc-ink); font: 400 clamp(4.5rem, 7vw, 6.5rem)/1 var(--mc-display); letter-spacing: -.05em; white-space: nowrap; }
+.home .prices-lead p { max-width: 39ch; }
+.plan-benefits { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 10px; }
+.plan-benefits li { display: flex; gap: 12px; align-items: baseline; font-weight: 500; }
+.plan-benefits li::before { content: "✓" / ""; color: var(--mc-accent); }
 .prices-start p { margin: 14px 0 0; color: var(--mc-ink-2); font-size: var(--mc-t-14); }
 .home .prices-start .trial { color: var(--mc-ink); font-size: var(--mc-t-16); }
 @media (min-width: 900px) {
-  .prices { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; column-gap: clamp(48px, 7vw, 104px); }
-  .plans { grid-area: 1 / 2 / 3 / 3; align-self: start; }
+  .prices { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: clamp(48px, 7vw, 104px); }
+  .prices-start { border-left: 1px solid var(--mc-line); padding-left: clamp(32px, 4vw, 64px); }
   .included { grid-column: 1 / -1; }
 }
-.included { margin-top: clamp(16px, 3vw, 36px); border-block:1px solid var(--mc-line-strong); }
+.included { border-block:1px solid var(--mc-line-strong); }
 .included summary { cursor:pointer; padding:22px 0; display:flex; align-items:center; justify-content:space-between; }
 .included summary::-webkit-details-marker { display:none; }
 .included summary::after { content:"+"; font:400 1.5rem/1 var(--mc-font); }

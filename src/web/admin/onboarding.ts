@@ -20,7 +20,7 @@ export async function onboardingChecklist(ctx: Ctx): Promise<SafeHtml | ''> {
   const items: { done: boolean; title: string; action: SafeHtml }[] = [
     { done: !!t.email_verified_at, title: tr(l, 'Confirmar o seu email (o site só aparece no Google depois)', 'Confirm your email (the site only appears on Google after that)'),
       action: html`<form method="post" action="/admin/onboarding/verify" class="inline">${csrfField(ctx)}<button class="linklike" type="submit">${tr(l, 'Reenviar o email', 'Send the email again')}</button></form>` },
-    { done: state.password_set, title: tr(l, 'Escolher uma palavra-passe', 'Choose a password'), action: html`<a href="/admin/account">${tr(l, 'Escolher', 'Choose')}</a>` },
+    { done: state.password_set, title: tr(l, 'Escolher uma palavra-passe (opcional)', 'Choose a password (optional)'), action: html`<a href="/admin/account">${tr(l, 'Escolher', 'Choose')}</a>` },
     { done: state.edited, title: tr(l, 'Rever os textos iniciais do site', 'Review the site’s starter texts'), action: html`<a href="/admin/site/editor">${tr(l, 'Abrir o editor', 'Open the editor')}</a>` },
     { done: state.alerts, title: tr(l, 'Receber as marcações no telemóvel (avisos ou calendário)', 'Get bookings on your phone (alerts or calendar)'), action: html`<a href="/admin/telemovel">${tr(l, 'Ligar', 'Turn on')}</a>` },
     { done: state.photos >= 4, title: tr(l, 'Juntar fotos do espaço e do trabalho', 'Add photos of the space and your work'), action: html`<a href="/admin/media">${tr(l, 'Carregar fotos', 'Upload photos')}</a>` },

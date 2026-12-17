@@ -259,11 +259,17 @@ business can't edit another's sections by id.
 
 ### Platform routing
 
-Requests to `PLATFORM_DOMAIN` and `www.PLATFORM_DOMAIN` are platform pages,
-not a tenant lookup. In this phase only `/criar` (wizard), `/entrar` (asks for
-email, emails a link to the right business dashboard), `/verificar/:token`
-and `/ops` (Phase 5) are needed there; the marketing home page comes in
-Phase 6 (until then `/` redirects to `/criar`).
+The platform hosts serve the homepage, creation wizard and `/entrar`. An
+owner can request a single-use link, use a password for a unique business
+or use Google when configured. Passwords belong to one business. Where the
+same email has multiple dashboards, use a verified mailbox to choose one
+or sign in with a password directly on that business’s admin page.
+
+Before the business details, confirm the owner email by a six-digit code
+or a verified Google-hosted mailbox. Email codes expire in ten minutes,
+allow five guesses and have a one-minute resend delay. Changing the email
+requires new proof. The previous address remains in place until then.
+Issue the cross-device draft link only after verification.
 
 ### Steps
 
@@ -306,11 +312,11 @@ also uses:
   photos), hours_location, cta. Starter texts must sound natural in European
   Portuguese and must not invent facts (no "founded in", no awards, no
   numbers of clients).
-- Mark the site `noindex` until the owner verifies their email. Send the
-  verification email (development: log it; production needs Brevo set up).
+- Self-service publication requires a verified email. Assisted sites remain
+  `noindex` until the owner confirms the verification email.
 - Redirect to the owner's subdomain dashboard with a **one-time login token**
   (random, single use, expires in 5 minutes, hashed at rest), landing on a
-  checklist: verify email, review the starter texts, add more photos, turn on
+  checklist: verify email if pending, review the starter texts, add more photos, turn on
   online payments (link to the Stripe Connect onboarding), share the link on
   Instagram/WhatsApp/Google.
 
@@ -374,8 +380,8 @@ banner shown in their dashboard while active, every use written to
 ## Phase 6: platform home page
 
 `PLATFORM_DOMAIN/` in pt and en: what it does for the four trades, live links
-to the three demo businesses, prices (proposed, confirm with the founder
-before launch: Solo €19 / Equipa €39 / Salão €59 a month, 30-day free trial,
+to the three demo businesses, pricing (€29 a month per business,
+regardless of team size, 30-day free trial,
 no commission; keep prices in one config place), how it works in three steps,
 contact (WhatsApp, email, form saved to `contact_requests` and emailed to
 `FOUNDER_EMAIL`), and "Criar o meu site". Its own look, using the same

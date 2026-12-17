@@ -197,3 +197,13 @@ protection and `prevent_destroy`; the state bucket and data key have
 ### OpenAI API key
 
 Before applying this configuration in a new environment, create the Secrets Manager secret named `<name>/OPENAI_API_KEY` in the deployment region. Set its value directly in Secrets Manager. Terraform looks up its ARN and grants the ECS execution role access. After rotating the value, roll the ECS service so new tasks load it. The application feature flag is configured separately.
+
+### Optional Google sign-in
+
+Keep `google_sign_in=false` until the OAuth web client is ready. Register these exact redirect URIs for enabled platform hosts in Google Auth Platform. Request only openid and email. Configure the consent screen, support contact, privacy notice and test users before testing.
+
+- https://marcame.pt/entrar/google/callback
+- https://www.marcame.pt/entrar/google/callback
+- https://app.marcame.pt/entrar/google/callback
+
+Store the two raw values separately under the deployment name prefix in AWS Secrets Manager as GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. Do not put either in Terraform inputs. Enable the flag, review the plan and restart web tasks for credential changes. Verify Google signup, sign-in, cancellation, and email fallback on each host with synthetic accounts. Disable the flag and redeploy to roll back. Existing users retain email access. Google is used only to prove mailbox ownership at that moment. No refresh token or access token is stored. Non-Gmail addresses outside Google Workspace require direct email proof.

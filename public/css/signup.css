@@ -48,6 +48,16 @@ html.mc:has(.wizard-form .sticky-actions:not(.is-static)) { scroll-padding-botto
 .language-switch { display: inline; margin: 0; }
 .language-switch .linklike { color: var(--mc-accent); text-underline-offset: 0.18em; }
 
+/* Step 1: Google above the email form, then the emailed code */
+.wizard .google-entry { display: grid; gap: var(--mc-s-3); margin: 0 0 var(--mc-s-3); }
+.wizard .google-entry .mc-btn { width: 100%; min-height: 48px; }
+.wizard .google-entry > span { color: var(--mc-ink-2); font-size: var(--mc-t-14); text-align: center; }
+.wizard-intro strong { overflow-wrap: anywhere; }
+.wizard .form .code-input { max-width: 12rem; font-size: 1.5rem; font-variant-numeric: tabular-nums; letter-spacing: .2em; }
+.code-actions { display: flex; flex-wrap: wrap; gap: var(--mc-s-1) var(--mc-s-2); margin-top: var(--mc-s-2); }
+.code-actions form { margin: 0; min-width: 0; }
+.code-actions .mc-btn { min-height: 44px; max-width: 100%; padding-inline: var(--mc-s-2); overflow-wrap: anywhere; white-space: normal; }
+
 /* Step 2: WhatsApp asks for another number only when it isn't the same one */
 .wizard-form:has(input[name="whatsapp_same"]:checked) .wa-other { display: none; }
 
@@ -264,6 +274,6 @@ html.mc:has(.wizard-form .sticky-actions:not(.is-static)) { scroll-padding-botto
   .wizard:has(.signup-entry) :is(.platform-bar, .platform-main) { max-width: 1200px; padding-inline: 40px; }
   .signup-entry { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); align-items: center; gap: clamp(42px, 6vw, 92px); padding-top: clamp(20px, 8vh, 100px); }
   .signup-entry figure { display: block; margin: 0; }
-  .signup-entry img { display: block; width: 100%; height: auto; border-radius: 12px; }
+  .signup-entry figure img { display: block; width: 100%; height: auto; border-radius: 12px; }
   .signup-entry figcaption { margin-top: 12px; color: var(--mc-ink-2); font-size: var(--mc-t-14); }
 }

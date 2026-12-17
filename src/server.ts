@@ -24,8 +24,10 @@ import {
   tokenSignIn, tokenSignInPage,
 } from './web/admin/auth.ts';
 import {
-  dpaPage, signInPage, signInSubmit, signupPreview, signupResume, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
+  dpaPage, signupPreview, signupResume, signupSave, signupSlugCheck, signupStart, signupStep, termsPage, verifyEmail,
 } from './web/signup.ts';
+import { platformPrivacy } from './web/platform-privacy.ts';
+import { googleStart, googleCallback, signInPage, signInSubmit } from './web/google.ts';
 import { devDirection, devFamily } from './web/site.ts';
 import { draftStep, familyApply, accentPreview } from './web/admin/themes.ts';
 import { aiApply, aiCancel, aiEdit, aiGenerate, aiJob } from './web/admin/ai.ts';
@@ -84,7 +86,10 @@ const signup = new Router()
   .post('/criar/:step', signupSave)
   .get('/entrar', (ctx) => signInPage(ctx))
   .post('/entrar', signInSubmit)
+  .post('/entrar/google', googleStart)
+  .get('/entrar/google/callback', googleCallback)
   .get('/verificar/:token', verifyEmail)
+  .get('/privacidade', platformPrivacy)
   .get('/termos', termsPage)
   .get('/robots.txt', platformRobotsTxt)
   .get('/sitemap.xml', platformSitemapXml)
@@ -370,7 +375,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (err instanceof HttpError) {
       reply = errorPage(ctx, err.status, err.expose ? err.message : 'Error');
     } else {
-      log.error('request failed', { err, path: ctx.path, method: ctx.method, host: ctx.host });
+      log.error('request failed', { err, path: logPath(ctx.path), method: ctx.method, host: ctx.host });
       reply = errorPage(ctx, 500, ctx.locale === 'en' ? 'Please try again in a moment.' : 'Tente novamente dentro de momentos.');
     }
   }
@@ -387,8 +392,13 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   const ms = Math.round(performance.now() - started);
   if (!ctx.path.startsWith('/static/') && ctx.path !== '/healthz') {
-    log.info('http', { method: ctx.method, path: ctx.path, status: reply.status, ms, host: ctx.host, tenant: ctx.tenant?.slug });
+    log.info('http', { method: ctx.method, path: logPath(ctx.path), status: reply.status, ms, host: ctx.host, tenant: ctx.tenant?.slug });
   }
+}
+
+// Authentication and resume links are bearer credentials.
+function logPath(path: string) {
+  return path.replace(/^(\/(?:admin\/(?:entrar|palavra-passe)|verificar|criar\/continuar))\/.+$/, '$1/[redacted]');
 }
 
 export function createAppServer() {

@@ -42,7 +42,7 @@ resource "aws_iam_role_policy" "execution_secrets" {
   role = aws_iam_role.execution.id
   policy = jsonencode({
     Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = concat([for s in merge(aws_secretsmanager_secret.s, aws_secretsmanager_secret.external) : s.arn], [for s in local.billing_secrets : s.valueFrom]) }]
+    Statement = [{ Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = concat([for s in merge(aws_secretsmanager_secret.s, aws_secretsmanager_secret.external) : s.arn], [for s in concat(local.billing_secrets, local.google_secrets) : s.valueFrom]) }]
   })
 }
 
@@ -115,7 +115,7 @@ resource "aws_ecs_task_definition" "app" {
     essential    = true
     portMappings = [{ containerPort = 8080, protocol = "tcp" }]
     environment  = local.container_env
-    secrets      = concat(local.container_secrets, local.billing_secrets)
+    secrets      = concat(local.container_secrets, local.billing_secrets, local.google_secrets)
     logConfiguration = {
       logDriver = "awslogs"
       options = {

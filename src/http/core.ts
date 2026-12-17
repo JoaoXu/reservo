@@ -244,7 +244,8 @@ export function securityHeaders(ctx: Ctx, secure: boolean): Record<string, strin
     "connect-src 'self'",
     // Video sections embed YouTube's no-cookie player, and nothing else.
     `frame-src${ctx.framesOwnOrigin ? " 'self'" : ''} https://www.youtube-nocookie.com`,
-    "form-action 'self'",
+    config.googleClientId && config.googleClientSecret && !ctx.tenant && ['/entrar', '/criar/1', '/criar/inicio'].includes(ctx.path)
+      ? "form-action 'self' https://accounts.google.com" : "form-action 'self'",
     ctx.frameSameOrigin ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
     "base-uri 'none'",
     "object-src 'none'",

@@ -34,18 +34,6 @@
 .bill-action .btn { width: 100%; min-height: 48px; padding-block: 10px; line-height: 1.25; }
 .bill-note { color: var(--mc-ink-2); font-size: 14px; }
 
-/* Plans */
-.bill-compare { display: grid; gap: 12px; padding-top: 12px; }
-.bill-plans { list-style: none; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--edge); border-radius: var(--mc-r-panel); background: #fff; }
-.bill-plans li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; }
-.bill-plans li + li { border-top: 1px solid var(--edge); }
-.bill-plans .is-current { background: #f2f8f4; box-shadow: inset 4px 0 var(--forest); }
-.bill-plans li > div { min-width: 0; }
-.bill-plans li > div p { margin-top: 2px; color: var(--mc-ink-2); font-size: 14px; }
-.bill-tag { display: inline-block; margin-left: 4px; padding: 2px 8px; border-radius: var(--mc-r-pill); background: var(--mist); color: #164737; font-size: 12px; font-weight: 600; }
-.bill-plan-price { flex: none; color: var(--mc-ink-2); font-size: 14px; white-space: nowrap; }
-.bill-plan-price strong { color: var(--mc-ink); font-size: 18px; font-variant-numeric: tabular-nums; }
-
 @media (min-width: 600px) {
   .bill-action .btn { width: auto; justify-self: start; }
 }

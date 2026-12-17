@@ -3,19 +3,21 @@
 // (Chromium), with a screenshot of each page. It stops before publishing, so
 // it only leaves an unpublished draft behind (drafts expire after 7 days).
 //
-//   node --disable-warning=ExperimentalWarning scripts/signup-shots.ts [--label phase5] [--base http://app.localhost:3000]
+//   node --disable-warning=ExperimentalWarning scripts/signup-shots.ts [--label phase5]
 //
 // Output: .playwright-mcp/shots/<label>/signup-*.png and a list of problems
 // (horizontal overflow, a proposal not loading) on stdout; exits 1 on any.
+import { withSignupInbox } from './signup-inbox.ts';
+import { closeDb } from '../src/db.ts';
 import { chromium, devices, webkit, type Browser, type Page } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-function args(): { label: string; base: string } {
+function args(): { label: string } {
   const a = process.argv.slice(2);
   const get = (k: string) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : undefined; };
-  return { label: get('--label') ?? 'signup', base: get('--base') ?? 'http://app.localhost:3000' };
+  return { label: get('--label') ?? 'signup' };
 }
 
 const problems: string[] = [];
@@ -54,7 +56,7 @@ async function checkProposals(page: Page, name: string, who: string): Promise<vo
   }
 }
 
-async function flow(browser: Browser, base: string, dir: string, who: 'phone' | 'desktop'): Promise<void> {
+async function flow(browser: Browser, base: string, dir: string, who: 'phone' | 'desktop', takeCode: () => string): Promise<void> {
   // WebKit doesn't resolve *.localhost, so the phone reaches the app through it as a proxy (the app reads the Host header).
   const origin = new URL(base);
   const proxy = { server: `http://127.0.0.1:${origin.port || 80}` };
@@ -64,7 +66,11 @@ async function flow(browser: Browser, base: string, dir: string, who: 'phone' | 
   await page.goto(`${base}/criar/1?lang=${who === 'phone' ? 'pt' : 'en'}`);
   await shot(page, dir, `${who}-1-email`);
   await page.fill('input[name=email]', `${who}-${Date.now()}@signup.example`);
-  await Promise.all([page.waitForURL(/\/criar\/2$/), page.click('button[type=submit]')]);
+  await page.click('.wizard-form button[type=submit]');
+  await page.waitForSelector('input[name=code]');
+  await shot(page, dir, `${who}-1-code`);
+  await page.fill('input[name=code]', takeCode());
+  await Promise.all([page.waitForURL(/\/criar\/2$/), page.click('.wizard-form button[type=submit]')]);
   await shot(page, dir, `${who}-2-business`, true);
   await page.fill('input[name=name]', name);
   await page.check(`input[name=trade][value=${who === 'phone' ? 'unhas' : 'barbearia'}]`);
@@ -201,15 +207,15 @@ async function flow(browser: Browser, base: string, dir: string, who: 'phone' | 
 }
 
 async function main(): Promise<void> {
-  const { label, base } = args();
+  const { label } = args();
   const dir = join('.playwright-mcp', 'shots', label);
   await mkdir(dir, { recursive: true });
   const wk = await webkit.launch();
-  try { await flow(wk, base, dir, 'phone'); } finally { await wk.close(); }
+  try { await withSignupInbox((base, code) => flow(wk, base, dir, 'phone', code)); } finally { await wk.close(); }
   const ch = await chromium.launch();
-  try { await flow(ch, base, dir, 'desktop'); } finally { await ch.close(); }
+  try { await withSignupInbox((base, code) => flow(ch, base, dir, 'desktop', code)); } finally { await ch.close(); }
   if (problems.length) { console.log('\nProblems:'); for (const p of problems) console.log(`  - ${p}`); process.exitCode = 1; }
   else console.log('\nNo problems found.');
 }
 
-await main();
+try { await main(); } finally { await closeDb(); }

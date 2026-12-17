@@ -3,12 +3,13 @@
 // (applyClient). Also the single-use links that come with it (sign in right
 // after publishing, confirm the email, choose a password, sign in by email)
 // and the housekeeping for abandoned drafts and unconfirmed businesses.
-import { createHash, randomUUID } from 'node:crypto';
-import { sql, type Tx } from '../db.ts';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
+import { isUniqueViolation, sql, type Tx } from '../db.ts';
 import { config } from '../config.ts';
+import { rateLimit } from '../http/guards.ts';
 import { log } from '../lib/log.ts';
-import { randomToken, sha256 } from '../lib/crypto.ts';
-import { applyClient, type ClientSpec } from './provision.ts';
+import { hmacSha256Hex, randomToken, safeEqual, sha256 } from '../lib/crypto.ts';
+import { DraftClaimError, applyClient, type ClientSpec } from './provision.ts';
 import { DIRECTION_INFO, PALETTES, directionOf, type Direction } from './design.ts';
 import { DENSITIES, PAIRS, SCHEMES, familyTheme, isFamily, recommendFamilies, starterScheme, type Density, type Family, type FamilyDesign } from './families.ts';
 import { siteVariants, switchFamily } from './site-edit.ts';
@@ -69,18 +70,33 @@ export interface Draft {
   tenant_id: string;
   step: number;
   data: DraftData;
+  /** The email the draft belongs to. Only confirming a code, Google or a founder's assisted sign-up sets it. */
   email: string | null;
+  email_verified_at: Date | null;
   assisted_by: string | null;
+  /** The code being waited for: the address it went to, its keyed hash and when it was sent. */
+  code_email: string | null;
+  code_hash: string | null;
+  code_sent_at: Date | null;
   created_at: Date;
   expires_at: Date;
 }
 
 // --- Drafts ------------------------------------------------------------------------
-/** The draft for a sign-up cookie, if it exists and hasn't expired. */
+/** Whether the draft may go past the first step: its email is confirmed, or a founder started it with the owner. */
+export const isProved = (d: Pick<Draft, 'email_verified_at' | 'assisted_by'>): boolean => !!d.email_verified_at || !!d.assisted_by;
+
+/**
+ * The draft for a sign-up cookie, if it exists and hasn't expired. Until its
+ * email is confirmed a draft is on the first step, whatever it already holds
+ * (drafts from before codes existed may hold everything).
+ */
 export async function findDraft(token: string | undefined): Promise<Draft | null> {
   if (!token || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
-  const [d] = await sql<Draft[]>`select * from signup_drafts where id = ${sha256(token)} and expires_at > now()`;
-  return d ?? null;
+  const [d] = await sql<Draft[]>`select * from signup_drafts where coalesce(token_hash, id) = ${sha256(token)} and expires_at > now()`;
+  if (!d) return null;
+  if (!isProved(d)) d.step = 1;
+  return d;
 }
 
 export async function createDraft(ip: string, assistedBy: string | null = null, email: string | null = null): Promise<{ token: string; draft: Draft }> {
@@ -91,26 +107,129 @@ export async function createDraft(ip: string, assistedBy: string | null = null, 
   return { token, draft };
 }
 
-/** Changes the email a draft belongs to (the first step, done again). */
+/** The owner's email in an assisted sign-up, typed with the founder there. Any other draft's email is confirmed with a code. */
 export async function setDraftEmail(d: Draft, email: string): Promise<void> {
-  const data = d.data.business ? { ...d.data, business: { ...d.data.business, owner_email: email } } : d.data;
-  await sql`update signup_drafts set email = ${email}, data = ${sql.json(data as never)}, updated_at = now() where id = ${d.id}`;
-  d.email = email;
-  d.data = data;
+  const [row] = await sql<{ email: string; data: DraftData }[]>`
+    update signup_drafts set email = ${email}, updated_at = now(),
+      data = case when data ? 'business' then jsonb_set(data, '{business,owner_email}', to_jsonb(${email}::text)) else data end
+    where id = ${d.id} and assisted_by is not null returning email, data`;
+  if (!row) return;
+  d.email = row.email;
+  d.data = row.data;
+}
+
+// --- Confirming the email ------------------------------------------------------------
+/** How long a code works, how many tries it has, and how soon another can be sent to the same address. */
+export const CODE_MINUTES = 10;
+const CODE_ATTEMPTS = 5, CODE_COOLDOWN_SEC = 60;
+
+/** A code was sent and is still being waited for (it may have expired: the page offers another). */
+export const codePending = (d: Draft | null): d is Draft => !!d?.code_email && !!d.code_hash;
+
+/** Keyed with the cookie's token, which the server doesn't store: six digits can't be guessed from the database alone. */
+const codeHash = (token: string, draftId: string, email: string, code: string) => hmacSha256Hex(token, `signup-code:${draftId}:${email}:${code}`);
+
+/**
+ * Sends a code to an address. The draft's confirmed email, if it has one,
+ * stays until the new code is used. The code goes only in the email's body:
+ * subjects are logged.
+ */
+export async function sendEmailCode(token: string, email: string, locale: 'pt' | 'en'): Promise<'sent' | 'cooldown' | 'failed' | 'gone'> {
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  const started = await sql.begin(async (tx): Promise<{ id: string; hash: string } | 'cooldown' | 'gone'> => {
+    const [d] = await tx<(Draft & { recent: boolean | null })[]>`
+      select *, code_sent_at > now() - make_interval(secs => ${CODE_COOLDOWN_SEC}) as recent
+      from signup_drafts where coalesce(token_hash, id) = ${sha256(token)} and expires_at > now() for update`;
+    if (!d || d.assisted_by) return 'gone';
+    if (d.recent && d.code_email === email && d.code_hash) return 'cooldown';
+    const hash = codeHash(token, d.id, email, code);
+    await tx`update signup_drafts set code_email = ${email}, code_hash = ${hash}, code_attempts = 0, code_sent_at = now(),
+      code_expires_at = now() + make_interval(mins => ${CODE_MINUTES}), updated_at = now() where id = ${d.id}`;
+    return { id: d.id, hash };
+  });
+  if (typeof started === 'string') return started;
+  const { emailPlatform } = await import('./notify.ts');
+  const en = locale === 'en';
+  const sent = await emailPlatform(email, 'signup_code', en ? `Confirm your email (${config.platformName})` : `Confirme o seu email (${config.platformName})`, (en
+    ? ['Your code to continue creating your site:', '', code, '', `It works for ${CODE_MINUTES} minutes, only on the page where you asked for it. Don’t share it with anyone.`, '', 'If this wasn’t you, ignore this email.', '', config.platformName]
+    : ['O seu código para continuar a criar o site:', '', code, '', `Funciona durante ${CODE_MINUTES} minutos, só na página onde o pediu. Não o partilhe com ninguém.`, '', 'Se não foi você, ignore este email.', '', config.platformName]
+  ).join('\n'));
+  if (sent) return 'sent';
+  // Nothing arrived: that code is dropped, and trying again doesn't have to wait.
+  await sql`update signup_drafts set code_hash = null, code_sent_at = null where id = ${started.id} and code_hash = ${started.hash}`;
+  return 'failed';
+}
+
+export type CodeResult = { ok: true; token: string; draft: Draft } | { ok: false; reason: 'wrong' | 'locked' | 'expired' | 'gone'; left: number };
+
+/**
+ * Checks a code, one try at a time under a lock on the draft. The right one
+ * makes its address the draft's email and replaces the draft's token: cookies
+ * and links from before (an earlier address, another browser) stop working.
+ */
+export async function confirmEmailCode(token: string, code: string): Promise<CodeResult> {
+  return sql.begin(async (tx): Promise<CodeResult> => {
+    const [d] = await tx<(Draft & { code_attempts: number; live: boolean })[]>`
+      select *, code_expires_at > clock_timestamp() as live
+      from signup_drafts where coalesce(token_hash, id) = ${sha256(token)} and expires_at > now() for update`;
+    if (!d || d.assisted_by || !codePending(d)) return { ok: false, reason: 'gone', left: 0 };
+    if (!d.live) return { ok: false, reason: 'expired', left: 0 };
+    if (d.code_attempts >= CODE_ATTEMPTS) return { ok: false, reason: 'locked', left: 0 };
+    const email = d.code_email!;
+    if (!safeEqual(codeHash(token, d.id, email, code), d.code_hash!)) {
+      await tx`update signup_drafts set code_attempts = code_attempts + 1 where id = ${d.id}`;
+      const left = CODE_ATTEMPTS - d.code_attempts - 1;
+      return { ok: false, reason: left ? 'wrong' : 'locked', left };
+    }
+    const fresh = randomToken(32);
+    const [draft] = await tx<Draft[]>`
+      update signup_drafts set token_hash = ${sha256(fresh)}, email = ${email}, email_verified_at = now(), step = greatest(step, 2),
+        data = case when data ? 'business' then jsonb_set(data, '{business,owner_email}', to_jsonb(${email}::text)) else data end,
+        code_email = null, code_hash = null, code_expires_at = null, code_sent_at = null, code_attempts = 0,
+        updated_at = now(), expires_at = now() + interval '7 days'
+      where id = ${d.id} returning *`;
+    return { ok: true, token: fresh, draft };
+  });
+}
+
+/** Gives up a change of email that was never confirmed. */
+export async function cancelEmailCode(d: Draft): Promise<void> {
+  await sql`update signup_drafts set code_email = null, code_hash = null, code_expires_at = null, code_sent_at = null, code_attempts = 0 where id = ${d.id}`;
+}
+
+/**
+ * A draft for an address Google has just confirmed, already on the second
+ * step. Returns the cookie's token. Always a new draft: the caller must not
+ * call this over one that is already in the browser.
+ */
+export async function googleDraft(ip: string, email: string, brief: string, locale: 'pt' | 'en'): Promise<string> {
+  const { token, draft } = await createDraft(ip);
+  const address = email.trim().toLowerCase(), text = brief.trim().slice(0, 300);
+  await sql`update signup_drafts set email = ${address}, email_verified_at = now(), step = 2,
+    data = ${sql.json(text ? { brief: text, briefLocale: locale } : {} as never)} where id = ${draft.id}`;
+  await emailResumeLink(address, token, locale);
+  return token;
 }
 
 /**
  * Emails the link that brings this draft back on any device or browser: the
  * draft's own token, the same secret as the cookie. Someone who started inside
  * Instagram's or Facebook's in-app browser carries on in Safari or Chrome.
+ * Only ever to a confirmed address, at most three a day to each.
  */
-export async function emailResumeLink(email: string, token: string): Promise<boolean> {
+export async function emailResumeLink(email: string, token: string, locale: 'pt' | 'en'): Promise<boolean> {
+  if (!(await rateLimit(`resume:${email}`, 3, 86400))) return false;
   const { emailPlatform } = await import('./notify.ts');
   const link = `${platformBaseUrl()}/criar/continuar/${token}`;
-  return emailPlatform(email, 'signup_resume', `Continue a criar o seu site (${config.platformName})`, [
-    'Olá,', '', 'Para continuar a criar o seu site onde parou, neste ou noutro telemóvel ou computador, use este link (válido 7 dias):', link,
-    '', 'Se não foi você, ignore este email: nada é publicado sem a sua confirmação.', '', config.platformName,
-  ].join('\n'));
+  return locale === 'en'
+    ? emailPlatform(email, 'signup_resume', `Continue creating your site (${config.platformName})`, [
+      'Hello,', '', 'To pick up where you left off, on this or another phone or computer, use this link (valid for 7 days):', link,
+      '', 'Don’t share it: anyone with the link can continue creating your site.', '', config.platformName,
+    ].join('\n'))
+    : emailPlatform(email, 'signup_resume', `Continue a criar o seu site (${config.platformName})`, [
+      'Olá,', '', 'Para continuar a criar o seu site onde parou, neste ou noutro telemóvel ou computador, use este link (válido 7 dias):', link,
+      '', 'Não o partilhe: quem tiver o link pode continuar a criar o seu site.', '', config.platformName,
+    ].join('\n'));
 }
 
 /** Saves one step's answers; the furthest step reached is remembered. */
@@ -118,17 +237,20 @@ export async function emailResumeLink(email: string, token: string): Promise<boo
  * Saves part of the draft. The change is merged into the row as it is now (top-level keys; a key set to
  * undefined is removed), not written over it from the copy this request read: two saves arriving together
  * (a business detail, a photo, a chosen AI proposal) can't undo each other.
+ * The owner's email always comes from the draft's own, never from the answers: a page
+ * opened before the email changed can't bring the old one back.
  */
 export async function saveDraftStep(d: Draft, patch: DraftData, reached: number): Promise<void> {
   const set: Record<string, unknown> = {}, unset: string[] = [];
   for (const [k, v] of Object.entries(patch)) { if (v === undefined) unset.push(k); else set[k] = v; }
+  const merged = sql`((data || ${sql.json(set as never)}) - ${sql.array(unset)}::text[])`;
   const [row] = await sql<{ data: DraftData; step: number; email: string | null }[]>`
-    update signup_drafts set data = (data || ${sql.json(set as never)}) - ${sql.array(unset)}::text[], step = greatest(step, ${reached}),
-      email = coalesce((data || ${sql.json(set as never)})->'business'->>'owner_email', email), updated_at = now(), expires_at = now() + interval '7 days'
+    update signup_drafts set step = greatest(step, ${reached}), updated_at = now(), expires_at = now() + interval '7 days',
+      data = case when email is not null and ${merged} ? 'business' then jsonb_set(${merged}, '{business,owner_email}', to_jsonb(email)) else ${merged} end
     where id = ${d.id} returning data, step, email`;
   if (!row) return;
   d.data = row.data;
-  d.step = row.step;
+  d.step = isProved(d) ? row.step : 1;
   d.email = row.email;
 }
 
@@ -295,7 +417,7 @@ export function suggestSlug(name: string): string {
 
 // --- Publishing ----------------------------------------------------------------------
 export class SignupError extends Error {
-  readonly code: 'incomplete' | 'slug' | 'limit' | 'providers' | 'review';
+  readonly code: 'incomplete' | 'slug' | 'limit' | 'providers' | 'review' | 'gone' | 'unverified' | 'changed';
   constructor(code: SignupError['code'], message = code) {
     super(message);
     this.code = code;
@@ -467,8 +589,9 @@ export interface Published { tenantId: string; slug: string; loginUrl: string | 
  * Creates the business from a finished draft, in one transaction: tenant,
  * owner (no password yet), team, hours, services, theme, starter home page,
  * the draft's photos. Self-serve owners get a sign-in link valid 5 minutes;
- * assisted sign-ups email the owner a link to choose their password instead.
- * Either way the owner is asked to confirm their email.
+ * assisted sign-ups email the owner a link to choose their password instead,
+ * and another to confirm their email. Self-serve owners confirmed theirs
+ * during the sign-up: the transaction checks that on the draft's row.
  *
  * Suggested services or hours the person never saved are not published on their
  * behalf: `reviewed` must then be the reviewKey of what they confirmed.
@@ -486,10 +609,17 @@ export async function publishDraft(d: Draft, reviewed = ''): Promise<Published> 
   if (n >= PER_EMAIL_PER_DAY && !d.assisted_by) throw new SignupError('limit');
 
   const via = d.assisted_by ? 'assisted' : 'self';
-  await applyClient(spec, { signup: { tenantId: d.tenant_id, draftId: d.id, via, terms: { terms: TERMS_VERSION, dpa: DPA_VERSION } } });
+  try {
+    await applyClient(spec, { signup: { tenantId: d.tenant_id, draftId: d.id, via, terms: { terms: TERMS_VERSION, dpa: DPA_VERSION }, data: d.data } });
+  } catch (err) {
+    if (err instanceof DraftClaimError) throw new SignupError(err.code);
+    // Two sign-ups asked for the same address at the same moment: the other one got it.
+    if (isUniqueViolation(err) && ['tenants', 'tenant_domains'].includes((err as { table_name?: string }).table_name ?? '')) throw new SignupError('slug');
+    throw err;
+  }
   const [owner] = await sql<{ id: string }[]>`select id from users where tenant_id = ${d.tenant_id} and role = 'owner' limit 1`;
   const base = tenantBaseUrl({ slug: spec.slug, primary_domain: null });
-  const verify = await createToken(d.tenant_id, owner.id, 'verify', 30 * 86400);
+  const verify = via === 'assisted' ? await createToken(d.tenant_id, owner.id, 'verify', 30 * 86400) : null;
   let loginUrl: string | null = null;
   let emailLogin: string | null = null;
   if (via === 'self') {
@@ -499,9 +629,6 @@ export async function publishDraft(d: Draft, reviewed = ''): Promise<Published> 
   }
   const setPassword = via === 'assisted' ? await createToken(d.tenant_id, owner.id, 'set_password', 7 * 86400) : null;
   if (d.assisted_by) await sql`insert into audit_log (tenant_id, action, details) values (${d.tenant_id}, 'signup.assisted', ${sql.json({ founder: d.assisted_by })})`;
-  // A proposal still being written for this draft has nowhere to go: end it (its cost stays counted).
-  await sql`update ai_jobs set status = 'cancelled', finished_at = now(), lease_until = null where draft_id = ${d.id} and status in ('queued', 'running')`;
-  await sql`delete from signup_drafts where id = ${d.id}`;
   invalidateTenantCache();
 
   const { emailAccount } = await import('./notify.ts');
@@ -511,7 +638,7 @@ export async function publishDraft(d: Draft, reviewed = ''): Promise<Published> 
     `O site de ${spec.name} já está online: ${base}`,
     ...(setPassword ? ['', 'Para entrar no painel, escolha a sua palavra-passe (link válido 7 dias):', `${base}/admin/palavra-passe/${setPassword}`] : []),
     ...(emailLogin ? ['', 'Para entrar no painel (link válido 7 dias, uma vez):', emailLogin] : []),
-    '', 'Confirme o seu email para o site aparecer no Google:', `${platformBaseUrl()}/verificar/${verify}`,
+    ...(verify ? ['', 'Confirme o seu email para o site aparecer no Google:', `${platformBaseUrl()}/verificar/${verify}`] : []),
     '', `Pode entrar no painel em ${base}/admin, ou pedir um link em ${platformBaseUrl()}/entrar.`, '', config.platformName,
   ];
   await emailAccount(tenant, spec.owner.email, 'welcome', `${spec.name}: o seu site está online`, lines.join('\n'));

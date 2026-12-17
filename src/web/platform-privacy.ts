@@ -1,0 +1,32 @@
+import { config } from '../config.ts';
+import type { Ctx } from '../http/core.ts';
+import { html } from '../lib/html.ts';
+import { tr } from './admin/layout.ts';
+import { platformPage } from './signup.ts';
+
+export function platformPrivacy(ctx: Ctx) {
+  const t = (pt: string, en: string) => tr(ctx.locale, pt, en);
+  const title = t('Política de privacidade','Privacy policy');
+  const email = config.contactEmail || 'ola@marcame.pt';
+  const contact = html`<a href="mailto:${email}">${email}</a>`;
+  return platformPage(ctx, { title, wizard: true, body: html`<article class="prose legal account-policy">
+    <h1 class="mc-h1">${title}</h1>
+    <p>${t('Atualizada a 17 de dezembro de 2026','Updated 17 December 2026')}</p>
+    <p>${config.legal.name || config.platformName} ${t('é responsável pelos dados de quem usa a plataforma Marca-me para gerir um negócio ou nos pede informações. Para questões de privacidade, escreva para','is responsible for the data of people who manage a business on Marca-me or contact us. For privacy enquiries, email')} ${contact}.</p>
+    <h2>${t('Fez uma marcação?','Booked an appointment?')}</h2>
+    <p>${t('O negócio onde marcou é responsável pelos dados da marcação. Consulte a política de privacidade desse site e contacte o negócio para exercer os seus direitos. Tratamos esses dados por conta do negócio, de acordo com o nosso','The business you booked with controls your booking data. See its website privacy policy and contact it to exercise your rights. We process that data for the business under our')} <a href="/dpa">${t('acordo de tratamento de dados','data processing agreement')}</a>.</p>
+    <h2>${t('Conta e acesso','Your account and sign-in')}</h2>
+    <p>${t('Para criar um site, precisa de confirmar o email. Usamo-lo para guardar o rascunho, dar acesso ao painel e enviar avisos do serviço. As palavras-passe são opcionais e guardadas sob a forma de um resumo criptográfico. O email de acesso só aparece no site se o indicar também como contacto público.','To create a site, you must verify your email. We use it to save your draft, give you dashboard access and send service notices. Passwords are optional and stored as cryptographic hashes. Your sign-in email only appears on your site if you also provide it as a public contact.')}</p>
+    <p>${t('Se escolher Google, recebemos um identificador e o email da conta com o estado de verificação. Usamos estes dados para confirmar a identidade e encontrar os negócios associados ao email. Não pedimos acesso às mensagens, contactos ou calendário. Não guardamos os tokens de acesso da Google. Pode sempre usar o email.','If you choose Google, we receive an account identifier, email and verification status. We use these to verify your identity and find businesses associated with the email. We do not request access to messages, contacts or calendars, or keep Google access tokens. You can always use email.')} <a href="https://policies.google.com/privacy">${t('Privacidade da Google','Google privacy policy')}</a></p>
+    <h2>${t('Como usamos os dados','How we use data')}</h2>
+    <p>${t('Usamos o nome, contactos e conteúdos que fornece para responder a pedidos, preparar e executar o contrato, publicar o site e prestar apoio. Tratamos dados fiscais e de faturação para cumprir obrigações legais. Por interesse legítimo em proteger as contas e prevenir abusos, usamos registos técnicos, incluindo endereços IP. Utilizamos cookies para o acesso, a segurança, o rascunho e o idioma.','We use the name, contact details and content you provide to answer enquiries, take steps towards and perform the contract, publish your site and provide support. We process billing and tax details to meet legal obligations. Our legitimate interest in securing accounts and preventing abuse requires technical records including IP addresses. Cookies support sign-in, security, drafts and language preferences.')}</p>
+    <h2>${t('Com quem partilhamos dados','Who we share data with')}</h2>
+    <p>${t('Usamos a AWS para alojamento na Irlanda e distribuição de imagens, a Brevo para mensagens e a Zoho para apoio. Consoante as funções utilizadas, intervêm também a Google no acesso, a Stripe nos pagamentos e a OpenAI nas sugestões de criação de sites. Não inclua dados de clientes nos pedidos à IA.','We use AWS for hosting in Ireland and image delivery, Brevo for messages and Zoho for support. Depending on the features you use, providers also include Google for sign-in, Stripe for payments and OpenAI for site suggestions. Keep customer data out of AI prompts.')}</p>
+    <p>${t('Alguns fornecedores podem tratar dados fora do Espaço Económico Europeu, incluindo nos EUA e na Índia. Aplicam-se decisões de adequação ou garantias como as cláusulas contratuais-tipo da Comissão Europeia. Pode pedir-nos uma cópia das garantias aplicáveis.','Some providers may process data outside the European Economic Area, including in the US and India. Transfers rely on adequacy decisions or safeguards such as the European Commission’s standard contractual clauses. Contact us for a copy of the applicable safeguards.')}</p>
+    <h2>${t('Durante quanto tempo','How long we keep data')}</h2>
+    <p>${t('Os códigos de confirmação expiram em 10 minutos e os rascunhos por publicar em 7 dias. Conservamos os dados da conta durante o contrato e pelo tempo necessário para a devolução e eliminação previstas nos termos. Conservamos pedidos de apoio e registos de segurança enquanto forem necessários para tratar o pedido ou investigar incidentes. Os documentos fiscais seguem os prazos legais.','Verification codes expire after 10 minutes and unpublished drafts after 7 days. Account data is kept during the contract and for the return and deletion period in our terms. We keep support requests and security records as needed to address enquiries or investigate incidents. Tax documents follow statutory retention periods.')}</p>
+    <h2>${t('Os seus direitos','Your rights')}</h2>
+    <p>${t('Para pedir acesso, retificação, apagamento, limitação, portabilidade ou oposição ao tratamento, quando aplicável, escreva para','To request access, correction, erasure, restriction or portability, or object to processing where applicable, email')} ${contact}. ${t('Pode apresentar reclamação à','You can lodge a complaint with the')} <a href="https://www.cnpd.pt/">CNPD</a>.</p>
+    <a href="/termos">${t('Termos de serviço','Terms of service')}</a>
+  </article>`});
+}

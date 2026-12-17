@@ -13,7 +13,7 @@ import { checkSameOrigin, htmlReply, readBody, redirect, type Ctx, type Reply } 
 import { rateLimit } from '../http/guards.ts';
 import { formatMoney } from '../lib/time.ts';
 import { billingEnabled } from '../domain/billing.ts';
-import { PLANS, TRIAL_DAYS, type Plan } from '../domain/plans.ts';
+import { PLAN, TRIAL_DAYS } from '../domain/plans.ts';
 import { tenantBaseUrl } from '../domain/tenants.ts';
 import { emailFounders } from '../domain/notify.ts';
 import { tr } from './admin/layout.ts';
@@ -29,13 +29,6 @@ const DEMOS = ['esmalte', 'navalha', 'mare'] as const;
 const TRADE: Record<string, [string, string]> = {
   barber: ['barbearia', 'barbershop'], salon: ['cabeleireiro', 'hair salon'], nails: ['salão de unhas', 'nail salon'], massage: ['estúdio de massagem', 'massage studio'],
 };
-/** Who each plan is for, in the same brackets as planForTeam. */
-const TEAM: Record<Plan['id'], [string, string]> = {
-  solo: ['1 pessoa na agenda', '1 person on the calendar'],
-  equipa: ['2 a 4 pessoas na agenda', '2 to 4 people on the calendar'],
-  salao: ['5 ou mais pessoas na agenda', '5 or more people on the calendar'],
-};
-
 interface Demo { slug: string; name: string; business_type: string; city: string; url: string }
 
 /** Only the demos that exist here: a link is never shown to a business that isn't there. */
@@ -131,7 +124,7 @@ function page(ctx: Ctx, body: SafeHtml, hasDemos: boolean, { status = 200, tour 
 <footer class="foot night">
   ${wordmark('/')}
   <nav aria-label="${tr(l, 'Rodapé', 'Footer')}"><a href="/criar">${tr(l, 'Criar o meu site', 'Create my site')}</a> <a href="/entrar">${tr(l, 'Entrar', 'Sign in')}</a>
-    ${tour ? sections.filter(([href]) => href !== path).map(([href, label]) => html`<a href="${href}">${label}</a> `) : ''}<a href="${home}#contacto">${tr(l, 'Contacto', 'Contact')}</a> <a href="/termos">${tr(l, 'Termos', 'Terms')}</a> <a href="/dpa">${tr(l, 'Tratamento de dados', 'Data processing')}</a></nav>
+    ${tour ? sections.filter(([href]) => href !== path).map(([href, label]) => html`<a href="${href}">${label}</a> `) : ''}<a href="${home}#contacto">${tr(l, 'Contacto', 'Contact')}</a> <a href="/privacidade">${tr(l, 'Privacidade', 'Privacy')}</a> <a href="/termos">${tr(l, 'Termos', 'Terms')}</a> <a href="/dpa">${tr(l, 'Tratamento de dados', 'Data processing')}</a></nav>
 </footer>
 </body>
 </html>`, status, { 'cache-control': 'private, no-store' });
@@ -155,10 +148,10 @@ const img = (name: string, w: number, h: number, alt: string, eager = false) =>
 
 /** What it costs, under the first button. */
 function offer(l: Locale): SafeHtml {
-  const from = formatMoney(PLANS[0].price_cents, l);
+  const price = formatMoney(PLAN.price_cents, l);
   return html`<ul class="offer">
     <li>${tr(l, `${TRIAL_DAYS} dias grátis, sem cartão`, `${TRIAL_DAYS} days free, no card`)}</li>
-    <li><a href="#precos">${tr(l, `Planos desde ${from}/mês`, `Plans from ${from}/month`)}</a>${vatExempt() ? '' : tr(l, ' + IVA se aplicável', ' + VAT if applicable')}</li>
+    <li><a href="#precos">${tr(l, `${price}/mês`, `${price}/month`)}</a>${vatExempt() ? '' : tr(l, ' + IVA se aplicável', ' + VAT if applicable')}</li>
     <li class="offer-more">${tr(l, 'Sem comissão sobre marcações', 'No commission on bookings')}</li>
   </ul>`;
 }
@@ -365,7 +358,7 @@ function editorAndSteps(l: Locale): SafeHtml {
       <p>${tr(l, 'Prefere fazer isto com alguém?', 'Rather do this with someone?')} <a href="/#contacto">${tr(l, 'Peça-nos ajuda', 'Ask us for help')}</a>.</p>
     </div>
     <ol>
-      <li><h3>${tr(l, 'Deixe o seu email', 'Leave your email')}</h3><p>${tr(l, 'Recebe um link para continuar onde quiser, durante 7 dias.', 'You get a link to continue on any device, for 7 days.')}</p></li>
+      <li><h3>${tr(l, 'Confirme o seu email', 'Verify your email')}</h3><p>${tr(l, 'O seu rascunho fica guardado durante 7 dias. Pode continuar noutro dispositivo.', 'Your draft is saved for 7 days. You can pick it up on another device.')}</p></li>
       <li><h3>${tr(l, 'Fale-nos do seu negócio', 'Tell us about your business')}</h3><p>${tr(l, 'Sugerimos os serviços mais comuns na sua área.', 'We suggest the usual services for your trade.')}</p></li>
       <li><h3>${tr(l, 'Escolha um estilo', 'Choose a style')}</h3><p>${tr(l, 'Compare-os já com o seu nome e os seus serviços.', 'Compare them with your own name and services.')}</p></li>
       <li><h3>${tr(l, 'Reveja e publique', 'Check it and publish')}</h3><p>${tr(l, 'Confirme preços, equipa e horário. As fotos são opcionais.', 'Check prices, team and hours. Photos are optional.')}</p></li>
@@ -384,22 +377,23 @@ function homeEnd(ctx: Ctx, form?: { values: ContactForm; errors: Record<string, 
   const wa = config.contactWhatsapp.replace(/[^\d]/g, '');
   return html`<section class="band prices" id="precos" aria-labelledby="prices-title">
     <div class="prices-lead">
-      <h2 id="prices-title">${tr(l, 'O preço depende só da equipa', 'The price depends only on your team')}</h2>
-      <p>${tr(l, 'Todos os planos incluem as mesmas funcionalidades. Só conta quem recebe marcações.', 'Every plan includes the same features. Only people who take bookings count towards the price.')}</p>
+      <h2 id="prices-title">${tr(l, 'Um preço por negócio.', 'One price per business.')}</h2>
+      <p class="price"><span class="amount">${formatMoney(PLAN.price_cents, l)}</span> <span>${tr(l, 'por mês', 'per month')}</span></p>
+      <p>${tr(l, 'O mesmo preço para quem trabalha a solo ou em equipa. Adicione profissionais sem pagar mais.', 'Pay the same whether you work solo or with a team. Add staff at no extra cost.')}</p>
     </div>
-    <ul class="plans">${PLANS.map((p) => html`<li>
-      <h3>${p.name}</h3>
-      <p class="team">${tr(l, TEAM[p.id][0], TEAM[p.id][1])}</p>
-      <p class="price"><span class="amount">${formatMoney(p.price_cents, l)}</span> <span>${tr(l, 'por mês', 'a month')}</span></p>
-    </li>`)}</ul>
     <div class="prices-start">
+      <ul class="plan-benefits">
+        <li>${tr(l, 'Site personalizável com marcações ilimitadas', 'Customisable website with unlimited bookings')}</li>
+        <li>${tr(l, 'Agenda e horários de toda a equipa', 'Calendar and availability for every team member')}</li>
+        <li>${tr(l, 'Pagamentos online e lembretes automáticos', 'Online payments and automatic reminders')}</li>
+      </ul>
       <a class="mc-btn mc-btn-accent mc-btn-lg" href="/criar">${tr(l, 'Criar o meu site', 'Create my site')}</a>
       <p class="trial">${trialTerms(l)}${!billingEnabled() || config.checkoutPaused ? html` <a href="#contacto">${tr(l, 'Fale connosco para continuar depois do período experimental.', 'Contact us about continuing after your trial.')}</a>` : ''}</p>
       <p>${tr(l, 'Não cobramos comissão sobre marcações ou pagamentos. A Stripe cobra uma taxa por cada pagamento online.', 'We take no commission on bookings or payments. If you accept online payments, Stripe charges you its own fees on each one.')}
-        ${vatExempt() ? tr(l, 'Em Portugal, IVA isento ao abrigo do artigo 53.º do CIVA.', 'VAT exempt in Portugal under Article 53.') : tr(l, 'Aos preços acresce IVA, quando devido.', 'VAT is added where due.')}</p>
+        ${vatExempt() ? tr(l, 'Em Portugal, IVA isento ao abrigo do artigo 53.º do CIVA.', 'VAT exempt in Portugal under Article 53.') : tr(l, 'Ao preço acresce IVA, quando devido.', 'VAT is added where due.')}</p>
     </div>
     <details class="included">
-      <summary>${tr(l, 'Ver o que está incluído em todos os planos', 'See what’s included in every plan')}</summary>
+      <summary>${tr(l, 'Ver tudo o que está incluído', 'See everything included')}</summary>
       <ul>
         <li><h4>${tr(l, 'Endereço próprio', 'Your own address')}</h4><p>${tr(l, `Começa em nome.${config.platformDomain}. Se já tiver um domínio, ou quiser um, ajudamos a ligá-lo.`, `You start at name.${config.platformDomain}. If you have a domain, or want one, we help you connect it.`)}</p></li>
         <li><h4>${tr(l, 'Lembretes', 'Reminders')}</h4><p>${reminderClaim(l)}</p></li>

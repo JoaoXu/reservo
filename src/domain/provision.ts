@@ -349,7 +349,17 @@ export interface ApplyOptions {
    * draft's photos (already in the library under that id) become its own, and
    * photo fields hold library file names instead of paths.
    */
-  signup?: { tenantId: string; draftId: string; via: 'self' | 'assisted'; terms: { terms: string; dpa: string } };
+  signup?: {
+    tenantId: string; draftId: string; via: 'self' | 'assisted'; terms: { terms: string; dpa: string };
+    /** The draft's answers the spec was made from: refused if they have changed since. */
+    data: unknown;
+  };
+}
+
+/** Why a sign-up draft can't become a business; nothing was created. */
+export class DraftClaimError extends Error {
+  readonly code: 'gone' | 'unverified' | 'changed' | 'slug';
+  constructor(code: DraftClaimError['code']) { super(code); this.code = code; }
 }
 
 export interface ApplyResult {
@@ -373,6 +383,7 @@ export async function applyClient(spec: ClientSpec, opts: ApplyOptions = {}): Pr
   try {
     const result = await sql.begin(async (tx) => {
       const res: ApplyResult = { tenantId: '', created: false, changes: [], warnings: [] };
+      if (opts.signup) await claimDraft(tx, spec, opts.signup);
       res.tenantId = await upsertTenant(tx, spec, res, opts.signup);
       await ensureDomains(tx, spec, res, opts.extraDomains ?? []);
       if (opts.signup) await tx`update media set tenant_id = ${res.tenantId}, draft_id = null where draft_id = ${opts.signup.draftId}`;
@@ -381,6 +392,12 @@ export async function applyClient(spec: ClientSpec, opts: ApplyOptions = {}): Pr
       const serviceIds = await applyServices(tx, spec, res);
       await applyStaff(tx, spec, res, serviceIds, files, !!opts.signup);
       await ensureOwner(tx, spec, res, opts.ownerPassword, !!opts.signup);
+      if (opts.signup) {
+        // A proposal still being written for this draft has nowhere to go: end it (its cost stays counted).
+        await tx`update ai_jobs set status = 'cancelled', finished_at = now(), lease_until = null where draft_id = ${opts.signup.draftId} and status in ('queued', 'running')`;
+        // Gone with the same commit, so a draft is published once.
+        await tx`delete from signup_drafts where id = ${opts.signup.draftId}`;
+      }
       if (opts.dryRun) throw new DryRun(res);
       return res;
     });
@@ -390,6 +407,20 @@ export async function applyClient(spec: ClientSpec, opts: ApplyOptions = {}): Pr
     if (err instanceof DryRun) return err.result;
     throw err;
   }
+}
+
+/**
+ * Locks the draft and checks, on the row itself, that it may become this
+ * business: still there, its email confirmed (or started by a founder in
+ * /ops), that email the owner's, and the same answers the spec was made from.
+ */
+async function claimDraft(tx: Tx, spec: ClientSpec, signup: NonNullable<ApplyOptions['signup']>): Promise<void> {
+  const [d] = await tx<{ tenant_id: string; email: string | null; email_verified_at: Date | null; assisted_by: string | null; same: boolean }[]>`
+    select tenant_id, email, email_verified_at, assisted_by, data = ${tx.json(signup.data as never)}::jsonb as same
+    from signup_drafts where id = ${signup.draftId} and expires_at > now() for update`;
+  if (!d || d.tenant_id !== signup.tenantId) throw new DraftClaimError('gone');
+  if (signup.via !== (d.assisted_by ? 'assisted' : 'self') || (!d.assisted_by && !d.email_verified_at)) throw new DraftClaimError('unverified');
+  if (!d.same || !d.email || spec.owner.email !== d.email || spec.notify_owner_email !== d.email) throw new DraftClaimError('changed');
 }
 
 async function upsertTenant(tx: Tx, spec: ClientSpec, res: ApplyResult, signup?: ApplyOptions['signup']): Promise<string> {
@@ -403,10 +434,13 @@ async function upsertTenant(tx: Tx, spec: ClientSpec, res: ApplyResult, signup?:
     ...(spec.status ? { status: spec.status } : {}),
   };
   const [existing] = await tx<Record<string, unknown>[]>`select * from tenants where slug = ${spec.slug}`;
+  // A sign-up only ever creates: an address taken in the meantime is never someone else's business to update.
+  if (existing && signup) throw new DraftClaimError('slug');
   if (!existing) {
-    // Signed-up businesses confirm their owner's email before their site is indexed.
+    // A self-serve owner confirmed their email during the sign-up (claimDraft checked it). An assisted one
+    // still has to, before their site is indexed.
     const origin = signup
-      ? { id: signup.tenantId, created_via: signup.via, terms_version: signup.terms.terms, dpa_version: signup.terms.dpa, terms_accepted_at: new Date(), dpa_accepted_at: new Date() }
+      ? { id: signup.tenantId, created_via: signup.via, ...(signup.via === 'self' ? { email_verified_at: new Date() } : {}), terms_version: signup.terms.terms, dpa_version: signup.terms.dpa, terms_accepted_at: new Date(), dpa_accepted_at: new Date() }
       : { email_verified_at: new Date() };
     const [t] = await tx<{ id: string }[]>`
       insert into tenants ${tx({ slug: spec.slug, name: spec.name, status: spec.status ?? 'trial', ...fields, trial_ends_at: (spec.status ?? 'trial') === 'trial' ? new Date(Date.now() + TRIAL_DAYS * 86400_000) : null, ...origin })}

@@ -17,6 +17,7 @@ import { chromium, type BrowserContext, type BrowserContextOptions, type Page, t
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { withSignupInbox } from './signup-inbox.ts';
 import { config } from '../src/config.ts';
 import { sql } from '../src/db.ts';
 import { manageTokenFor } from '../src/domain/bookings.ts';
@@ -186,12 +187,15 @@ try {
   }
 
   // The sign-up, as far as the page to publish (an unpublished draft is left behind; drafts expire after 7 days).
-  await part('sign-up', async () => {
+  await part('sign-up', () => withSignupInbox(async (app, takeCode) => {
     const name = 'Unhas da Joana';
     const step = (path: string) => `${app}/criar/${path}`;
     const next = '.sticky-actions button[type=submit]';
     await visit(p, 'sign-up: email', { url: step('1'), has: '.wizard-form input[name=email]' });
     await p.fill('.wizard-form input[name=email]', `a11y-${Date.now()}@signup.example`);
+    await p.click(next);
+    await audit(p, 'sign-up: verify email', { url: step('1'), has: 'input[name=code]' });
+    await p.fill('input[name=code]', takeCode());
     await submit(p, next, '/criar/2');
     await audit(p, 'sign-up: business', { url: step('2'), has: '.wizard-form input[name=trade]' });
     await p.fill('input[name=name]', name); await p.check('input[name=trade][value=unhas]');
@@ -209,7 +213,7 @@ try {
     await submit(p, creator ? '.creator-stage button[type=submit]' : '.proposal >> nth=0 >> button[type=submit]', '/criar/4');
     await audit(p, 'sign-up: checklist', { url: step('4'), has: '.signup-checklist' });
     for (const s of ['servicos', 'equipa', 'fotos', 'local', 'publicar']) await visit(p, `sign-up: ${s}`, { url: step(s), has: `.wizard-form[action^="/criar/${s}"]` });
-  });
+  }));
   await visit(p, 'sign in', { url: `${app}/entrar`, has: 'form[action="/entrar"]' });
 
   // The owner: dashboard pages on a phone, the editor on both.

@@ -1,5 +1,27 @@
 # Implementation handoff
 
+## 2026-12-17 · Email confirmed before sign-up step 2, local only (Claude)
+
+- **Flow:** `POST /criar/1` emails a 6-digit code. Its `action` can be empty (send), `verify`, `resend` or `cancel` (give up a change of email). `/criar/1?alterar=1` corrects the address. Nothing after step 1 opens until the email is confirmed.
+- **Code:** works 10 minutes, 5 tries counted under a row lock, 60 seconds between codes to the same address. Limits per hour: 5 codes per address, 30 per IP. Only an HMAC keyed with the draft cookie is stored, and the code is never in the subject. With `EMAIL_PROVIDER=log` outside production, the log still prints the whole email, as it does for sign-in links.
+- **Tokens:** confirming replaces the draft's token (`token_hash`; the row id stays), so earlier cookies and links stop working. The resume link goes out only after that.
+- **Changing a confirmed email:** the old one stays in use until the new one is confirmed. `owner_email` always follows the draft's email.
+- **Publishing** (`claimDraft` in `provision.ts`): locks the draft and checks the confirmation, email and answers, then deletes it in the same transaction. A sign-up can no longer update an existing business with the same address. Self-serve businesses start confirmed, with no second email. Assisted sign-ups work as before.
+- **Migration `028_signup_email_code.sql`:** additive. Drafts in progress keep their answers but must confirm the email. After a rollback, the previous image can't find drafts whose token was replaced.
+- **Google:** `googleDraft` is in `src/domain/signup.ts`. The button shows only when the browser has no draft.
+
+**Not run:** tests, typecheck, the migration and a visual check (no shell). **Next:** Codex runs them and looks at `/criar/1` on a phone. `scripts/a11y.ts` and `scripts/signup-shots.ts` still expect step 2 straight after the email and need the code step.
+
+## 2026-12-17 · One plan, €29/month per business, local only (Claude)
+
+- **Offer:** `PLAN` in `src/domain/plans.ts` (`marcame`, Marca-me, 2900 cents) replaces `PLANS` and `planForTeam`. Team size no longer affects the price.
+- **Older subscriptions:** Solo, Equipa and Salão rows, unfinished checkouts included, keep their stored plan and price, and their Stripe product name. After cancellation the new offer is €29. Forms opened under the old prices are refused.
+- **Migration `027_single_plan.sql`:** adds `marcame` to the allowed plan IDs; changes no rows.
+- **Dashboard:** `/admin/billing` no longer shows the plan comparison or team count. VAT, trial, fees and flags are unchanged.
+- **Tests:** new test «one plan for every team size» covers team sizes, stale forms, Stripe amounts and older plans (pending, active, ended).
+
+**Not run:** tests, typecheck, the migration and a visual check (no shell). **Next:** Codex runs them with its home page changes. Apply 027 before the new code takes subscriptions. A rollback to the previous image can't display or resume `marcame` subscriptions correctly.
+
 ## 2026-12-16 · /como-funciona and a shorter home page, local only (Claude)
 
 - **New page:** `/como-funciona` (platform hosts only, PT/EN, own metadata) shows the product tour, editor, sign-up steps, daily examples and a closing action. The header links to it.

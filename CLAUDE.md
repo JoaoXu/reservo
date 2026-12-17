@@ -215,6 +215,11 @@ Not yet done / not verified:
   (`suspended_reason`), extend trial, "log in as owner" (60-minute
   `impersonated_by` session, banner, audited), assisted wizard. Migration
   `011`.
+- **Local access changes (migration 028)**. Confirm the self-service owner
+  email before the business step. A code is valid for ten minutes. Google
+  sign-in is optional and configured per `deploy/aws/README.md`. A successful
+  verification rotates the draft cookie. Keep the stable draft ID for jobs
+  and photos. The publisher claims the verified draft inside its transaction.
 - **Phase 4 committed (`9938535`), released 3 Nov 2026**:
   the sign-up wizard on the platform host (`src/web/signup.ts`,
   `src/domain/signup.ts`, `presets.ts`): 5 steps with a server-side draft,
@@ -384,7 +389,7 @@ done.)
 ## Open business decisions (ask, don't assume)
 
 - Final product name and domain.
-- Pricing: the home page shows the proposed Solo €19 / Equipa €39 / Salão €59 (`src/domain/plans.ts`); confirm amounts, team sizes and VAT before launch. The business plan lives in
+- Pricing: one €29 monthly plan per business regardless of headcount (`src/domain/plans.ts`), with a 30-day trial. Preserve accepted legacy terms. The business plan lives in
   the Claude Docs document "Reservo Business Plan"; the pitch deck is
   "Reservo Pitch".
 - Founding partner terms: 1 month free, €25/month for life, first 5 studios.

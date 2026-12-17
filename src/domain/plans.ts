@@ -1,22 +1,24 @@
-// Published monthly plans, excluding applicable VAT.
+// Published monthly price, excluding applicable VAT.
 
 export const EXEMPT_NOTICE = 'IVA - regime de isenção';
 export const TRIAL_DAYS = 30;
 
 export interface Plan {
-  id: 'solo' | 'equipa' | 'salao';
+  id: 'marcame' | 'solo' | 'equipa' | 'salao';
   name: string;
   /** Monthly price in cents. */
   price_cents: number;
-  who_pt: string; who_en: string;
 }
 
-export const PLANS: Plan[] = [
-  { id: 'solo', name: 'Solo', price_cents: 1900, who_pt: 'Para quem trabalha sozinho.', who_en: 'For one person working alone.' },
-  { id: 'equipa', name: 'Equipa', price_cents: 3900, who_pt: 'Até 4 pessoas na agenda.', who_en: 'Up to 4 people on the calendar.' },
-  { id: 'salao', name: 'Salão', price_cents: 5900, who_pt: '5 ou mais pessoas na agenda.', who_en: '5 or more people on the calendar.' },
-];
+/** The only plan on offer: one price per business, whatever the team size. */
+export const PLAN: Plan = { id: 'marcame', name: 'Marca-me', price_cents: 2900 };
 
-export function planForTeam(count: number): Plan {
-  return PLANS[count <= 1 ? 0 : count <= 4 ? 1 : 2];
+// Historical prices come exclusively from the accepted subscription.
+const PLAN_NAMES: Record<Plan['id'], string> = {
+  marcame: PLAN.name, solo: 'Solo', equipa: 'Equipa', salao: 'Salão',
+};
+
+export function acceptedPlan(id: Plan['id'], price_cents: number): Plan {
+  if (!Object.hasOwn(PLAN_NAMES, id)) throw Error('Unknown plan');
+  return { id, name: PLAN_NAMES[id], price_cents };
 }

@@ -2,7 +2,7 @@
 // Stripe read can activate a plan. The browser return URL carries no authority.
 import { sql, type Tx } from '../db.ts';
 import { config } from '../config.ts';
-import { EXEMPT_NOTICE, PLANS, planForTeam } from './plans.ts';
+import { acceptedPlan, EXEMPT_NOTICE, PLAN, type Plan } from './plans.ts';
 import { stripeApi, stripeConfigured } from './payments/stripe.ts';
 import { invalidateTenantCache, tenantBaseUrl, tenantById, type Tenant } from './tenants.ts';
 import { emailAccount } from './notify.ts';
@@ -18,7 +18,7 @@ export function firstChargeAt(end: Date, accepted: Date) {
 
 interface Row {
   vat_mode: string;
-  tenant_id: string; plan_id: string; price_cents: number; attempt: string;
+  tenant_id: string; plan_id: Plan['id']; price_cents: number; attempt: string;
   state: 'pending' | 'trialing' | 'processing' | 'active' | 'past_due' | 'canceled';
   checkout_id: string | null; subscription_id: string | null; customer_id: string | null;
   accepted_at: Date; trial_end: Date | null; cancel_at: Date | null;
@@ -40,12 +40,12 @@ interface Subscription {
 
 export async function planDetails(t: Tenant, tx: Tx = sql) {
   const [row] = await tx<Row[]>`select * from platform_subscriptions where tenant_id=${t.id}`;
-  const [{ staff }] = await tx<{staff:number}[]>`select count(*)::int staff from staff where tenant_id=${t.id} and active`;
+  // Accepted terms never change, even before checkout is finished.
   const fixed = row && row.state !== 'canceled';
-  const plan = fixed ? { ...PLANS.find(p => p.id === row.plan_id)!, price_cents: row.price_cents } : planForTeam(staff);
+  const plan = fixed ? acceptedPlan(row.plan_id, row.price_cents) : PLAN;
   const state = t.status === 'demo' ? 'demo' : row?.state ?? (t.status !== 'trial' || !t.trial_ends_at ? 'unmanaged'
     : t.trial_ends_at.getTime() <= Date.now() ? 'expired' : 'trial');
-  return { vatMode: fixed ? row.vat_mode : config.billingVatMode, state, plan, staff, trialEnd: fixed ? row.trial_end : t.trial_ends_at, cancelAt: row?.cancel_at ?? null } as const;
+  return { vatMode: fixed ? row.vat_mode : config.billingVatMode, state, plan, trialEnd: fixed ? row.trial_end : t.trial_ends_at, cancelAt: row?.cancel_at ?? null } as const;
 }
 
 // Persist acceptance before network I/O. A timeout uses the same Stripe key
@@ -90,13 +90,15 @@ export async function startCheckout(id: string, user: string, email: string, for
   const metadata = { tenant_id: id, attempt: row.attempt, vat_mode: row.vat_mode };
   const trial = row.trial_end && row.trial_end > row.accepted_at
     ? firstChargeAt(row.trial_end, row.accepted_at).getTime() / 1000 : undefined;
+  // Keep the legacy names exact: a retry must repeat the request Stripe saw.
+  const product = plan.id === PLAN.id ? plan.name : 'Marca-me · ' + plan.name;
   const session = await stripeApi<Session>('POST', '/v1/checkout/sessions', {
     mode: 'subscription', customer_email: email, client_reference_id: id, metadata,
     expires_at: Math.floor((+row.accepted_at + hour) / 1000),
     subscription_data: { metadata, trial_end: trial },
     automatic_tax: { enabled: !exempt }, billing_address_collection: 'required', tax_id_collection: { enabled: !exempt },
     line_items: [{ quantity: 1, price_data: { currency: 'eur', unit_amount: plan.price_cents,
-      tax_behavior: 'exclusive', recurring: { interval: 'month' }, product_data: { name: 'Marca-me · ' + plan.name + (exempt ? ' · ' + EXEMPT_NOTICE : '') } } }],
+      tax_behavior: 'exclusive', recurring: { interval: 'month' }, product_data: { name: product + (exempt ? ' · ' + EXEMPT_NOTICE : '') } } }],
     success_url: url, cancel_url: url,
   }, { idempotencyKey: 'platform-' + row.attempt });
   const result = await sql`update platform_subscriptions set checkout_id=${session.id},

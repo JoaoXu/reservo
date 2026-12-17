@@ -7,13 +7,12 @@ import { platformBaseUrl } from '../../domain/legal.ts';
 import { firstChargeAt } from '../../domain/billing.ts';
 import { config } from '../../config.ts';
 import type { Ctx } from '../../http/core.ts';
-import { EXEMPT_NOTICE, PLANS, type Plan } from '../../domain/plans.ts';
+import { EXEMPT_NOTICE, PLAN, type Plan } from '../../domain/plans.ts';
 import { csrfField, tr } from './layout.ts';
 
 export interface BillingView {
   vatMode: string;
   plan: Plan;
-  staff: number;
   trialEnd: Date | null;
   enabled: boolean;
   state: 'trial' | 'expired' | 'pending' | 'trialing' | 'processing' | 'active' | 'past_due' | 'canceled' | 'unmanaged' | 'demo';
@@ -151,7 +150,7 @@ function action(ctx: Ctx, data: BillingView, trialDate: string | null): SafeHtml
 export function billingView(ctx: Ctx, data: BillingView): SafeHtml {
   const l = ctx.locale;
   const tz = ctx.tenant!.timezone;
-  const { plan, state, staff, trialEnd, cancelAt } = data;
+  const { plan, state, trialEnd, cancelAt } = data;
   const managed = state === 'processing' || state === 'trialing' || state === 'active' || state === 'past_due';
   const priced = state !== 'unmanaged' && state !== 'demo';
   const status = statusText(l, state);
@@ -162,7 +161,12 @@ export function billingView(ctx: Ctx, data: BillingView): SafeHtml {
   const trialAhead = trialEnd !== null && trialEnd.getTime() > Date.now();
   const trialDate = trialAhead ? fullDate(trialEnd, l, tz) : null;
   const showTrial = trialEnd !== null && (state === 'trial' || state === 'expired' || state === 'pending' || state === 'trialing');
-  const people = staff === 1 ? tr(l, '1 profissional ativo', '1 active professional') : tr(l, `${staff} profissionais ativos`, `${staff} active professionals`);
+  const terms = plan.id === PLAN.id
+    ? tr(l, 'Um preço por negócio, seja qual for o tamanho da equipa.', 'One price per business, whatever the size of your team.')
+    : tr(l, 'A sua subscrição não muda de plano automaticamente se a equipa crescer.', 'Your subscription doesn’t change plan automatically if your team grows.');
+  const vat = data.vatMode === 'pt_article_53'
+    ? tr(l, EXEMPT_NOTICE + ' (art.º 53.º do CIVA).', 'VAT exempt under Article 53 of the Portuguese VAT Code.')
+    : tr(l, 'Ao preço acresce IVA, quando devido.', 'VAT is added where due.');
 
   return html`<div class="bill">
   <header class="adm-head"><h1>${tr(l, 'Subscrição', 'Subscription')}</h1></header>
@@ -176,26 +180,13 @@ export function billingView(ctx: Ctx, data: BillingView): SafeHtml {
       ${priced ? html`<p class="bill-price"><strong>${formatMoney(plan.price_cents, l)}</strong> <span>${data.vatMode === 'pt_article_53' ? tr(l, 'por mês · IVA isento', 'a month · VAT exempt') : tr(l, 'por mês, mais IVA quando devido', 'a month, plus VAT where due')}</span></p>` : ''}
     </div>
     <p class="muted">${text}</p>
-    <dl class="bill-facts">
-      <div><dt>${tr(l, 'Equipa', 'Team')}</dt><dd>${people}</dd></div>
+    ${showTrial || ending ? html`<dl class="bill-facts">
       ${showTrial ? html`<div><dt>${trialAhead ? tr(l, 'Período experimental até', 'Trial ends') : tr(l, 'Período experimental terminou a', 'Trial ended')}</dt><dd>${fullDate(trialEnd, l, tz)}</dd></div>` : ''}
       ${ending ? html`<div><dt>${tr(l, 'Subscrição termina a', 'Subscription ends')}</dt><dd>${fullDate(cancelAt, l, tz)}</dd></div>` : ''}
-    </dl>
+    </dl>` : ''}
+    ${priced ? html`<p class="bill-note">${terms} ${vat}</p>` : ''}
   </section>
 
   ${action(ctx, data, trialAhead && state !== 'pending' ? fullDate(firstChargeAt(trialEnd, new Date()), l, tz) : trialDate)}
-
-  <section class="bill-compare" aria-labelledby="bill-plans-title">
-    <h2 id="bill-plans-title">${tr(l, 'Comparar planos', 'Compare plans')}</h2>
-    <ul class="bill-plans">${PLANS.map((p) => {
-      const current = priced && p.id === plan.id;
-      return html`<li class="${current ? 'is-current' : ''}">
-        <div><strong>${p.name}</strong>${current ? html` <span class="bill-tag">${managed ? tr(l, 'O seu plano', 'Your plan') : tr(l, 'Para a sua equipa', 'For your team')}</span>` : ''}
-          <p>${tr(l, p.who_pt, p.who_en)}</p></div>
-        <p class="bill-plan-price"><strong>${formatMoney(p.price_cents, l)}</strong> <span>${tr(l, '/mês', '/month')}</span></p>
-      </li>`;
-    })}</ul>
-    <p class="bill-note">${data.vatMode === 'pt_article_53' ? tr(l, EXEMPT_NOTICE + ' (art.º 53.º do CIVA).', 'VAT exempt under Article 53 of the Portuguese VAT Code.') : tr(l, 'Aos preços acresce IVA, quando devido.', 'VAT is added where due.')}${priced ? ` ${tr(l, 'Uma subscrição não muda de plano automaticamente se a equipa crescer.', 'A subscription doesn’t change plan automatically if your team grows.')}` : ''}</p>
-  </section>
 </div>`;
 }
