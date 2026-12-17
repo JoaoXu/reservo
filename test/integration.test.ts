@@ -28,6 +28,12 @@ const { log } = await import('../src/lib/log.ts');
 const { request } = await import('node:http');
 const { makePng, makeJpeg } = await import('./helpers/images.ts');
 
+// Finish top-level imports before registering tests. A filtered run can otherwise
+// reach the after hook during module evaluation, before later tests register.
+const { FAMILIES, FAMILY_INFO, FAMILY_PALETTES, tokenProblems, recommendFamilies } = await import('../src/domain/families.ts');
+const { switchFamily } = await import('../src/domain/site-edit.ts');
+const { checkSite, saveDraft, stepDraft, draftSteps, draftVersion, discardDraft, siteOf, StaleDraftError } = await import('../src/domain/sites.ts');
+
 let base = '';
 let server: ReturnType<typeof createAppServer>;
 let tenantId = '';
@@ -1789,6 +1795,7 @@ test('sign-up: addresses, limits, email confirmation, sign-in links, assisted si
   const known = await call('POST', '/entrar', { host: APP, form: { email: 'unhas@signup.example' } });
   const unknown = await call('POST', '/entrar', { host: APP, form: { email: 'ninguem@signup.example' } });
   assert.equal(known.text.replace(/nonce="[^"]+"/, ''), unknown.text.replace(/nonce="[^"]+"/, ''));
+  for (let i=0; i<100 && await magicCount() === before; i++) await new Promise(r=>setTimeout(r,20));
   assert.equal(await magicCount(), before + 1, 'a link was made for the real owner');
 
   // At most three businesses per email per day.
@@ -2972,9 +2979,7 @@ test('booking page: late or failed availability answers never replace what the c
 
 
 // --- Design families, draft history and stale writes ----------------------------------------
-const { FAMILIES, FAMILY_INFO, FAMILY_PALETTES, tokenProblems, recommendFamilies } = await import('../src/domain/families.ts');
-const { switchFamily } = await import('../src/domain/site-edit.ts');
-const { checkSite, saveDraft, stepDraft, draftSteps, draftVersion, discardDraft, siteOf, StaleDraftError } = await import('../src/domain/sites.ts');
+
 
 /** What must survive any change of theme: every text, photo, service category and team member of every section. */
 const contentOf = (site: { pages: { id: string; slug: string; sections: { id: string; type: string; visible: boolean; data: unknown }[] }[] }) =>
@@ -5480,7 +5485,7 @@ test('existing signup email: only fresh proof offers dashboards, and another sit
 });
 
 test('email sign-in localizes dashboard and draft access without rotating an active draft', async () => {
-  const { googleDraft, findDraft, resumeChoices } = await import('../src/domain/signup.ts');
+  const { googleDraft, findDraft, resumeChoices, redeemDraftLink } = await import('../src/domain/signup.ts');
   const { log } = await import('../src/lib/log.ts');
   const email = 'demo@reservo.pt';
   await sql`delete from rate_limits`;
@@ -5493,7 +5498,9 @@ test('email sign-in localizes dashboard and draft access without rotating an act
     const password = await call('POST','/entrar',{host:APP,form:{email,password:'mare-demo-2026'}});
     assert.doesNotMatch(password.text,/criar\/continuar/);
     for (const lang of ['en','pt']) {
+      mail = '';
       const response = await call('POST','/entrar',{host:APP,cookie:'lang='+lang,form:{email}});
+      for (let i=0; i<100 && !mail; i++) await new Promise(r=>setTimeout(r,20));
       assert.equal(response.status,200);
       assert.doesNotMatch(response.text,/criar\/continuar/);
       assert.match(mail,lang === 'en' ? /Open your dashboard/ : /Entre no painel/);
@@ -5501,19 +5508,87 @@ test('email sign-in localizes dashboard and draft access without rotating an act
       assert.match(mail,/mare\.localhost[^\s]+\/admin\/entrar/);
     }
     const alias = /criar\/continuar\/(d_[\w-]+)/.exec(mail)![1];
-    assert.equal((await findDraft(alias))?.id,draft.id);
+    assert.equal(await findDraft(alias),null,'link is not a browser credential');
+    const browser = (await redeemDraftLink(alias))!;
+    assert.equal((await findDraft(browser))?.id,draft.id);
+    assert.equal(await redeemDraftLink(browser),null,'a browser token is not an email link');
     assert.equal((await findDraft(token))?.id,draft.id);
-    assert.equal(await findDraft(alias.slice(0,-2)+'XX'+alias.slice(-1)),null);
+    const altered = alias.slice(0,-1)+(alias.endsWith('X')?'Y':'X');
+    assert.equal(await redeemDraftLink(altered),null);
+    assert.equal(await findDraft('b'+alias.slice(1)),null);
     const opened = await call('GET','/criar/continuar/'+alias,{host:APP});
     assert.equal(opened.headers.location,'/criar/2');
     assert.doesNotMatch(String(opened.headers['set-cookie']),/session=/);
     await sql`update signup_drafts set email_verified_at=null where id=${draft.id}`;
-    assert.equal(await findDraft(alias),null);
+    assert.equal(await redeemDraftLink(alias),null);
+    assert.equal(await findDraft(browser),null);
     assert.ok(!(await resumeChoices(email,'en')).some(d=>d.url.includes(alias)));
     await sql`update signup_drafts set email_verified_at=now(),token_hash=repeat('a',64) where id=${draft.id}`;
-    assert.equal(await findDraft(alias),null);
+    assert.equal(await redeemDraftLink(alias),null);
+    assert.equal(await findDraft(browser),null);
   } finally {
     log.info=info;
     await sql`delete from signup_drafts where id=${draft.id}`;
   }
+});
+
+test('resuming a draft gives this browser time to save without renewing the email link', async t => {
+  const { googleDraft, resumeChoices, saveDraftStep, findDraft } = await import('../src/domain/signup.ts');
+  const email = 'resume-ttl@example.invalid';
+  await sql`delete from rate_limits`;
+  const original = await googleDraft('127.0.0.1',email,'Before','en',false);
+  const d = (await findDraft(original))!;
+  t.after(async () => { await sql`delete from signup_drafts where id=${d.id}`; });
+  await sql`update signup_drafts set expires_at=now()+interval '1 hour' where id=${d.id}`;
+  const path = new URL((await resumeChoices(email,'en'))[0].url).pathname;
+  const w = wizard();
+  assert.equal((await w.get(path)).headers.location,'/criar/2');
+  const granted = w.cookie.slice('signup='.length);
+  assert.notEqual(granted,path.split('/').pop());
+  assert.equal((await wizard().get('/criar/continuar/'+granted)).status,404);
+  await saveDraftStep((await findDraft(granted))!,{brief:'Saved'},2);
+  const start = Date.now();
+  t.mock.method(Date,'now',()=>start+2*3600_000);
+  assert.equal((await wizard().get(path)).status,404,'expired email link stays expired');
+  assert.equal((await w.get('/criar')).headers.location,'/criar/2');
+  assert.equal((await findDraft(granted))?.data.brief,'Saved');
+  assert.equal((await findDraft(original))?.data.brief,'Saved');
+  t.mock.restoreAll();
+  await sql`update signup_drafts set expires_at=now()-interval '1 minute' where id=${d.id}`;
+  assert.equal(await findDraft(granted),null,'browser grant cannot outlive the row');
+});
+
+test('password portfolio boundaries and throttled businesses respect tenant scope', async t => {
+  const {hashPassword} = await import('../src/lib/crypto.ts');
+  const email='access-scope@example.invalid', password='synthetic-account-password';
+  const hash=await hashPassword(password);
+  const login=()=>call('POST','/entrar',{host:APP,form:{email,password}});
+  await sql`delete from rate_limits`;
+  const ids:string[]=[];
+  t.after(async()=>{ await sql`delete from tenants where id = any(${ids}::uuid[])`; });
+  async function add(count:number,enabled:boolean) {
+    const added = await sql<{id:string}[]>`
+      insert into tenants (slug,name) select 'acct-test-'||n,'Test '||n
+      from generate_series(${ids.length+1}::int,${ids.length+count}::int) as n returning id`;
+    const batch = added.map(r=>r.id);
+    ids.push(...batch);
+    await sql`insert into users(tenant_id,email,name,role,password_set,password_hash)
+      select id,${email},'Test','staff',${enabled},${hash} from tenants where id=any(${batch}::uuid[])`;
+  }
+  await add(5,true);
+  assert.equal((await login()).text.match(/class="business-row"/g)?.length,5);
+  await sql`update rate_limits set hits=8 where key=${'login:'+ids[0]+':'+email}`;
+  const partial=await login();
+  assert.equal(partial.text.match(/class="business-row"/g)?.length,4);
+  assert.doesNotMatch(partial.text,/acct-test-1\.localhost/);
+  assert.match(partial.text,/pedir um link por email|request an email link/);
+  await add(1,true);
+  assert.equal((await login()).status,401,'use mailbox proof for more than five passwords');
+  await sql`update users set password_set=false where email=${email} and tenant_id<>${ids[1]}`;
+  await add(43,false);
+  assert.equal((await login()).status,200);
+  await add(1,false);
+  const capped=await login();
+  assert.equal(capped.status,401);
+  assert.doesNotMatch(capped.text,/acct-test-/);
 });

@@ -31,7 +31,7 @@ import { luminance } from '../domain/design.ts';
 import { PRESETS, TRADES, uniqueNames, type Trade } from '../domain/presets.ts';
 import { parsePriceList } from '../domain/price-list.ts';
 import {
-  CHECKLIST, CODE_MINUTES, DPA_DATE, DPA_VERSION, PLACES, SignupError, TERMS_VERSION, cancelEmailCode, checkSlug, codePending, confirmEmailCode, createDraft, draftSpec, emailResumeLink, findDraft,
+  CHECKLIST, CODE_MINUTES, DPA_DATE, DPA_VERSION, PLACES, SignupError, TERMS_VERSION, cancelEmailCode, checkSlug, codePending, confirmEmailCode, createDraft, draftSpec, emailResumeLink, findDraft, redeemDraftLink,
   hasGaps, isProved, openShifts, presetLook, presetServices, presetTeam, publishDraft, reconcileTeam, reviewKey, saveDraftServices, saveDraftStep, saveDraftTeam, sendEmailCode, teamGaps, setDraftEmail, suggestSlug, unreviewed, useToken,
   type ChecklistItem, type Draft, type DraftBusiness, type DraftLook, type DraftPerson, type DraftService, type DraftTeam, type Place, type TeamGaps,
 } from '../domain/signup.ts';
@@ -174,14 +174,15 @@ export async function signupStart(ctx: Ctx): Promise<Reply> {
 export async function signupResume(ctx: Ctx): Promise<Reply> {
   const l = ctx.locale;
   await enforceRateLimit(`resume-ip:${ctx.ip}`, 30, 3600);
-  const d = await findDraft(ctx.params.token);
+  const token = await redeemDraftLink(ctx.params.token);
+  const d = token ? await findDraft(token) : null;
   // Links are only sent to confirmed emails. One from before codes existed still brings its answers back, to confirm the email first.
-  if (!d || (!isProved(d) && !d.data.business)) {
+  if (!token || !d || (!isProved(d) && !d.data.business)) {
     return platformPage(ctx, { status: 404, wizard: true, noindex: true, title: tr(l, 'Link expirado', 'Link expired'), body: html`<h1 class="mc-h1">${tr(l, 'Este link já não funciona', 'This link no longer works')}</h1>
       <p>${tr(l, 'Os rascunhos ficam guardados 7 dias. Se já publicou o site, entre no painel.', 'Drafts are kept for 7 days. If you already published your site, sign in to the dashboard.')}</p>
       <p class="mc-row"><a class="mc-btn" href="/criar/1">${tr(l, 'Começar de novo', 'Start again')}</a> <a class="mc-btn mc-btn-secondary" href="/entrar">${tr(l, 'Entrar no painel', 'Sign in')}</a></p>` });
   }
-  return redirect(resumePath(d), 303, { 'set-cookie': cookie(COOKIE, ctx.params.token, { maxAge: 7 * 86400, secure: isSecureRequest(ctx.req) }) });
+  return redirect(resumePath(d), 303, { 'set-cookie': cookie(COOKIE, token, { maxAge: 7 * 86400, secure: isSecureRequest(ctx.req) }) });
 }
 
 /** From /ops: a founder starts the sign-up with an owner. It replaces any draft this browser had. */

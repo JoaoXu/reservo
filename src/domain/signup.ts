@@ -90,23 +90,40 @@ export const isProved = (d: Pick<Draft, 'email_verified_at' | 'assisted_by'>): b
 // earlier email. Issue a scoped alias for verified self-serve drafts only.
 // Reconfirming an address replaces the underlying hash and revokes all aliases.
 type ResumeProof = Pick<Draft, 'tenant_id' | 'email' | 'email_verified_at'> & { current_hash: string };
-function resumeGrant(d: ResumeProof, expiry: number): string {
+type GrantKind = 'd' | 'b'; // emailed draft link or redeemed browser cookie
+const GRANT = /^([db])_([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})_(\d{13})_[\w-]{43}$/;
+function resumeGrant(d: ResumeProof, expiry: number, kind: GrantKind): string {
   const signature = hmacSha256Hex(config.dataKey, JSON.stringify([
-    'draft-resume-v1', d.tenant_id, d.current_hash, d.email, d.email_verified_at, expiry,
+    'draft-resume-v1', kind, d.tenant_id, d.current_hash, d.email, d.email_verified_at, expiry,
   ]));
-  return `d_${d.tenant_id}_${expiry}_${Buffer.from(signature,'hex').toString('base64url')}`;
+  return `${kind}_${d.tenant_id}_${expiry}_${Buffer.from(signature,'hex').toString('base64url')}`;
 }
 
-async function draftHash(token: string, tx: Tx = sql): Promise<string | null> {
-  const alias = /^d_([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})_(\d{13})_[\w-]{43}$/.exec(token);
-  if (!alias) return sha256(token);
-  const expiry = Number(alias[2]);
+async function verifyGrant(token: string, match: RegExpExecArray, tx: Tx): Promise<ResumeProof | null> {
+  const expiry = Number(match[3]);
   if (expiry <= Date.now()) return null;
   const [d] = await tx<ResumeProof[]>`
     select tenant_id, email, email_verified_at, coalesce(token_hash,id) as current_hash
-    from signup_drafts where tenant_id = ${alias[1]} and email_verified_at is not null
+    from signup_drafts where tenant_id = ${match[2]} and email_verified_at is not null
       and assisted_by is null and expires_at > now()`;
-  return d && safeEqual(resumeGrant(d, expiry), token) ? d.current_hash : null;
+  return d && safeEqual(resumeGrant(d, expiry, match[1] as GrantKind), token) ? d : null;
+}
+
+async function draftHash(token: string, tx: Tx = sql): Promise<string | null> {
+  const match = GRANT.exec(token);
+  if (!match) return sha256(token);
+  if (match[1] !== 'b') return null;
+  return (await verifyGrant(token, match, tx))?.current_hash ?? null;
+}
+
+// A fresh browser gets its own seven-day credential. Saving extends the row
+// without extending the emailed link. Redemption alone never extends the row.
+export async function redeemDraftLink(token: string): Promise<string | null> {
+  const match = GRANT.exec(token);
+  if (!match) return token; // Original opaque signup links are still supported.
+  if (match[1] !== 'd') return null;
+  const proof = await verifyGrant(token, match, sql);
+  return proof ? resumeGrant(proof, Date.now() + 7 * 86400_000, 'b') : null;
 }
 
 // Only deliver these through the mailbox or immediately after Google verification.
@@ -120,7 +137,7 @@ export async function resumeChoices(email: string, locale: 'pt' | 'en') {
     order by updated_at desc limit 10`;
   return drafts.map((d,i) => ({
     name: d.name || (locale === 'en' ? 'Draft ' : 'Rascunho ') + (i + 1),
-    url: `${platformBaseUrl()}/criar/continuar/${resumeGrant(d,d.expires_at.getTime())}?lang=${locale}`,
+    url: `${platformBaseUrl()}/criar/continuar/${resumeGrant(d, d.expires_at.getTime(), 'd')}?lang=${locale}`,
   }));
 }
 
@@ -256,6 +273,8 @@ export async function googleDraft(ip: string, email: string, brief: string, loca
  * Only ever to a confirmed address, at most three a day to each.
  */
 export async function emailResumeLink(email: string, token: string, locale: 'pt' | 'en'): Promise<boolean> {
+  // The "another site" action is for new signups. Never email a browser grant.
+  if (GRANT.test(token)) return false;
   if (!(await rateLimit(`resume:${email}`, 3, 86400))) return false;
   const { emailPlatform } = await import('./notify.ts');
   const link = `${platformBaseUrl()}/criar/continuar/${token}`;

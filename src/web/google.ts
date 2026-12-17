@@ -7,6 +7,7 @@ import { tenantBaseUrl } from '../domain/tenants.ts';
 import { checkSameOrigin, cookie, isSecureRequest, readBody, redirect, type Ctx, type Reply } from '../http/core.ts';
 import { enforceRateLimit, rateLimit } from '../http/guards.ts';
 import { burnPasswordCheck, decryptJson, encryptJson, randomToken, verifyPassword } from '../lib/crypto.ts';
+import { log } from '../lib/log.ts';
 import { html } from '../lib/html.ts';
 import { tr } from './admin/layout.ts';
 import { platformPage } from './signup.ts';
@@ -121,7 +122,10 @@ export async function signInSubmit(ctx: Ctx): Promise<Reply> {
     await enforceRateLimit('platform-login:' + email,8,900);
     return enter(ctx,email,password);
   }
-  if (valid && await rateLimit('entrar-ip:' + ctx.ip,10,3600) && await rateLimit('entrar:' + email,3,3600)) await emailSignInLinks(email, ctx.locale);
+  if (valid && await rateLimit('entrar-ip:' + ctx.ip,10,3600) && await rateLimit('entrar:' + email,3,3600)) {
+    // Keep provider latency and whether a mailbox has matches out of the response.
+    void emailSignInLinks(email, ctx.locale).catch(() => log.error('sign-in email dispatch failed'));
+  }
   return signInPage(ctx,true);
 }
 
@@ -137,7 +141,8 @@ async function enter(ctx: Ctx, email: string, password?: string, clear?: string)
   let allowed = [...users];
   if (password) {
     // Check credentials per business, sequentially to bound scrypt memory. Larger
-    // portfolios use Google or mailbox proof. Never leak a partial result.
+    // portfolios use Google or mailbox proof. A throttled business must not
+    // lock someone out of another. Always offer mailbox access below.
     const candidates = users.filter(u => u.password_set);
     allowed = [];
     if (!candidates.length || candidates.length > 5 || users.length === 50) {
@@ -164,7 +169,9 @@ async function enter(ctx: Ctx, email: string, password?: string, clear?: string)
       ${drafts.map(d => html`<a class="mc-btn mc-btn-secondary" href="${d.url}">${tr(l,'Continuar','Resume')} · ${d.name}</a>`)}
       ${!links.length ? html`<a href="/criar">${tr(l,'Criar outro site','Create another site')}</a>` : ''}
     </div>` : ''}
-    <a class="switch-account" href="/entrar">${tr(l,'Usar outra conta','Use a different account')}</a></section>`});
+    <a class="switch-account" href="/entrar">${password
+      ? tr(l,'Usar outra conta ou pedir um link por email','Switch accounts or request an email link')
+      : tr(l,'Usar outra conta','Use a different account')}</a></section>`});
 }
 
 async function dashboardLinks(users: Awaited<ReturnType<typeof businesses>>[number][], recheckPassword = false) {
