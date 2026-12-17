@@ -4,6 +4,12 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## BILL-03 and LEGAL-01 · 17 December 2026 · Astra self-check
+
+Hosted sandbox recovery and repeat activation passed on app 80ac525. See [journey](PROGRESS.md). Focused test, typecheck, 177/177 tests on isolated PostgreSQL and diff checks passed. Only test and evidence files changed. No runtime release or independent review for this verification pass.
+
+Production read-only counts showed zero platform subscription rows, zero fiscal documents and zero paused among six trials. No live subscriber to verify recovery or reconcile. Notice date and dispatch disabled. Of 11 non-demo records, five trials have the December terms and qualify for staged notice. Four of those have unverified email. The other six have the November draft and unverified email, five suspended and one trial. Each business has one owner with an address on file. Resolve legacy coverage individually, preserve acceptance history and recheck the audience before any approved dispatch. No messages sent or acceptance changed.
+
 ## BILL-02 · 17 December 2026 · restricted bookings
 
 Claude Code Fable Medium, static reviews from c4dd933. R1 on 2711e33 found a high-impact bypass. Expiring a replacement Checkout deleted the only record distinguishing an ended paid plan from an unmanaged site. Fixed both abandonment paths in 0c6582c. R2 on 0c6582c flagged cancellation after failed collection, notice wording and unused billing identities. 383f7f7 keeps the arrears marker through replacement and expiry, clarifies trial emails and removes unlinked fiscal profiles on expiry. R3 on 383f7f7 found no blocker but flagged first payment processing, missing legacy records and POST notices. Astra changed the first-payment and form paths in 80ac525 and checked the diff. No independent review of that last delta. Dunning remains manual. Unmanaged sites remain exempt. Preflight found six current trials and zero subscriptions.

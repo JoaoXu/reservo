@@ -4,6 +4,12 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-17 · BILL-03 · Astra · f78eafa, app 80ac525
+
+Disposable PostgreSQL, synthetic expired trial, Chromium in English and Stripe CLI sandbox transport. Confirmed no booking form before payment. Submitted the local owner Plan form and the hosted card form. Return to Plan showed active, the public booking form reappeared and the hosted portal displayed the €29 amount. Ended the test subscription.
+
+Repeated with a fresh expired fixture. On the same tenant, completed two €29 sandbox purchases, each followed by immediate sandbox API cancellation and a Plan refresh. Confirmed paid session totals, restored bookings on each return and paused bookings after each cancellation. Repeated Plan refresh left one waiting receipt per payment, linked to two distinct subscriptions. No InvoiceXpress call or production writes. This checks polling, not webhook delivery. Added a mocked regression for replacement, repeat refresh and fiscal profile association.
+
 ## 2026-12-17 · BILL-02 · Astra · 80ac525
 
 Check current booking access under the tenant lock on creation and present the pause across the site, booking flow and dashboard. Existing appointment management and owner Plan recovery remain available. No schema, price, payment or invoice mode change. See [policy](deploy/aws/BILLING.md) and [review](REVIEW.md).

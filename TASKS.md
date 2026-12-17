@@ -20,6 +20,8 @@ Founder deleted both internal drafts. Owner must review, issue, send and report 
 
 ## Next work
 
+**BILL-03 · Astra · Hosted sandbox recovery verified** — Expired trial, cancellation and replacement checked on 80ac525. See [results](PROGRESS.md). Live subscriber evidence still pending under BILL-01 and FISC-01.
+
 OPS-01/R1 · Claude Code Fable Medium · returned · a175fc1 → 8e4449e · activity history label and reference fixed in 07d64f7.
 
 FISC-01/R4 · Claude Code Fable Medium · returned · a9512db → local candidate · fixes in a175fc1. See REVIEW.md.
@@ -42,7 +44,7 @@ BILL-02/R1 · Claude Code Fable Medium · returned · c4dd933 → 2711e33 · See
 
 **LEGAL-01 · P1 · Engineering safeguards deployed, notice outstanding · Astra**
 
-See [proposed wording and transition](docs/legal-access-review.md). Annex I address corrected with a new DPA version. Terms unchanged. Warning recovery in c61e22a. Notice controls staged in 53b2076, disabled. No notices or terms activation.
+See [proposed wording and transition](docs/legal-access-review.md). Annex I address corrected with a new DPA version. Terms unchanged. Warning recovery in c61e22a. Notice controls staged in 53b2076, disabled. No notices or terms activation. [Preflight](REVIEW.md) found six legacy draft records excluded from notice, including one ongoing trial. Review individually before publication.
 
 LEGAL-01/R1 · Claude Code · returned · dc8ef10 → local candidate · assisted handoff and rollback fixes at 534f512.
 

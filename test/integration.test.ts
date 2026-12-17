@@ -4762,7 +4762,7 @@ test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scop
   const page = () => call('GET',path+'?session_id=cs_forged',{cookie});
   const post = (action:string, fields = {}) => call('POST',path+'/'+action,{cookie,form:{_csrf,...fields}});
   const saved = { paused:config.checkoutPaused, vat:config.billingVatMode, portal:config.billingPortalConfig, enabled:config.billingEnabled, stripe:{...config.stripe}, provider:config.notify.emailProvider };
-  let invoice = 'draft';
+  let invoice = 'draft', subscription = 'sub_local', invoiceId = 'in_firstRecovery';
   let created = 0, attempt = '', amount = 0, trial = 0, status = 'open', foreign = false;
   const checkout = 'https://checkout.stripe.com/c/pay/cs_fake';
   globalThis.fetch = (async (input,init) => {
@@ -4784,13 +4784,13 @@ test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scop
     }
     if (url.pathname === '/v1/checkout/sessions/cs_fake') return Response.json({
       id:'cs_fake', status:['open','expired'].includes(status) ? status:'complete', url:checkout, client_reference_id:tenantId,
-      metadata:{attempt}, customer:'cus_local', subscription:'sub_local',
+      metadata:{attempt}, customer:'cus_local', subscription,
     });
-    if (url.pathname === '/v1/subscriptions/sub_local') {
+    if (url.pathname === '/v1/subscriptions/'+subscription) {
       assert.equal(url.searchParams.get('expand[0]'),'latest_invoice');
       return Response.json({
-      latest_invoice:{status:invoice,customer:'cus_local',currency:'eur'},
-      id:'sub_local', customer:'cus_local', status, trial_end:trial, metadata:{attempt,tenant_id:foreign?'another':tenantId},
+      latest_invoice:{id:invoiceId,amount_paid:invoice==='paid'?2900:0,status:invoice,customer:'cus_local',currency:'eur'},
+      id:subscription, customer:'cus_local', status, trial_end:trial, metadata:{attempt,tenant_id:foreign?'another':tenantId},
       items:{data:[{quantity:1,price:{currency:'eur',unit_amount:amount,recurring:{interval:'month',interval_count:1}}}]},
     });
     }
@@ -4909,6 +4909,25 @@ test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scop
     assert.match((await page()).text,/billing\/checkout/);
     assert.equal(await canBook(),false,'ended paid plan');
     assert.equal((await call('GET',manage)).status,200);
+    const previousAttempt=attempt;
+    assert.ok((await post('checkout',{...fields,offer:'canceled'})).text.includes(checkout));
+    assert.notEqual(attempt,previousAttempt);
+    subscription='sub_reactivated';
+    invoiceId='in_secondRecovery';
+    status='active';
+    await page();
+    await page();
+    assert.equal(await canBook(),true,'paid replacement restores bookings');
+    const receipts=await sql`select d.source_id,d.state,p.subscription_id,p.attempt
+      from fiscal_documents d join billing_profiles p on d.attempt=p.attempt
+      where p.tenant_id=${tenantId} order by d.source_id`;
+    assert.deepEqual(receipts.map(r=>[r.source_id,r.state,r.subscription_id,r.attempt]),[
+      ['in_firstRecovery','waiting','sub_local',previousAttempt],
+      [invoiceId,'waiting',subscription,attempt],
+    ]);
+    status='canceled';
+    await page();
+    assert.equal(await canBook(),false,'replacement cancellation pauses again');
     Object.assign(config,{billingVatMode:'automatic'});
     const standard = {...fields,offer:'canceled',vatMode:'automatic'};
     assert.ok((await post('checkout',standard)).text.includes(checkout));
@@ -4931,6 +4950,8 @@ test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scop
     Object.assign(config,{checkoutPaused:saved.paused,billingEnabled:saved.enabled,billingPortalConfig:saved.portal,billingVatMode:saved.vat});
     Object.assign(config.stripe,saved.stripe);
     Object.assign(config.notify,{emailProvider:saved.provider});
+    await sql`delete from fiscal_documents where source_id in ('in_firstRecovery','in_secondRecovery')`;
+    await sql`delete from billing_profiles where tenant_id=${tenantId} and subscription_id in ('sub_local','sub_reactivated')`;
     await sql`delete from platform_subscriptions where tenant_id=${tenantId}`;
     await sql`delete from billing_notices where tenant_id=${tenantId}`;
     await sql`update tenants set status=${original.status},trial_ends_at=${original.trial_ends_at},email_verified_at=${original.email_verified_at} where id=${tenantId}`;
