@@ -4,6 +4,12 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-17 · BILL-01 and FISC-01 · activation preflight
+
+Astra checked production ECS 44 and the configured live Stripe portal. Disabled customer edits on the dedicated non-default portal to prevent billing identity drift. Readback twice confirmed history, payment updates and period-end cancellation enabled with pause, plan changes and customer edits disabled. To revert only this change restore customer edits for name, email and address on that portal. The billing webhook was enabled for invoice.paid, refund.created and refund.updated. Production aggregate check returned zero fiscal documents and zero billing profiles. No live transaction or webhook replay.
+
+Configured the previously missing VAT mode for the owner's stated Article 53 regime in ignored deployment inputs. A checkout-paused activation plan passed after the correction. No apply. Even paused activation enables issuance, so stay in staging until verification.
+
 ## 2026-12-17 · FISC-01, LEGAL-01 · a9512db
 
 - Astra reconciled owner-confirmed seller name in InvoiceXpress and address in production. Provider also mirrored the billing name. Preserved NIF, series and rates. Annex I corrected with a new DPA version. No terms change. Typecheck and all 175 tests passed, including fail-closed sequencing, date and malformed response checks. PT mobile WebKit and EN desktop Chromium locally rejected previous DPA submissions with 409 and accepted refreshed forms.

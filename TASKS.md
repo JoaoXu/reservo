@@ -18,7 +18,7 @@
 
 Read-only production checks passed for the configured series, tax IDs and M10 availability. No isolated issuer account available.
 
-Keep issuance and paid checkout off. Issuer name and address reconciled. Confirm effective VAT treatment before activation. Prior checks cover a draft and calculations. Validate the current €29 B2B case, M10, numbering, QR, ATCUD, delivery/reporting and linked partial and full credits in an environment incapable of fiscal effects. Inspect staged records before enabling processing. Require reconciled evidence and rollback under the [billing runbook](deploy/aws/BILLING.md). Do not contact provider support on the owner's behalf. See [provider verification](REVIEW.md#2026-12-16--invoicexpress-provider-verification).
+Keep issuance and paid checkout off. Issuer name and address reconciled. Confirm effective VAT treatment and the reporting workflow before activation. AT mode currently manual. Prior checks cover a draft and calculations. Validate the current €29 B2B case, M10, numbering, QR, ATCUD, delivery/reporting and linked partial and full credits in an environment incapable of fiscal effects. Inspect staged records before enabling processing. Require reconciled evidence and rollback under the [billing runbook](deploy/aws/BILLING.md). Do not contact provider support on the owner's behalf. See [provider verification](REVIEW.md#2026-12-16--invoicexpress-provider-verification).
 
 ## Next work
 
@@ -27,7 +27,7 @@ FISC-01/R1 + R2 and ACCESS-03 · Claude Code Fable Medium · returned · 8021f77
 
 **BILL-01 · P1 · Hosted sandbox lifecycle passed · Astra**
 
-See [sandbox evidence](PROGRESS.md). Verify production portal restrictions before opening paid checkout. Repeat a single uninterrupted consent-to-Checkout journey using test keys before release.
+See [sandbox evidence](PROGRESS.md). Production portal settings checked and aligned. Verify a live portal session only for a genuine subscription. Repeat a single uninterrupted consent-to-Checkout journey using test keys before release.
 
 Prove the current single plan from publication to conversion and renewal. Exercise 30-day no-card trial, notices, expiry, extension, portal, decline, late payment, replay and refunds with Stripe test mode. Verify displayed totals, entitlements and exactly one outcome per event. Preserve legacy agreements. Earlier sandbox evidence used older prices. Live activation depends on FISC-01 and reconciliation of the staging queue. Check [Terraform switch behaviour](deploy/aws/billing.tf) before any rollout.
 

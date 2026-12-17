@@ -4,6 +4,10 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## 17 December 2026 · FISC-01 · production activation check
+
+Astra rechecked seller alignment, both configured document sequences, M10, zero tax and active registered series. Demo series appears in the account but neither receipt nor credit defaults offers it. Both internal drafts remain unissued. Attempt to archive the €39 draft returned HTTP 422. Stopped before touching €29. Do not equate archiving with resolution. AT credentials are configured, mode is manual and history was empty. No transmission verified. Require a reporting workflow and isolated provider verification before activation. No support contact, issuance or change of reporting mode.
+
 ## FISC-01/R3 · a9512db
 
 17 December 2026 · Claude Code Fable Medium static review found no blocker for an atomic address and DPA version change with issuance disabled. Astra verified the provider preflight for an actual unissued receipt, not a linked credit. Earlier-draft holds can cascade. See the [recovery runbook](deploy/aws/BILLING.md#provider-warnings-before-finalization). No automatic replay.
