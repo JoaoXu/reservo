@@ -212,6 +212,10 @@ ${opts.editing ? html`<script src="/static/js/editor-frame.js?v=${ASSET_VERSION}
 }
 
 export function sitePage(ctx: Ctx, opts: PageOpts): SafeHtml {
+  // Hide standalone booking controls only. Family service cards also contain
+  // descriptions and prices, and still lead to the contact and recovery page.
+  if (ctx.bookingsPaused) opts = { ...opts, css: (opts.css ?? '') +
+    'body a[href="/marcar"],body a.menu-book,body a.ln-go{display:none!important}' };
   const tenant = ctx.tenant!;
   const l: Locale = ctx.locale;
   const logo = mediaUrl(tenant.id, tenant.theme.logo_file);

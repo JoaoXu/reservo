@@ -52,6 +52,7 @@ export interface RenderCtx {
   staff: Staff[];
   hours: Map<number, { start: number; end: number }>;
   openings: Opening[];
+  paused?: boolean;
   pics: Photos;
   /** The site editor's preview: each section carries data-mc-section / data-mc-type markers. */
   editing?: boolean;
@@ -142,7 +143,7 @@ const RENDER: Record<Section['type'], Renderer> = {
     const intro = text(d, 'intro', l);
     const featured = rc.services[0];
     const photo = s.variant === 'text' ? '' : pics.img(d.photo, { alt: pics.alt(d.photo, l) || tenant.name, sizes: s.variant === 'split' ? '(min-width: 860px) 50vw, 100vw' : '100vw', eager: true });
-    const openings = d.openings !== false && featured ? html`<aside class="openings" aria-labelledby="openings-title">
+    const openings = !rc.paused && d.openings !== false && featured ? html`<aside class="openings" aria-labelledby="openings-title">
     <h2 id="openings-title">${t(l, 'hero.next')}</h2>
     <p class="openings-service">${loc(featured as unknown as Obj, 'name', l)}, ${featured.duration_min} ${t(l, 'services.min')}</p>
     ${rc.openings.length ? html`<ul class="openings-list">
@@ -385,7 +386,7 @@ export function renderPage(page: Page, rc: RenderCtx): { body: SafeHtml; topBann
   const parts: (SafeHtml | '')[] = [];
   const bars: (SafeHtml | '')[] = [];
   for (const s of page.sections) {
-    if (!s.visible || expired(s, rc.tenant)) continue;
+    if (!s.visible || (rc.paused && s.type==='cta') || expired(s, rc.tenant)) continue;
     const first = !seen.has(s.type);
     seen.add(s.type);
     const anchor = first && page.slug === '' ? ANCHORS[s.type] ?? '' : `s-${s.id}`;

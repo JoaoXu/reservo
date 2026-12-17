@@ -60,7 +60,7 @@ export const duration = (sv: Service, l: Locale): string => `${sv.duration_min} 
 /** The next free times for the first service, as links straight into booking. */
 export function freeTimes(s: Section, rc: RenderCtx): { service: string; items: { href: string; day: string; time: string }[] } | null {
   const featured = rc.services[0];
-  if (s.data.openings === false || !featured) return null;
+  if (rc.paused || s.data.openings === false || !featured) return null;
   return {
     service: `${nameOf(featured, rc.l)}, ${duration(featured, rc.l)}`,
     items: rc.openings.map((o) => ({

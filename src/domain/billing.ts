@@ -108,6 +108,22 @@ export async function startCheckout(id: string, user: string, email: string, for
   return result.count && session.status === 'open' ? session.url : null;
 }
 
+// A paid business remains an active tenant after its subscription ends so
+// the owner can recover. Never turn it into an unmanaged site on abandonment.
+async function expireCheckout(id: string, attempt: string, checkout: string | null) {
+  await sql.begin(async tx => {
+    const [tenant] = await tx`select status,suspended_from from tenants where id=${id} for update`;
+    if (!tenant) return;
+    const pending = tx`tenant_id=${id} and attempt=${attempt} and state='pending'
+      and checkout_id is not distinct from ${checkout}::text`;
+    if (tenant.status==='trial' || (tenant.status==='suspended' && tenant.suspended_from==='trial')) {
+      await tx`delete from platform_subscriptions where ${pending}`;
+    } else {
+      await tx`update platform_subscriptions set state='canceled',checkout_id=null where ${pending}`;
+    }
+  });
+}
+
 export async function refreshBilling(id: string): Promise<string | null> {
   if (!billingEnabled()) return null;
   const [r] = await sql<Row[]>`select * from platform_subscriptions where tenant_id=${id} and state <> 'canceled'`;
@@ -117,7 +133,7 @@ export async function refreshBilling(id: string): Promise<string | null> {
     const s = await stripeApi<Session>('GET', '/v1/checkout/sessions/' + encodeURIComponent(r.checkout_id));
     if (s.id !== r.checkout_id || s.client_reference_id !== id || s.metadata.attempt !== r.attempt) throw Error('Wrong session');
     if (s.status === 'expired') {
-      await sql`delete from platform_subscriptions where attempt=${r.attempt} and state='pending'`;
+      await expireCheckout(id,r.attempt,r.checkout_id);
       return null;
     }
     if (s.status === 'open') return s.url;
@@ -206,8 +222,9 @@ export async function jobBilling() {
     and not exists (select 1 from fiscal_documents d where d.attempt=p.attempt)`;
   // An unrecorded session URL was never sent to the browser. Wait until
   // Stripe's fixed checkout expiry before accepting a new attempt.
-  await sql`delete from platform_subscriptions where state='pending' and checkout_id is null
-    and accepted_at < now() - interval '61 minutes'`;
+  const abandoned = await sql`select tenant_id,attempt from platform_subscriptions
+    where state='pending' and checkout_id is null and accepted_at < now() - interval '61 minutes'`;
+  for (const r of abandoned) await expireCheckout(r.tenant_id,r.attempt,null);
   const notices = await sql<{id:string; email:string; locale:string; kind:string; event_at:Date}[]>`
     with due as (
       select t.id, u.email, u.locale,

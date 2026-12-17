@@ -48,7 +48,7 @@ export function requireAdmin(h: Handler): Handler {
     if (ctx.method==='GET' && ctx.session.role==='owner' && !ctx.session.impersonatedBy && config.noticeDate) {
       ctx.termsNoticeDate = await dashboardNotice(ctx.tenant!.id,ctx.session.userId);
     }
-    if (ctx.path !== '/admin/billing') ctx.bookingsPaused = await bookingsPaused(ctx.tenant!.id);
+    if ((ctx.method==='GET' && ctx.path !== '/admin/billing') || ctx.path.startsWith('/admin/bookings/new')) ctx.bookingsPaused = await bookingsPaused(ctx.tenant!.id);
     return h(ctx);
   };
 }

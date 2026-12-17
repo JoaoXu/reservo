@@ -4783,7 +4783,7 @@ test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scop
       return Response.json({id:'cs_fake',status:'open',url:checkout});
     }
     if (url.pathname === '/v1/checkout/sessions/cs_fake') return Response.json({
-      id:'cs_fake', status:status === 'open' ? 'open':'complete', url:checkout, client_reference_id:tenantId,
+      id:'cs_fake', status:['open','expired'].includes(status) ? status:'complete', url:checkout, client_reference_id:tenantId,
       metadata:{attempt}, customer:'cus_local', subscription:'sub_local',
     });
     if (url.pathname === '/v1/subscriptions/sub_local') {
@@ -4904,6 +4904,14 @@ test('owner plan, trial reminders, hosted checkout and recovery stay tenant-scop
     const standard = {...fields,offer:'canceled',vatMode:'automatic'};
     assert.ok((await post('checkout',standard)).text.includes(checkout));
     assert.equal(await canBook(),false,'opening Checkout alone does not reactivate');
+    status='expired';
+    assert.match((await page()).text,/name="offer" value="canceled"/);
+    assert.equal(await canBook(),false,'expired reactivation must not create an unmanaged site');
+    assert.ok((await post('checkout',standard)).text.includes(checkout));
+    await sql`update platform_subscriptions set checkout_id=null,accepted_at=now()-interval '62 minutes' where tenant_id=${tenantId}`;
+    await jobBilling();
+    assert.equal(await canBook(),false,'abandoned checkout with no URL remains restricted');
+    assert.match((await page()).text,/name="offer" value="canceled"/);
   } finally {
     globalThis.fetch=realFetch;
     Object.assign(config,{checkoutPaused:saved.paused,billingEnabled:saved.enabled,billingPortalConfig:saved.portal,billingVatMode:saved.vat});

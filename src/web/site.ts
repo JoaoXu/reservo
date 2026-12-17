@@ -116,7 +116,7 @@ async function sitePageFor(ctx: Ctx, slug: string): Promise<Reply> {
   const featured = services[0];
   const openings = !paused && featured && needsOpenings(page) ? await nextOpenings(tenant, featured.id, 6, 7) : [];
   const pics = photos(media);
-  const { body, topBanners } = renderPage(page, { tenant, site, l, services, staff, hours, openings, pics, editing });
+  const { body, topBanners } = renderPage(page, { tenant, site, l, services, staff, hours, openings, pics, editing, paused });
 
   const hero = page.sections.find((x) => x.type === 'hero' && x.visible);
   const kind = tenant.business_type;

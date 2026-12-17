@@ -100,7 +100,7 @@ ${s ? html`<nav class="adm-nav" aria-label="${tr(l, 'Painel', 'Dashboard')}">
     ${tr(l,'Pode continuar a gerir as marcações existentes.','You can still manage existing appointments.')}
     ${s.role==='owner' && !s.impersonatedBy
       ? ctx.path==='/admin/billing' ? tr(l,'Após a confirmação da subscrição, as marcações reabrem automaticamente.','New bookings resume automatically once your subscription is confirmed.')
-        : html`<a href="/admin/billing">${tr(l,'Ver plano e reativar','Review plan and reactivate')}</a>`
+        : html`<a href="/admin/billing">${tr(l,'Ver opções do plano','Review plan options')}</a>`
       : tr(l,'Contacte o responsável pelo negócio.','Contact the business owner.')}
   </p></div>` : ''}
   ${ctx.termsNoticeDate && s?.role==='owner' && !s.impersonatedBy ? advanceNotice(ctx.termsNoticeDate,l) : ''}
