@@ -1,5 +1,9 @@
 # Independent review
 
+## 17 December 2026 · Production c0b55b7
+
+Released only Salvia on top of 2a13c1d. ECS revision 40 completed. Typecheck and 169 release tests passed. Both production hosts served the exact stylesheet. PT and EN fit seven Chromium widths. No selected axe violations at 390 or 1440. Checked demo switches, FAQ and login. Mobile WebKit reached prices and signup in both languages. The live conditional VAT note takes an extra line on mobile. No pricing changes. The account updates remain local.
+
 ## 17 December 2026 · Salvia selected for the homepage
 
 The family homepage uses the selected Salvia design directly. Removed the local comparison server and controls. The separate product tour and tenant sites retain their own styles.
