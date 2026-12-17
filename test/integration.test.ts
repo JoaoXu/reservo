@@ -1850,6 +1850,22 @@ test('sign-up: addresses, limits, email confirmation, sign-in links, assisted si
   assert.equal((await call('GET', '/', { host: 'limite-2.localhost' })).status, 200);
 });
 
+test('Salvia is the default family homepage without preview controls', async (t) => {
+  const { config } = await import('../src/config.ts');
+  const previous = config.siteFamiliesEnabled;
+  t.after(() => { Object.assign(config, { siteFamiliesEnabled: previous }); });
+  Object.assign(config, { siteFamiliesEnabled: true });
+  for (const path of ['/', '/?lang=en', '/?look=b']) {
+    const page = await call('GET', path, { host: APP });
+    assert.match(page.text, /salvia[.]css/);
+    assert.match(page.text, /name="theme-color" content="#f8faf8"/);
+    assert.doesNotMatch(page.text, /data-look=|data-theme=|preview[.]js/);
+  }
+  assert.doesNotMatch((await call('GET', '/como-funciona', { host: APP })).text, /salvia[.]css/);
+  Object.assign(config, { siteFamiliesEnabled: false });
+  assert.doesNotMatch((await call('GET', '/', { host: APP })).text, /salvia[.]css/);
+});
+
 test('platform home page: demos, prices, contact form saved for /ops', async () => {
   await sql`delete from rate_limits`;
   // The homepage must also be testable without running the themes test first.

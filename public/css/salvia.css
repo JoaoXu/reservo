@@ -1,0 +1,143 @@
+/* Salvia homepage. Shared navigation and product demos use home.css and booking-story.css. */
+html:has(> body.home) { --paper:#f8faf8; --tint:#e5efeb; --ink:#142727; --accent:#0e514d; --soft:#d1e8df; --round:18px; background:var(--paper); }
+body.home, body.home .night {
+ --mc-paper:var(--paper); --mc-surface:var(--tint); --mc-ink:var(--ink); --mc-ink-2:color-mix(in srgb,var(--ink) 76%,white);
+ --mc-ink-3:color-mix(in srgb,var(--ink) 70%,white); --mc-accent:var(--accent); --mc-accent-soft:var(--soft);
+ --mc-line:color-mix(in srgb,var(--ink) 14%,var(--paper)); --mc-line-strong:color-mix(in srgb,var(--ink) 55%,var(--paper));
+ --home-champagne:var(--mc-accent); --home-graphite:var(--accent); --home-stone:var(--tint); --surface-radius:var(--round);
+ --preview-shadow:0 24px 60px -26px color-mix(in srgb,var(--ink) 36%,transparent),0 3px 6px #00000006;
+ color-scheme:light;
+}
+body.home.home-families { background:var(--paper); }
+.home .bar::before,.home .bar .menu-list {background:var(--mc-paper);border-color:var(--mc-line);box-shadow:var(--preview-shadow)}
+.home .bar .mc-wordmark,.home .family-intro .quiet {color:var(--mc-accent)}
+.home :is(.family-start,.bar) .mc-btn {background:var(--mc-accent);border-color:var(--mc-accent);color:white;border-radius:10px;}
+.home :is(.family-start,.bar) .mc-btn:hover{filter:brightness(.88)}
+.home .family-start .mc-btn::after{content:"→";font-weight:400;font-size:1.24em}
+.home .family-hero {background:radial-gradient(ellipse at 70% 40%,var(--soft),transparent 70%),var(--paper); padding-block:clamp(34px,6.8vw,108px)}
+.home .family-intro h1 {color:var(--mc-accent);font-size:clamp(2.6rem,4.7vw,4.25rem);line-height:1.045}
+.home .family-demo {padding:clamp(8px,1vw,15px);background:white; border:1px solid var(--mc-line);border-radius:calc(var(--round) + 8px);box-shadow:var(--preview-shadow);gap:8px 4px;min-width:0}
+.home .demo-view img {border:0;box-shadow:none}
+.home .family-demo label {padding:0 14px;min-height:44px;border-radius:var(--round);border:0;font-weight:550;color:var(--mc-ink-2)}
+.home .family-demo input:checked + label {background:var(--mc-surface);color:var(--mc-accent)}
+.home .family-demo label:hover {background:var(--mc-paper)}
+.home .family-demo .demo-note {padding-inline:6px}
+.home .offer li::before {content:'✓';margin-right:7px;color:var(--mc-accent)}
+.home .offer {display:flex;gap:4px 16px}
+.home .family-hero .brief {font-size:.84rem}
+@media(min-width:960px){
+ .home .family-hero {grid-template-columns: minmax(0, .87fr) minmax(0,1.26fr);column-gap:4vw}
+}
+@media(max-width:959px){
+ .home .family-intro {text-align:center}
+ .home .family-intro :is(h1,.lede){margin-inline:auto}
+ .home :is(.actions,.offer,.brief summary){justify-content:center}
+ .home .family-demo{justify-content:center}
+}
+@media(max-width:600px){
+ .home .family-hero {padding-block:26px;gap:18px}
+ .home .family-intro h1 {font-size:clamp(2rem,9.3vw,2.7rem)}
+ .home .family-demo label{padding-inline:10px}
+ .home .family-intro .actions {gap:8px 16px}
+ .home .family-start .mc-btn{padding-inline:14px}
+ .home .offer {font-size:.81rem}
+}
+
+/* .night sections turn light here, so its dark-only tokens go back to light. */
+body.home :is(.showcase, .faq, .contact) {
+  --mc-line: color-mix(in srgb, var(--mc-ink) 13%, transparent);
+  --mc-line-strong: color-mix(in srgb, var(--mc-ink) 55%, var(--mc-paper));
+  --mc-accent-soft: color-mix(in srgb, var(--mc-accent) 14%, white);
+  --mc-danger: #a3271b;
+  --mc-success-soft: #e2f0e8;
+  color-scheme: light;
+  color: var(--mc-ink);
+}
+body.home {
+  --card-line: color-mix(in srgb, var(--mc-ink) 10%, transparent);
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 3%), 0 14px 36px -24px color-mix(in srgb, var(--mc-accent) 38%, transparent);
+  --accent-hover: color-mix(in srgb, var(--mc-accent) 84%, black);
+}
+
+/* Showcase: tinted, with a white tab and light browser frame */
+body.home .showcase {
+  padding-block: clamp(48px, 5.6vw, 84px);
+  background: linear-gradient(var(--mc-paper), var(--home-stone) 45%);
+}
+body.home .showcase .biz input:checked + label { border-top-color: var(--mc-accent); }
+body.home .showcase .biz input:checked + label strong { color: var(--mc-accent); }
+body.home .demo-links .book { background: var(--mc-accent); color: #fff; }
+body.home .demo-links .book:hover { background: var(--accent-hover); }
+body.home .biz-view { border-color: var(--card-line); background: #fff; box-shadow: var(--preview-shadow); }
+body.home .biz-view:hover { border-color: var(--mc-line-strong); }
+body.home .biz-bar { border-bottom: 1px solid var(--card-line); color: var(--mc-ink-2); }
+body.home .biz-bar::before { background-image: radial-gradient(circle at 5px 5px, color-mix(in srgb, var(--mc-ink) 20%, white) 4.5px, transparent 5px); }
+@media (min-width: 601px) {
+  body.home .showcase .biz label { border-radius: 0 0 var(--surface-radius) var(--surface-radius); }
+  body.home .showcase .biz label:hover { background: rgb(255 255 255 / 45%); }
+  body.home .showcase .biz input:checked + label { background: #fff; box-shadow: inset 0 1px var(--mc-accent), var(--card-shadow); }
+}
+
+/* Product preview: only the surround changes, never the screenshots */
+body.home .product-preview { padding-block: clamp(48px, 6vw, 92px); }
+body.home .pv-switch { border: 1px solid var(--card-line); }
+body.home .pv-switch input:checked + label { background: var(--mc-accent); color: #fff; }
+body.home .pv-switch input:focus-visible + label { outline-color: var(--mc-accent); }
+body.home .pv-stage {
+  border: 1px solid var(--card-line);
+  background: linear-gradient(135deg, var(--home-stone), color-mix(in srgb, var(--home-stone) 88%, var(--mc-accent)));
+}
+body.home .pv-stage picture { box-shadow: var(--card-shadow), 0 0 0 1px var(--card-line); }
+body.home :is(.pv-actions .mc-btn, .prices .mc-btn-accent) { background: var(--mc-accent); border-color: var(--mc-accent); color: #fff; }
+body.home :is(.pv-actions .mc-btn, .prices .mc-btn-accent):hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+/* Prices: the offer sits on a white card */
+body.home .prices { padding-block: clamp(48px, 6vw, 88px); background: var(--home-stone); }
+body.home .prices-lead .amount { color: var(--mc-accent); }
+body.home .prices-start {
+  align-self: center;
+  padding: clamp(22px, 3.2vw, 44px);
+  border: 1px solid var(--card-line);
+  border-radius: var(--surface-radius);
+  background: #fff;
+  box-shadow: var(--card-shadow);
+}
+body.home .included { border-color: color-mix(in srgb, var(--mc-ink) 18%, transparent); }
+
+/* Questions: one white card, split by hairlines */
+body.home .faq { background: var(--mc-paper); }
+body.home .faq details { padding-inline: clamp(16px, 2vw, 26px); border: 1px solid var(--card-line); border-bottom-width: 0; background: #fff; }
+body.home .faq details:first-of-type { border-radius: var(--surface-radius) var(--surface-radius) 0 0; }
+body.home .faq details:last-of-type { border-bottom-width: 1px; border-radius: 0 0 var(--surface-radius) var(--surface-radius); }
+body.home .faq details:only-of-type { border-radius: var(--surface-radius); }
+body.home .faq summary:hover { color: var(--mc-accent); }
+
+/* Contact */
+body.home .contact { padding-block: clamp(48px, 6vw, 88px); background: var(--home-stone); }
+body.home .contact-form {
+  padding: clamp(18px, 2.8vw, 36px);
+  border: 1px solid var(--card-line);
+  border-radius: var(--surface-radius);
+  background: #fff;
+  box-shadow: var(--card-shadow);
+}
+body.home .contact-form :is(input, textarea) { background: #fff; }
+body.home .contact-form .mc-btn { border-color: var(--mc-accent); color: var(--mc-accent); }
+body.home .contact-form .mc-btn:hover { background: var(--mc-accent); color: #fff; }
+
+/* Finale and footer: one dark accent close. --mc-paper also colours button text. */
+body.home :is(.finale, .foot).night {
+  --mc-paper: var(--mc-accent);
+  --mc-ink: #fff;
+  --mc-ink-2: rgb(255 255 255 / 80%);
+  --mc-line: rgb(255 255 255 / 16%);
+  --mc-accent-soft: rgb(255 255 255 / 24%);
+  color-scheme: dark;
+  background: var(--mc-accent);
+  color: var(--mc-ink);
+}
+body.home .finale { padding-block: clamp(60px, 8vw, 120px); border-top: 0; }
+body.home .finale .mc-btn { background: #fff; border-color: #fff; color: var(--mc-accent); }
+body.home .finale .mc-btn:hover { background: var(--home-stone); border-color: var(--home-stone); }
+body.home :is(.finale, .foot) :focus-visible { outline-color: #fff; }
+body.home .foot .mc-wordmark svg { color: currentColor; }

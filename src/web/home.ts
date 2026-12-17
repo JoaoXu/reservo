@@ -54,6 +54,7 @@ function page(ctx: Ctx, body: SafeHtml, hasDemos: boolean, { status = 200, tour 
   const home = tour ? '/' : '';
   const other = l === 'pt' ? 'en' : 'pt';
   const families = config.siteFamiliesEnabled;
+  const salvia = families && !tour;
   const title = tour ? `${tr(l, 'Como funciona', 'How it works')} · ${config.platformName}`
     : `${config.platformName}: ${tr(l, 'site e marcações online para o seu negócio', 'website and online booking for your business')}`;
   const description = tour ? tr(l, 'Veja como uma marcação passa do site para a agenda, como receber o pagamento online e como mudar o seu site.', 'See how a booking goes from the website to the calendar, how to take online payments and how to change your site.')
@@ -78,7 +79,7 @@ function page(ctx: Ctx, body: SafeHtml, hasDemos: boolean, { status = 200, tour 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${title}</title>
 <meta name="description" content="${description}">
-<meta name="theme-color" content="${families ? '#09090b' : '#f7f3ea'}">
+<meta name="theme-color" content="${salvia ? '#f8faf8' : families ? '#09090b' : '#f7f3ea'}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${config.platformName}">
 <meta property="og:title" content="${title}">
@@ -98,6 +99,7 @@ function page(ctx: Ctx, body: SafeHtml, hasDemos: boolean, { status = 200, tour 
 <link rel="stylesheet" href="/static/css/platform.css?v=${ASSET_VERSION}">
 <link rel="stylesheet" href="/static/css/home.css?v=${ASSET_VERSION}">
 <link rel="stylesheet" href="/static/css/booking-story.css?v=${ASSET_VERSION}">
+${salvia ? html`<link rel="stylesheet" href="/static/css/salvia.css?v=${ASSET_VERSION}">` : ''}
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <script src="/static/js/home-nav.js?v=${ASSET_VERSION}" defer></script>
 </head>
