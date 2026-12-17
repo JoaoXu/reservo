@@ -1,8 +1,16 @@
 # Independent review
 
+Codex records independent checks, findings and release evidence here, newest first. Search for the [backlog](TASKS.md) ID or relevant heading. Dated findings describe that revision only. A deployment record supersedes older release status only for the scope it covers.
+
+**Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
+
+## 17 December 2026 · Workflow check · local documentation only
+
+Codex authored the workflow and checked links, operating-scope preservation and task IDs. In separate Claude Code 2.1.351 sessions, a tools-disabled check recovered the startup order and limits, and read-only handoffs identified QA-01 without claiming it. After clarifying review ownership, Claude correctly distinguished the deployed release from ACCESS-01 and the fiscal hold from a live incident. The CLI reported that workspace permission entries were ignored due to trust settings. No settings changed. This tested intake, not unattended implementation, application behavior or current production state.
+
 ## 17 December 2026 · Production c0b55b7
 
-Released only Salvia on top of 2a13c1d. ECS revision 40 completed. Typecheck and 169 release tests passed. Both production hosts served the exact stylesheet. PT and EN fit seven Chromium widths. No selected axe violations at 390 or 1440. Checked demo switches, FAQ and login. Mobile WebKit reached prices and signup in both languages. The live conditional VAT note takes an extra line on mobile. No pricing changes. The account updates remain local.
+HOME-01 released only Salvia on top of 2a13c1d, the rollback image. ECS revision 40 completed. Typecheck and 169 release tests passed. Both production hosts served the exact stylesheet. PT and EN fit seven Chromium widths. No selected axe violations at 390 or 1440. Checked demo switches, FAQ and login. Mobile WebKit reached prices and signup in both languages. The live conditional VAT note takes an extra line on mobile. No pricing changes. The account updates remain local.
 
 ## 17 December 2026 · Salvia selected for the homepage
 
@@ -12,11 +20,16 @@ Checked PT and EN at 375, 390, 430, 768, 1024, 1440 and 1920 pixels in Chromium.
 
 ## 17 December 2026 · Local homepage comparison and account access
 
+- ACCESS-01 covers the account changes only.
 - Previewed three palettes at 375, 390, 430, 768, 1024, 1440 and 1920 CSS pixels without horizontal overflow. Inspected screenshots and ran selected axe checks at 390 and 1440. Switched palettes, collapsed the tray, changed salon styles, example businesses and dashboard views, toggled questions and followed sign-in at both sizes. Production homepage unchanged.
 - Verified on WebKit 375 PT and Chromium 1440 EN with synthetic data. Checked signup, returning owner, preserving email from sign-in to password and recovery, show/hide, password reset and subsequent keyboard dashboard entry. Reopened an unfinished introduction in a separate browser via intercepted sign-in email in both languages.
 - The editor upload test selected the first button on the login form, now the password toggle. Added checks for both toggle states and explicitly targeted submit. Typecheck and all 169 tests passed on the final run.
 - Mailbox proof via Google or email lets users access matching verified self-service drafts with saved content. A business password remains scoped to businesses with that password. More than five password-enabled memberships or a full 50-row result requires email or Google for platform sign-in. Password recovery remains per business.
 - The platform carries typed email between same-origin sign-in and recovery forms only with script and tab storage available. Signup codes and single-use dashboard links remain distinct. Clause 2.2 stays queued for a separately announced revision under 10.1. No live mail or provider calls for these changes.
+
+## 17 December 2026 · ACCESS-00 · Dashboard chooser production evidence
+
+2a13c1d reached ECS revision 39. Health and smoke checks passed and both hosts served the expected CSS. The public entry screens were checked live. The authenticated chooser used local synthetic accounts with the live stylesheet. Rollback image 0dd5621.
 
 ## 17 December 2026 · Dashboard chooser, local
 

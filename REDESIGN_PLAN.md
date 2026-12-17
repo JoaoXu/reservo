@@ -1,6 +1,6 @@
 # Marca-me launch redesign
 
-This is the working record of the launch redesign. A new Claude Code session should read it first, then `CLAUDE.md`, `docs/PROJECT_STATUS.md` and `docs/NEXT_STEPS.md`. Update it at the end of every phase, and before context runs out.
+> Historical design record. See [AGENTS.md](AGENTS.md) for startup and [TASKS.md](TASKS.md) for active work. Release steps and checkpoints below applied to that phase only.
 
 - **Plan approved by the founder:** 14 December 2026.
 - **Planning document (Claude Doc):** «Marcame redesign plan», https://claude.ai/artifact/7rXMoZxr27ow676KmCAT89.
@@ -526,9 +526,9 @@ An independent-style review of the running app: six businesses (luxury hair salo
 
 **Checked after:** 78/78 tests; axe on 38 screens, no serious issues; the editor and sign-up walk-throughs; 26 screenshot targets without overflow (`audit-before` and `audit-after` sets).
 
-## Release (not done: needs the founder)
+## Original release sequence
 
-Committed locally on `main`; nothing pushed or deployed. In the release order from CLAUDE.md, with the founder's OK at each plan and apply:
+This historical checklist explains the migration order. Use the [current release procedure](deploy/aws/README.md) for new releases.
 1. Commit (done), then build and push the image.
 2. Plan, then a targeted apply of `aws_ecs_task_definition.migrate`, then `./run-task.sh` to run migrations `015_media_focal.sql` and `016_owner_app.sql`. Both are additive; the old app keeps running on them.
 3. Re-plan, check, full apply, `aws ecs wait services-stable`.

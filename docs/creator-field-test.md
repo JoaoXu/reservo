@@ -137,6 +137,8 @@ Five stages. Six required data entries including the trade and email, plus a gen
 
 ## Repeating the evaluation
 
+> Check [QA-01](../TASKS.md) before repeating. The onboard, themes and stress scripts still expect step 2 after submitting an email. Current signup requires a code. The recipe below records the earlier evaluation, not a verified current test run.
+
 Use only a fresh local database, port 3423, localhost platform domain, families on, AI and workers off, no delivery credentials. Set TAG to an unused simple prefix and OUT to a private absolute folder. Run scripts/creator-onboard-qa.mjs with Node and numeric IDs 1 through 10, or 11–13 for validation. Use the same IDs for creator-capture-qa.mjs with STAGE=A, then B after creator-edit-qa.mjs and C after creator-polish-qa.mjs. Run creator-scale-qa.mjs with the full tenant slug, count and trade after A for teams. Omit count and trade for the separate 15-person menu stress. Use creator-booking-qa.mjs with full slugs, creator-themes-qa.mjs with 1 3 10, creator-stress-qa.mjs with 1 2 3 4 and creator-audit-qa.mjs with numeric IDs. Run in separate rate windows. Storage state is kept under /tmp/mm-auth per synthetic slug, outside the gallery. Remove those test sessions and drop only the disposable database when done. Do not run these flows against production.
 
 ## Recommendation

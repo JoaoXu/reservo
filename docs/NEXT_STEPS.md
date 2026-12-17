@@ -1,18 +1,10 @@
-# Next steps
+# Archive · Next steps
 
-## 16 December 2026 · Product and billing readiness
-
-See the [product review](product-review-2026-12.md) for the updated release checklist and evidence. Earlier snapshots below are historical. The manual salon queue requires migration 026. Keep paid checkout and fiscal issuance off pending identity and fiscal verification.
-
-Prioritised 31 Oct 2026. Status and known issues are in
-[PROJECT_STATUS.md](PROJECT_STATUS.md). Items marked **founder** need the
-founder (an account, a decision or a click). The rest is code or Terraform
-work Claude can do once asked. Every `terraform apply` still waits for the
-founder's OK.
+> Historical snapshot only. Do not follow old assignments, prompts or release gates. Start with [AGENTS.md](../AGENTS.md). Use [TASKS.md](../TASKS.md) for work and [REVIEW.md](../REVIEW.md) for dated verification.
 
 ## P0: release the launch redesign (14 Dec 2026)
 
-Committed locally; not pushed or deployed. The founder's OK is needed for each step of the release order in CLAUDE.md. Steps (also in `REDESIGN_PLAN.md`, «Release»):
+Historical release steps from `REDESIGN_PLAN.md`. These are superseded by later releases.
 1. Push and build the image as usual.
 2. Run migrations `015` and `016` (additive) with the migrate task.
 3. Roll out the app.
@@ -100,7 +92,7 @@ Without these, a real studio can't safely go live.
     says the number is for contact. Email is required on online bookings
     since 12 Dec because it is the only channel that sends.
 - Business plan and pitch deck review (**founder**): pricing and
-  founding-partner terms in CLAUDE.md.
+  historical founding-partner proposal in the archived engineering notes.
 - Multi-AZ RDS (about €14/month) and a second task (about €10/month) once
   paying studios depend on uptime.
 - More than 25 own domains: raise the ALB certificate quota (up to 100), or

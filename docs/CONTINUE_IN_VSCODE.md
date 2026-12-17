@@ -1,49 +1,22 @@
-# Continuing in VS Code with Claude Code
+# Continuing Marca-me work with Claude Code
 
-> Historical: the original hand-off note from before the AWS deploy (it still
-> mentions eu-south-2; the deploy uses eu-west-1). Current state:
-> [PROJECT_STATUS.md](PROJECT_STATUS.md).
+Open the repository root in VS Code. [CLAUDE.md](../CLAUDE.md) imports [AGENTS.md](../AGENTS.md). If a session missed the import, read the agreement explicitly. The [queue](../TASKS.md) and Git state carry context across sessions, including after a quota reset. A new CLI invocation does not continue an open VS Code conversation automatically.
 
-## One-time setup on your computer
+## Direct delegation
 
-1. Install: [VS Code](https://code.visualstudio.com/), the **Claude Code** extension
-   (Extensions panel, search "Claude Code"), Node.js 22 or newer, Docker
-   Desktop, PostgreSQL 16 (or just use Docker), the AWS CLI v2 and Terraform.
-2. Unzip `reservo.zip`, then in VS Code use **File › Open Folder** on the
-   `reservo` folder. Claude Code reads `CLAUDE.md` automatically.
-3. Put it on GitHub (private repo) so CI runs and you have a backup:
-   ```bash
-   gh repo create reservo --private --source=. --push
-   ```
-4. AWS account:
-   - Turn on MFA for the root user, then stop using root.
-   - In **IAM Identity Center**, create a user for yourself with the
-     `AdministratorAccess` permission set.
-   - In **Billing › Budgets**, create a monthly budget of €60 with an email alert.
-5. Sign in from the VS Code terminal (short-lived credentials, no access keys):
-   ```bash
-   aws configure sso      # once: profile name "reservo", region eu-south-2
-   aws sso login --profile reservo
-   export AWS_PROFILE=reservo
-   aws sts get-caller-identity
-   ```
+Use Claude Code on PATH when available. Otherwise check the installed Anthropic VS Code extension for its bundled native CLI. Verify the selected binary with `--version` and `--help`. Paths and model availability vary. On this Mac the extension supplied the CLI even though `claude` was absent from PATH.
 
-## First prompts to give Claude Code
+An example intake check from the repository root, using the installed CLI's path in `CLAUDE_BIN`, is
 
-Run the app locally first:
+```sh
+"$CLAUDE_BIN" -p --model fable --effort medium --tools Read -- \
+  'Read TASKS.md. Identify the first unblocked engineering task, files, exclusions and verification. Do not edit or claim it.'
+```
 
-> Set up the project locally with Docker for Postgres, run the tests, and start the demo studio.
+This example starts a separate read-only session and consumes model usage. For implementation, agree the claim first and grant only the needed tools. Use the owner's current model preference. Check actual run output, errors, changed paths and tests. Do not assume a running editor, available quota or accepted workspace settings. Never change trust or permissions to work around a refusal.
 
-Then deploy:
+## Handoff example
 
-> Follow the "Next task: deploy to AWS" section in CLAUDE.md. Write the Terraform in deploy/aws, show me the plan and the monthly cost estimate before applying anything.
+> QA-01 · Claude Code · local only. Update the three creator QA scripts named in TASKS.md and the evaluation recipe. Leave authentication and billing unchanged. Use intercepted codes on disposable data. Return test evidence, untested paths and blockers. Stop before deployment.
 
-Claude Code asks before running commands. Approve read-only commands freely;
-read every `terraform apply` plan before saying yes. `.claude/settings.json`
-already blocks `terraform destroy` and database deletion.
-
-## Do I need a skill?
-
-No. `CLAUDE.md` holds the project context and rules, which is what a skill
-would add. Consider a skill later only for something you repeat often, such as
-"onboard a new studio" (the steps in `docs/ONBOARDING.md`).
+If access or quota fails, save the actual state and next command in [PROGRESS.md](../PROGRESS.md), with the claim and blocker in TASKS.md. Recheck the branch, diff and any ongoing process before resuming or reassigning. A prepared handoff is not a dispatched task. The original pre-AWS setup note is available in Git at `2cdd670:docs/CONTINUE_IN_VSCODE.md`.

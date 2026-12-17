@@ -1,22 +1,16 @@
-# Reservo
+# Marca-me
 
-A reusable website + online booking + payments product for massage studios
-and spas in Portugal. One deployment serves every studio: each gets its own
-site on its own domain, with treatments and prices, team, opening hours,
-online booking, MB WAY / card deposits into the studio's own
-Stripe account, confirmation and reminder messages, and an owner dashboard
-that works on a phone.
+Marca-me helps Portuguese salons, barbershops, beauty and wellness professionals create a site, take bookings and manage appointments. Reservo remains an internal repository and infrastructure name.
 
-Three fictional demo businesses show the range: **Maré** (massage, Lisbon,
-spa theme), **Navalha** (barbershop, Porto, barbearia theme) and **Esmalte**
-(nail salon, Coimbra, salão theme, with a second page). They are seeded from
-`clients/*.json` with `npm run seed:demo`.
+Start with [the working agreement](AGENTS.md) and [current priorities](TASKS.md). For coordination see [Claude handoffs](docs/CONTINUE_IN_VSCODE.md). See [engineering conventions](CLAUDE.md) for development and [independent review](REVIEW.md) for dated release evidence.
+
+Local examples include Maré, Navalha and Esmalte. Seeding resets demo data. Use a disposable development environment.
 
 ## What's included
 
 | Area | What it does |
 |---|---|
-| Business site | Pages made of sections (13 types: hero with live "next openings", services and prices, team, about, history, gallery, reviews, FAQ, hours and address, text and photo, announcement, booking call to action, video), each with layout variants, in one of three themes that differ in layout and type. Privacy and cancellation pages; Livro de Reclamações link. Portuguese and English, auto-picked for tourists. |
+| Business site | Pages made of sections (13 types: hero with live "next openings", services and prices, team, about, history, gallery, reviews, FAQ, hours and address, text and photo, announcement, booking call to action, video), each with layout variants, multiple design families and support for legacy sites. Privacy and cancellation pages; Livro de Reclamações link. Portuguese and English, auto-picked for tourists. |
 | Booking | Treatment → therapist (or "no preference") → day and time → details → payment. Slots come from each therapist's weekly hours, time off, existing bookings and clean-up buffers, with Lisbon daylight-saving handled. |
 | No double bookings | A Postgres exclusion constraint makes overlapping bookings for one therapist impossible, even with many app instances. "No preference" picks the least busy free therapist. |
 | Payments | Stripe Connect: each studio's own Stripe account, customers pay on Stripe's page with MB WAY or card (methods that confirm days later, like Multibanco, are never offered). Deposit (%), full payment or none. Leaving the payment page frees the slot at once. Late payments re-instate the booking or alert the owner. A simulated checkout powers the demos. |
@@ -31,7 +25,7 @@ Requirements: Node.js 22.18+ and PostgreSQL 14+ (with the `btree_gist` extension
 
 ```bash
 npm install
-cp .env.example .env              # defaults work for local development
+cp -n .env.example .env           # keep existing settings
 createdb reservo
 npm run migrate
 npm run seed:demo -- localhost --with-bookings   # demo studio + sample bookings, on http://localhost:3000
@@ -48,8 +42,8 @@ With Docker instead: `docker compose up --build`, then
 ## Tests
 
 ```bash
-createdb reservo_test
-npm test           # unit tests + integration tests against Postgres and the real HTTP server
+createdb reservo_test             # disposable local database only, tests wipe tables
+DATABASE_URL=postgres://localhost:5432/reservo_test npm test
 npm run typecheck
 ```
 

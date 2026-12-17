@@ -1,5 +1,7 @@
 # Marca-me product review, 16 December 2026
 
+> Historical assessment. The plan tiers, branding and release checklist below predate later changes. See [current work](../TASKS.md), [plan definitions](../src/domain/plans.ts) and [release evidence](../REVIEW.md).
+
 ## Decision and baseline
 
 Focus on a salon's first completed booking. A visitor should be able to see the site, try a booking and understand the total cost before entering an email. Keep the existing price and team-based plan selection. Portuguese first, equivalent English copy, no new vendors.

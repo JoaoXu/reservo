@@ -1,10 +1,10 @@
 # Marcame: visual overhaul and AI website generation
 
-> **Local implementation is in progress. See TASKS.md for milestone status, PROGRESS.md for implementation checkpoints and REVIEW.md for independent verification.**
+> **Design reference.** The original scope and dated progress below are historical. The family registry in `src/domain/families.ts` defines supported options. Use [TASKS.md](TASKS.md) for priorities, [REVIEW.md](REVIEW.md) for verification and [AGENTS.md](AGENTS.md) for authority.
 > Supersedes the visual parts of `REDESIGN_PLAN.md`; its functional work (editor mechanics, sign-up drafts, alerts, calendar links, sharing kit, rescheduling, QA scripts) is kept.
 
 
-## Working scope (updated 16 December 2026, supersedes the original plan below)
+## Design scope recorded 16 December 2026
 
 **Rules**
 - Follow the operating scope in `AGENTS.md` for production work, credentials, API calls and releases. Earlier approval checkpoints below are historical.
@@ -24,7 +24,7 @@
 - Mobile and desktop comparison captures.
 - Mock AI integration, tenant isolation, build (type check) and UI checks.
 
-**Theme names and status**
+**Original theme planning snapshot**
 
 | Direction | Theme (code name) | Status |
 |---|---|---|
@@ -37,7 +37,7 @@
 | understated | Sereno (`sereno`) | planned |
 | image-light | Tipo (`tipo`) | planned |
 
-## Progress: implemented vs planned (keep current)
+## Historical implementation checkpoint
 
 **Checkpoint: 14 Dec 2026, afternoon.** Everything below is local and uncommitted. Server: `DATABASE_URL=postgres://postgres:reservo@127.0.0.1:5432/reservo PORT=3000 node --watch src/server.ts`. Reseed: `node scripts/seed-demo.ts localhost --with-bookings --fixtures`. Checks: `node scripts/theme-qa.ts --label <x>` (customer checks and screenshots), `npm test` (80 tests), `npm run typecheck`.
 
@@ -66,7 +66,7 @@
 
 You reviewed the generated websites and found them below the standard you can sell: ugly templates, unattractive colours, generic layouts. I looked again at full-page screenshots with that in mind, and you are right. This plan replaces the visual layer of the business websites and of Marcame itself, and adds real AI generation and AI editing (OpenAI, `gpt-6.3-astra`). It keeps what works underneath: bookings, payments, refunds, sign-up drafts, the editor's save and publish mechanics, alerts, calendar links, the sharing kit.
 
-Nothing is implemented until you approve. After approval I stop again at phase 4, with three prototype websites for you to judge, before building the rest.
+The original prototype approval checkpoint is historical.
 
 ## 1. Honest critique of the current designs
 
