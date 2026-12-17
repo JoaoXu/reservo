@@ -6,7 +6,7 @@ process.env.DATABASE_URL ??= 'postgres://postgres@127.0.0.1:5432/reservo_test';
 const { config } = await import('../src/config.ts');
 const { sql, closeDb } = await import('../src/db.ts');
 const { migrate } = await import('../scripts/migrate.ts');
-const { jobTermsNotices, noticeReport, dashboardNotice, noticeDate, proposalBase } = await import('../src/domain/terms-notice.ts');
+const { jobTermsNotices, noticeReviewRows, noticeReport, dashboardNotice, noticeDate, proposalBase } = await import('../src/domain/terms-notice.ts');
 
 test('advance terms notices are gated, deduplicated and scoped to the current owner', async t => {
   t.after(closeDb);
@@ -39,6 +39,27 @@ test('advance terms notices are gated, deduplicated and scoped to the current ow
     Object.assign(config,{noticeDate:'2099-02-31',contactEmail:'help@example.invalid',noticeDispatch:false});
     Object.assign(config.notify,{emailProvider:'brevo',brevoApiKey:'fixture'});
     assert.equal(noticeDate(),null);
+    const legacy=await business('pt','trial');
+    const review=async ()=>(await noticeReport()).find(r=>r.id===legacy.id)!;
+    await sql`update tenants set email_verified_at=null,terms_version='termos-rascunho-2026-11' where id=${legacy.id}`;
+    assert.equal((await review()).internalTest,false);
+    const snapshot=(await noticeReviewRows()).find(r=>r.id===legacy.id)!.snapshot;
+    assert.ok(snapshot);
+    await sql`insert into audit_log(tenant_id,action,details)
+      values (${legacy.id},'ops.terms_test_20261217',${sql.json({snapshot})})`;
+    assert.equal((await review()).internalTest,true);
+    assert.equal((await review()).eligible,false);
+    assert.equal((await review()).posted,false);
+    await sql`update users set email='new@example.invalid' where id=${legacy.userId}`;
+    assert.equal((await review()).internalTest,false);
+    await sql`update users set email='owner@example.invalid' where id=${legacy.userId}`;
+    await sql`update tenants set terms_version=${proposalBase} where id=${legacy.id}`;
+    assert.equal((await review()).internalTest,false);
+    assert.equal((await review()).eligible,true);
+    await sql`update tenants set terms_version='termos-rascunho-2026-11' where id=${legacy.id}`;
+    await sql`insert into audit_log(tenant_id,action,details)
+      values (${legacy.id},'ops.terms_test_20261217','{}')`;
+    assert.equal((await review()).internalTest,false,'newer review revokes the decision');
     const pt=await business('pt','active');
     await business('pt','demo');
     await business('pt','suspended');

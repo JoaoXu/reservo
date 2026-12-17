@@ -1,5 +1,5 @@
 import { config } from '../config.ts';
-import { sql } from '../db.ts';
+import { sql, type Tx } from '../db.ts';
 import { sha256 } from '../lib/crypto.ts';
 import { TERMS_VERSION, platformBaseUrl } from './legal.ts';
 
@@ -59,15 +59,37 @@ function canRetry(attempt: {status:string; created_at:Date}) {
   return ['unconfirmed','skipped','failed'].includes(attempt.status) && age>3600000;
 }
 
+// Internal test reviews belong only to this proposal's founder report.
+// Never use them for eligibility, delivery, acceptance or tenant access.
+type Review = { snapshot: string | null; decision: string | null };
+export function noticeReviewRows(db: Tx = sql) {
+  return db<(Recipient & Review)[]>`
+    select r.*, a.details->>'snapshot' as decision,
+      case when r.terms_version='termos-rascunho-2026-11' and not r.verified
+        and r.status in ('trial','suspended') and r.owners=1 and r.email is not null
+        and t.stripe_account_id is null
+        and not exists(select 1 from platform_subscriptions where tenant_id=r.id)
+        and not exists(select 1 from payments where tenant_id=r.id)
+        and not exists(select 1 from bookings where tenant_id=r.id and starts_at>now())
+      then encode(sha256(convert_to(jsonb_build_array(r.id,r.user_id,lower(r.email),r.status,
+        r.terms_version,t.updated_at at time zone 'UTC',
+        (select count(*) from bookings where tenant_id=r.id))::text,'UTF8')),'hex') end as snapshot
+    from (${recipients()}) r join tenants t on t.id=r.id
+    left join lateral (select details from audit_log where tenant_id=r.id
+      and action='ops.terms_test_20261217' order by id desc limit 1) a on true
+    order by r.name`;
+}
+
 export async function noticeReport() {
   const date = noticeDate();
-  const businesses = await sql<Recipient[]>`${recipients()} order by t.name`;
+  const businesses = await noticeReviewRows();
   const events = date ? await sql<{id:string;tenant_id:string;template:string;channel:string;status:string;created_at:Date}[]>`select id,tenant_id,template,channel,status,created_at from notifications
     where template like ${'terms_notice:20261217:'+date+':%'} order by created_at desc` : [];
   return businesses.map(t => {
     const history = date ? events.filter(e => e.tenant_id===t.id && e.template===key(t,date)) : [];
     const mail = history.find(e => e.channel==='email');
-    return { id:t.id, name:t.name, eligible:eligible(t), posted:history.some(e=>e.channel==='dashboard'),
+    const internalTest = !eligible(t) && !!t.snapshot && t.snapshot===t.decision && !history.length;
+    return { id:t.id, name:t.name, internalTest, eligible:eligible(t), posted:history.some(e=>e.channel==='dashboard'),
       retry:date && config.noticeDispatch && eligible(t) && enoughTime(date) && mail &&
         canRetry(mail) ? String(mail.id) : null,
       mail:mail?.status as string|undefined, late:!!date && !enoughTime(date) && mail?.status!=='delivered' };

@@ -195,7 +195,7 @@ export async function opsTermsPreview(ctx: Ctx, f: Founder): Promise<Reply> {
   const proposed = proposedTerms();
   const report = await noticeReport();
   const date = noticeDate();
-  const pending = report.filter(t=>!t.eligible || !t.posted || t.mail!=='delivered');
+  const pending = report.filter(t=>!t.internalTest && (!t.eligible || !t.posted || t.mail!=='delivered'));
   return opsPage(ctx, f, { title, body: html`<article class="prose legal">
     <h1>${title}</h1>
     <p>${date ? noticeCopy(date,l==='en').subject : tr(l,'Pré-visualização interna de 17/12/2026. Apenas a secção 2.2 muda. Ainda não há data de entrada em vigor.',
@@ -207,7 +207,8 @@ export async function opsTermsPreview(ctx: Ctx, f: Founder): Promise<Reply> {
       <p>${tr(l,'O painel regista a publicação. Confirme a entrega de cada email na Brevo antes de alterar os termos.',
         'Dashboard status records publication. Verify each delivery in Brevo before changing the terms.')}</p>
       <p>${tr(l,'Por resolver','Outstanding')} · ${pending.length}</p>
-      <ul>${report.map(t=>html`<li><a href="/ops/negocios/${t.id}">${t.name}</a> · ${!t.eligible ? tr(l,'Verificar conta','Check account')
+      <ul>${report.map(t=>html`<li><a href="/ops/negocios/${t.id}">${t.name}</a> · ${t.internalTest ? tr(l,'Teste interno revisto · sem aviso','Reviewed internal test · no notice')
+        : !t.eligible ? tr(l,'Verificar conta','Check account')
         : !date ? tr(l,'Aguarda data','Awaiting date')
         : t.late ? tr(l,'Prazo insuficiente','Insufficient notice')
         : t.posted ? tr(l,'Publicado no painel','Posted on dashboard') : tr(l,'Por publicar','Awaiting publication')}
