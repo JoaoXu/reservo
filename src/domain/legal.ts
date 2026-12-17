@@ -12,6 +12,15 @@ export const TERMS_DATE = '2026-12-13';
 export const DPA_VERSION = 'dpa-2026-12-13';
 export const DPA_DATE = '2026-12-13';
 
+// A rolling deployment or rollback can serve an older edition. Never ask an
+// owner to replace a newer dated acceptance. Legacy undated drafts need review.
+export function needsAcceptance(saved: string | null, current: string): boolean {
+  if (!saved) return true;
+  if (saved === current) return false;
+  return !/^(?:termos|dpa)-\d{4}-\d{2}-\d{2}$/.test(saved) ||
+    !saved.startsWith(current.split('-')[0] + '-') || saved < current;
+}
+
 /** The platform's home page (the bare domain). */
 export function platformHomeUrl(): string {
   const local = config.platformDomain === 'localhost';

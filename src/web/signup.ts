@@ -1179,7 +1179,7 @@ async function stepPublish(ctx: Ctx, d: Draft, errors: Record<string, string>, v
     ${reviewCheck(ctx, d, errors, values)}
     <section class="mc-panel summary-panel"><h2 class="mc-h3">${tr(l, 'O que acontece a seguir', 'What happens next')}</h2>
       <ul>
-        <li>${tr(l, 'O site fica online neste endereço, com marcações online.', 'The site goes online at this address, with online booking.')}</li>
+        <li>${d.assisted_by ? tr(l, 'O site fica disponível após a aceitação do responsável.', 'The site goes live after the owner accepts.') : tr(l, 'O site fica online neste endereço, com marcações online.', 'The site goes online at this address, with online booking.')}</li>
         <li>${tr(l, 'Os clientes pagam no dia, no seu espaço. Os pagamentos online (MB WAY, cartão) ligam-se depois, no painel.', 'Customers pay on the day, at your place. Online payments (MB WAY, card) are switched on later, in the dashboard.')}</li>
         <li>${tr(l, 'Fica 30 dias em período experimental, sem compromisso.', 'It starts with a 30-day trial, no commitment.')}</li>
         <li>${d.assisted_by
@@ -1187,11 +1187,12 @@ async function stepPublish(ctx: Ctx, d: Draft, errors: Record<string, string>, v
           : tr(l, `Enviamos um email para ${d.email} com um link para entrar no painel.`, `We email ${d.email} a link to sign in to the dashboard.`)}</li>
       </ul>
     </section>
-    <label class="check"><input type="checkbox" name="terms" ${values?.terms === 'on' ? 'checked' : ''} required> <span>${tr(l, 'Aceito os', 'I accept the')} <a href="/termos" target="_blank" rel="noopener">${tr(l, 'termos de serviço', 'terms of service')}</a>.</span></label>
+    ${d.assisted_by ? html`<p>${tr(l, 'O responsável deve ler e aceitar os termos de serviço e o acordo de tratamento de dados no painel.', 'The owner must review and accept the terms of service and data processing agreement in the dashboard.')}</p>` : html`
+    <label class="check"><input type="checkbox" name="terms" value="${TERMS_VERSION}" ${values?.terms === TERMS_VERSION ? 'checked' : ''} required> <span>${tr(l, 'Aceito os', 'I accept the')} <a href="/termos" target="_blank" rel="noopener">${tr(l, 'termos de serviço', 'terms of service')}</a>.</span></label>
     ${fieldErr(ctx, errors, 'terms')}
-    <label class="check"><input type="checkbox" name="dpa" ${values?.dpa === 'on' ? 'checked' : ''} required> <span>${tr(l, 'Aceito o', 'I accept the')} <a href="/dpa" target="_blank" rel="noopener">${tr(l, 'acordo de tratamento de dados', 'data processing agreement')}</a> ${tr(l, '(o negócio é responsável pelos dados dos seus clientes; nós tratamo-los em seu nome).', '(the business is responsible for its customers’ data; we process it on its behalf).')}</span></label>
-    ${fieldErr(ctx, errors, 'dpa')}`;
-  return stepPage(ctx, d, 'publicar', inner, { errors, submit: tr(l, 'Publicar o meu site', 'Publish my site'), scripts: ['/static/js/signup.js'] });
+    <label class="check"><input type="checkbox" name="dpa" value="${DPA_VERSION}" ${values?.dpa === DPA_VERSION ? 'checked' : ''} required> <span>${tr(l, 'Aceito o', 'I accept the')} <a href="/dpa" target="_blank" rel="noopener">${tr(l, 'acordo de tratamento de dados', 'data processing agreement')}</a> ${tr(l, '(o negócio é responsável pelos dados dos seus clientes; nós tratamo-los em seu nome).', '(the business is responsible for its customers’ data; we process it on its behalf).')}</span></label>
+    ${fieldErr(ctx, errors, 'dpa')}`}`;
+  return stepPage(ctx, d, 'publicar', inner, { errors, submit: d.assisted_by ? tr(l, 'Enviar ao responsável', 'Send to owner') : tr(l, 'Publicar o meu site', 'Publish my site'), scripts: ['/static/js/signup.js'] });
 }
 
 const SLUG_MESSAGES: Record<string, [string, string]> = {
@@ -1222,25 +1223,29 @@ async function publish(ctx: Ctx, d: Draft, body: Record<string, unknown>): Promi
   // Something was confirmed, but not what the draft says now: it changed in another window.
   const changed = tr(l, 'Os serviços ou o horário mudaram entretanto. Reveja-os acima e confirme outra vez.', 'The services or opening hours changed in the meantime. Check them above and confirm again.');
   if ((pending.services || pending.hours) && reviewed !== reviewKey(d.data)) errs.add('reviewed', reviewed ? changed : tr(l, 'Reveja os dados acima e confirme para publicar.', 'Check the details above and confirm them to publish.'));
-  if (body.terms !== 'on') errs.add('terms', tr(l, 'Aceite os termos para continuar.', 'Accept the terms to continue.'));
-  if (body.dpa !== 'on') errs.add('dpa', tr(l, 'Aceite o acordo de tratamento de dados para continuar.', 'Accept the data processing agreement to continue.'));
+  if (!d.assisted_by && body.terms !== TERMS_VERSION) errs.add('terms', tr(l, 'Aceite os termos para continuar.', 'Accept the terms to continue.'));
+  if (!d.assisted_by && body.dpa !== DPA_VERSION) errs.add('dpa', tr(l, 'Aceite o acordo de tratamento de dados para continuar.', 'Accept the data processing agreement to continue.'));
   if (!errs.ok) return stepPublish(ctx, d, errs.errors, body);
   await saveDraftStep(d, { slug }, 4);
   try {
     const r = await publishDraft(d, reviewed);
     const clear = cookie(COOKIE, '', { maxAge: 0, secure: isSecureRequest(ctx.req) });
     const site = `${tenantBaseUrl({ slug: r.slug, primary_domain: null })}/`;
+    if (!r.loginUrl) {
+      const title = tr(l, 'A aguardar o responsável', 'Waiting for the owner');
+      return platformPage(ctx, { title, wizard: true, noindex: true, headers: { 'set-cookie': clear }, body: html`<section class="done mc-stack">
+        <h1 class="mc-h1">${title}</h1>
+        <p>${tr(l, 'O responsável deve entrar no painel e aceitar os documentos para ativar o site.', 'The owner must sign in and accept the documents to activate the site.')}</p>
+        <a class="mc-btn" href="/ops/negocios/${r.tenantId}">${tr(l, 'Ver o negócio', 'View business')}</a></section>` });
+    }
     // A page, not a redirect: the CSP (form-action 'self') rightly blocks a form
     // from landing on another site, and the new business is another site.
     return platformPage(ctx, { title: tr(l, 'Publicado', 'Published'), wizard: true, noindex: true, headers: { 'set-cookie': clear }, body: html`<section class="done mc-stack">
       <h1 class="mc-h1">${tr(l, 'O seu site está online', 'Your site is online')}</h1>
       <p class="done-link"><a href="${site}" target="_blank" rel="noopener">${site.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a></p>
-      ${r.loginUrl
-        ? html`<p>${tr(l, 'No painel vê as marcações e muda o que quiser no site. Enviámos-lhe também um email com um link para entrar.', 'In the dashboard you see bookings and change anything on the site. We also emailed you a link to sign in.')}</p>
+      <p>${tr(l, 'No painel vê as marcações e muda o que quiser no site. Enviámos-lhe também um email com um link para entrar.', 'In the dashboard you see bookings and change anything on the site. We also emailed you a link to sign in.')}</p>
           <p><a class="mc-btn mc-btn-lg" href="${r.loginUrl}">${tr(l, 'Abrir o meu painel', 'Open my dashboard')}</a></p>
-          <p class="mc-hint">${tr(l, 'Este botão entra sem palavra-passe durante 5 minutos. Depois, use o link do email ou peça outro em', 'This button signs you in without a password for 5 minutes. After that, use the emailed link or ask for another at')} <a href="/entrar">/entrar</a>.</p>`
-        : html`<p>${tr(l, 'Enviámos ao responsável um email para escolher a palavra-passe e confirmar o email.', 'We emailed the owner a link to choose their password and confirm their email.')}</p>
-          <p><a class="mc-btn" href="/ops/negocios/${r.tenantId}">${tr(l, 'Ver o negócio em /ops', 'See the business in /ops')}</a></p>`}
+          <p class="mc-hint">${tr(l, 'Este botão entra sem palavra-passe durante 5 minutos. Depois, use o link do email ou peça outro em', 'This button signs you in without a password for 5 minutes. After that, use the emailed link or ask for another at')} <a href="/entrar">/entrar</a>.</p>
     </section>` });
   } catch (err) {
     if (!(err instanceof SignupError)) throw err;

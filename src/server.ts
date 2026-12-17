@@ -13,7 +13,7 @@ import {
   type Ctx, type Handler, type Reply,
 } from './http/core.ts';
 import { loadSession } from './http/guards.ts';
-import { tenantBaseUrl, tenantForHost, type Tenant } from './domain/tenants.ts';
+import { awaitingOwner, tenantBaseUrl, tenantForHost, type Tenant } from './domain/tenants.ts';
 import { startJobLoop } from './domain/jobs.ts';
 import { customPage, homePage, policyPage, privacyPage } from './web/site.ts';
 import { reschedulePage, rescheduleSubmit } from './web/reschedule.ts';
@@ -360,6 +360,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
           else { ctx.params = m.params; reply = await (m.handler as Handler)(ctx); }
         } else if (!ctx.tenant) {
           reply = htmlReply(html`<!doctype html><meta charset="utf-8"><title>${config.platformName}</title><p>${config.platformName}: no business is configured for ${ctx.host}.</p>`, 404);
+        } else if (awaitingOwner(ctx.tenant) && !/^\/admin(?:\/|$)/.test(ctx.path)) {
+          reply = htmlReply(html`<!doctype html><meta charset="utf-8"><title>${config.platformName}</title><p>${chooseLocale(ctx).locale === 'en' ? 'This site is not available yet.' : 'Este site ainda não está disponível.'}</p>`, 404, { 'cache-control': 'no-store' });
         } else if (moved) {
           reply = moved;
         } else {

@@ -1290,8 +1290,11 @@ const businessForm = (trade: string, name: string) => ({
 
 /** Everything the publish page asks for, confirming the services and hours it shows when it asks for that. */
 async function publishForm(w: ReturnType<typeof wizard>, slug: string): Promise<Record<string, string>> {
-  const reviewed = /name="reviewed" value="([^"]+)"/.exec((await w.get('/criar/publicar')).text)?.[1];
-  return { slug, terms: 'on', dpa: 'on', ...(reviewed ? { reviewed } : {}) };
+  const page = (await w.get('/criar/publicar')).text;
+  const reviewed = /name="reviewed" value="([^"]+)"/.exec(page)?.[1];
+  const terms = /name="terms" value="([^"]+)"/.exec(page)![1];
+  const dpa = /name="dpa" value="([^"]+)"/.exec(page)![1];
+  return { slug, terms, dpa, ...(reviewed ? { reviewed } : {}) };
 }
 
 test('sign-up: the email is confirmed with a one-time code before the second step, and again whenever it changes', async () => {
@@ -1526,7 +1529,14 @@ test('sign-up safety: the sign-in email stays private, and suggested services an
   const ready = (await o.get('/criar/publicar')).text;
   assert.match(ready, /Segunda a sábado: 10:00–13:00, 14:00–20:00/, 'the lunch break as it will be booked');
   assert.doesNotMatch(ready, /name="reviewed"|Por rever/, 'everything reviewed: nothing more to tick');
-  assert.equal((await o.post('/criar/publicar', { slug: 'casa-aberta', terms: 'on', dpa: 'on' })).status, 200);
+  const current = await publishForm(o, 'casa-aberta');
+  const staleForms: Record<string,string>[] = [{terms:'on', dpa:'on'}, {terms:'old'}, {dpa:'old'}];
+  for (const stale of staleForms) {
+    const rejected = await o.post('/criar/publicar', {...current, ...stale});
+    assert.equal(rejected.status, 422);
+    assert.doesNotMatch(rejected.text, new RegExp('name="' + (stale.terms ? 'terms' : 'dpa') + '"[^>]*checked'));
+  }
+  assert.equal((await o.post('/criar/publicar', current)).status, 200);
   const open = (await call('GET', '/', { host: 'casa-aberta.localhost' })).text;
   assert.match(open, /mailto:ola@casa-aberta\.example/);
   assert.doesNotMatch(open, /dona@signup\.example/);
@@ -1669,7 +1679,7 @@ test('sign-up with the family rollout off: email, business details, three propos
     const missingTerms = await w.post('/criar/publicar', { slug });
     assert.equal(missingTerms.status, 422);
     assert.match(missingTerms.text, /Aceite os termos/);
-    const done = await w.post('/criar/publicar', { slug, terms: 'on', dpa: 'on' });
+    const done = await w.post('/criar/publicar', await publishForm(w,slug));
     assert.equal(done.status, 200);
     assert.match(done.text, /O seu site está online/);
     const loginUrl = /<a class="mc-btn mc-btn-lg" href="([^"]+\/admin\/entrar\/[^"]+)">/.exec(done.text)![1];
@@ -1833,7 +1843,22 @@ test('sign-up: addresses, limits, email confirmation, sign-in links, assisted si
   assert.equal((await call('POST', `/admin/palavra-passe/${choose}`, { host: 'assistido.localhost', form: { next: 'curta' } })).status, 422);
   const set = await call('POST', `/admin/palavra-passe/${choose}`, { host: 'assistido.localhost', form: { next: 'uma-palavra-passe-longa' } });
   assert.equal(set.status, 303);
-  assert.equal((await login('assistido.localhost', 'limite@signup.example', 'uma-palavra-passe-longa')).length > 0, true);
+  const assistedHost = 'assistido.localhost';
+  const ownerCookie = await login(assistedHost, 'limite@signup.example', 'uma-palavra-passe-longa');
+  const [unclaimed] = await sql`select terms_version,dpa_version,terms_accepted_at,dpa_accepted_at from tenants where id=${a.id}`;
+  assert.ok(Object.values(unclaimed).every(v=>v===null));
+  for (const path of ['/', '/marcar','/api/slots']) {
+    assert.equal((await call('GET',path,{host:assistedHost})).status,404);
+  }
+  assert.equal((await call('POST','/api/bookings',{host:assistedHost,form:{}})).status,404);
+  const ownerPage = await call('GET','/admin',{host:assistedHost,cookie:ownerCookie});
+  assert.match(ownerPage.text,/Aceito os termos e o acordo/);
+  const consent = formValues(ownerPage.text,'/admin/legal');
+  assert.equal((await call('POST','/admin/bookings/new',{host:assistedHost,cookie:ownerCookie,form:consent})).status,403);
+  assert.equal((await call('POST','/admin/legal',{host:assistedHost,cookie:ownerCookie,form:consent})).status,303);
+  assert.equal((await sql`select 1 from tenants where id=${a.id} and terms_accepted_at is not null and dpa_accepted_at is not null`).length,1);
+
+  assert.equal((await call('GET','/marcar',{host:assistedHost})).status,200);
 
   // Abandoned drafts go after 7 days, with their photos; unconfirmed businesses are reminded on day 10 and suspended on day 14.
   const old = await limited('abandonado');
@@ -1842,7 +1867,17 @@ test('sign-up: addresses, limits, email confirmation, sign-in links, assisted si
   await sql`update signup_drafts set expires_at = now() - interval '1 hour' where id = ${old.draft.id}`;
   await sql`update tenants set created_at = now() - interval '11 days' where slug = 'limite-1'`;
   await sql`update tenants set created_at = now() - interval '15 days' where slug = 'limite-2'`;
-  const swept = await jobSignupHousekeeping();
+  await sql`update users set locale='en' where tenant_id=(select id from tenants where slug='limite-2')`;
+  const notices: string[] = [];
+  const originalInfo = log.info;
+  log.info = (m,f) => {
+    if (m === 'notification (not sent)' && String(f?.text).includes('/verificar/')) notices.push(String(f?.text).split('\n')[0]);
+  };
+  const swept = await jobSignupHousekeeping().finally(() => { log.info = originalInfo; });
+  assert.ok(notices.some(s=>s.includes('hora de Lisboa')));
+  assert.ok(notices.some(s=>s.includes('Lisbon time') && s.includes('restore access')));
+  assert.ok(notices.every(s=>!s.includes('dentro de 4 dias')));
+  await sql`update users set locale='pt' where tenant_id=(select id from tenants where slug='limite-2')`;
   assert.ok(swept.drafts >= 1 && swept.warned >= 1 && swept.suspended >= 1, JSON.stringify(swept));
   assert.equal((await sql`select 1 from media where file = ${photo.file}`).length, 0, 'the abandoned photo is deleted');
   assert.equal((await call('GET', `/media/t/${old.draft.tenant_id}/${photo.file}`)).status, 404, 'its file too');
@@ -2044,6 +2079,7 @@ test('ops: founder setup and sign-in with a code, the business list, suspend/rea
   const account = await call('GET', '/admin/account', { host: 'limite-3.localhost', cookie: ownerCookie });
   assert.doesNotMatch(account.text, /name="next"/, 'no password form');
   const ownerCsrf = /name="_csrf" value="([^"]+)"/.exec(account.text)![1];
+  assert.equal((await call('POST','/admin/legal',{host:'limite-3.localhost',cookie:ownerCookie,form:{_csrf:ownerCsrf}})).status,403);
   assert.equal((await call('POST', '/admin/account/password', { host: 'limite-3.localhost', cookie: ownerCookie, form: { _csrf: ownerCsrf, next: 'outra-palavra-passe' } })).status, 403);
   const detail = await call('GET', `/ops/negocios/${b.id}`, { host: APP, cookie });
   for (const what of ['Prolongou a experiência', 'Suspendeu', 'Reativou', 'Entrou como responsável']) assert.match(detail.text, new RegExp(what));
@@ -2272,7 +2308,17 @@ test('data processing agreement: the standard clauses on /dpa; businesses accept
   const cookie = await login(BARBER_HOST, BARBER.owner.email, barberPassword);
   const before = await call('GET', '/admin', { host: BARBER_HOST, cookie });
   assert.match(before.text, /Aceito os termos e o acordo/);
-  const accept = await call('POST', '/admin/legal', { host: BARBER_HOST, cookie, form: { _csrf: await csrf(BARBER_HOST, cookie) } });
+  const terms = /name="terms" value="([^"]+)"/.exec(before.text)![1];
+  const dpa = /name="dpa" value="([^"]+)"/.exec(before.text)![1];
+  const _csrf = await csrf(BARBER_HOST, cookie);
+  const staleForms: Record<string,string>[] = [{_csrf}, {_csrf,terms,dpa:'old'}, {_csrf,terms:'old',dpa}];
+  for (const stale of staleForms) {
+    assert.equal((await call('POST', '/admin/legal', { host: BARBER_HOST, cookie, form: stale })).status,409);
+  }
+  const [unaccepted] = await sql`select terms_version,dpa_version from tenants where slug='corte-fino'`;
+  assert.equal(unaccepted.terms_version,'termos-rascunho-2026-11');
+  assert.equal(unaccepted.dpa_version,'dpa-rascunho-2026-11');
+  const accept = await call('POST', '/admin/legal', { host: BARBER_HOST, cookie, form: {_csrf,terms,dpa} });
   assert.equal(accept.status, 303);
   const [t] = await sql`select terms_version, terms_accepted_at, dpa_version, dpa_accepted_at from tenants where slug = 'corte-fino'`;
   assert.equal(t.terms_version, 'termos-2026-12-13');
@@ -2289,10 +2335,20 @@ test('data processing agreement: the standard clauses on /dpa; businesses accept
   const termsOnly = await call('GET', '/admin', { host: BARBER_HOST, cookie });
   assert.match(termsOnly.text, /Aceito os termos</);
   assert.match(termsOnly.text, /href="[^"]*\/termos"/);
-  await call('POST', '/admin/dpa', { host: BARBER_HOST, cookie, form: { _csrf: await csrf(BARBER_HOST, cookie) } });
+  await call('POST', '/admin/dpa', { host: BARBER_HOST, cookie, form: { terms, _csrf: await csrf(BARBER_HOST, cookie) } });
   const [t2] = await sql`select terms_version, dpa_accepted_at from tenants where slug = 'corte-fino'`;
   assert.equal(t2.terms_version, 'termos-2026-12-13');
   assert.equal(t2.dpa_accepted_at.getTime(), t.dpa_accepted_at.getTime());
+  await sql`update tenants set terms_version='termos-2099-01-01' where slug='corte-fino'`;
+  invalidateTenantCache();
+  try {
+    assert.doesNotMatch((await call('GET','/admin',{host:BARBER_HOST,cookie})).text,/action="\/admin\/legal"/);
+    await call('POST','/admin/legal',{host:BARBER_HOST,cookie,form:{_csrf,terms,dpa}});
+    assert.equal((await sql`select terms_version from tenants where slug='corte-fino'`)[0].terms_version,'termos-2099-01-01');
+  } finally {
+    await sql`update tenants set terms_version=${terms} where slug='corte-fino'`;
+    invalidateTenantCache();
+  }
 });
 
 test('terms of service: the final text on /termos, filled in and indexable', async () => {

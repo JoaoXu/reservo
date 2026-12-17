@@ -8,7 +8,7 @@ import { platformPage } from '../signup.ts';
 import { adminPage, csrfField, flashFrom, tr } from './layout.ts';
 import { createToken, peekToken, platformBaseUrl, useToken, type TokenPurpose } from '../../domain/signup.ts';
 import { IMPERSONATE_MIN, founderEmailById } from '../../domain/ops.ts';
-import { invalidateTenantCache } from '../../domain/tenants.ts';
+import { awaitingOwner, invalidateTenantCache } from '../../domain/tenants.ts';
 
 /** Wraps an admin handler: requires a session and checks CSRF on POST. */
 export function requireAdmin(h: Handler): Handler {
@@ -18,6 +18,12 @@ export function requireAdmin(h: Handler): Handler {
     if (ctx.method === 'POST') {
       checkSameOrigin(ctx);
       checkCsrf(ctx, await readBody(ctx));
+    }
+    if (awaitingOwner(ctx.tenant!) && !['/admin/legal', '/admin/dpa', '/admin/logout'].includes(ctx.path)) {
+      if (ctx.method === 'POST') throw new HttpError(403, tr(ctx.locale, 'Falta a aceitação do responsável.', 'Owner acceptance is required.'));
+      const title = tr(ctx.locale, 'Ativar o site', 'Activate your site');
+      return htmlReply(adminPage(ctx, { title, body: html`<h1>${title}</h1>
+        <p>${tr(ctx.locale, 'O site e as marcações ficam disponíveis quando o responsável aceitar os documentos acima.', 'The website and bookings become available when the owner accepts the documents above.')}</p>` }));
     }
     return h(ctx);
   };
@@ -181,22 +187,36 @@ export async function setPasswordSubmit(ctx: Ctx): Promise<Reply> {
  * and date, so an earlier acceptance of a current one keeps its date.
  */
 export async function acceptLegal(ctx: Ctx): Promise<Reply> {
-  const { DPA_VERSION, TERMS_VERSION } = await import('../../domain/legal.ts');
+  const { DPA_VERSION, TERMS_VERSION, needsAcceptance } = await import('../../domain/legal.ts');
   if (ctx.session!.impersonatedBy) throw new HttpError(403, tr(ctx.locale, 'Só o responsável pode aceitar os termos e o acordo.', 'Only the owner can accept the terms and the agreement.'));
+  const body = await readBody(ctx);
   const t = ctx.tenant!;
-  await sql.begin(async (tx) => {
+  const accepted = await sql.begin(async (tx) => {
     const [before] = await tx<{ terms_version: string | null; dpa_version: string | null }[]>`
       select terms_version, dpa_version from tenants where id = ${t.id} for update`;
-    if (before.terms_version !== TERMS_VERSION) {
+    // A tab opened before a rollout may have offered different documents.
+    // Validate the entire outstanding set before recording either acceptance.
+    if ((needsAcceptance(before.terms_version, TERMS_VERSION) && body.terms !== TERMS_VERSION) ||
+        (needsAcceptance(before.dpa_version, DPA_VERSION) && body.dpa !== DPA_VERSION)) {
+      return false;
+    }
+    if (needsAcceptance(before.terms_version, TERMS_VERSION)) {
       await tx`update tenants set terms_version = ${TERMS_VERSION}, terms_accepted_at = now(), updated_at = now() where id = ${t.id}`;
       await tx`insert into audit_log (tenant_id, user_id, action, details) values (${t.id}, ${ctx.session!.userId}, 'terms.accepted', ${tx.json({ version: TERMS_VERSION })})`;
     }
-    if (before.dpa_version !== DPA_VERSION) {
+    if (needsAcceptance(before.dpa_version, DPA_VERSION)) {
       await tx`update tenants set dpa_version = ${DPA_VERSION}, dpa_accepted_at = now(), updated_at = now() where id = ${t.id}`;
       await tx`insert into audit_log (tenant_id, user_id, action, details) values (${t.id}, ${ctx.session!.userId}, 'dpa.accepted', ${tx.json({ version: DPA_VERSION })})`;
     }
+    return true;
   });
   invalidateTenantCache();
+  if (!accepted) {
+    const title = tr(ctx.locale, 'Os documentos mudaram', 'The documents changed');
+    return htmlReply(adminPage(ctx, { title, body: html`<h1>${title}</h1>
+      <p>${tr(ctx.locale, 'Não registámos a sua aceitação. Reveja os documentos atualizados antes de aceitar.', 'Your acceptance was not recorded. Review the updated documents before accepting.')}</p>
+      <a href="/admin">${tr(ctx.locale, 'Voltar ao painel', 'Return to dashboard')}</a>` }), 409);
+  }
   return redirect('/admin');
 }
 

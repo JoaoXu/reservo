@@ -169,3 +169,8 @@ export function tenantBaseUrl(t: Pick<Tenant, 'primary_domain' | 'slug'>): strin
 export function mockPaymentsAllowed(t: Pick<Tenant, 'status'>): boolean {
   return config.allowMockPayments || t.status === 'demo';
 }
+
+// Initial handoff only. Later document updates must not unpublish existing sites.
+export function awaitingOwner(t: Tenant): boolean {
+  return t.created_via === 'assisted' && !t.terms_version && !t.dpa_version;
+}

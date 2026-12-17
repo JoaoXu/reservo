@@ -440,7 +440,10 @@ async function upsertTenant(tx: Tx, spec: ClientSpec, res: ApplyResult, signup?:
     // A self-serve owner confirmed their email during the sign-up (claimDraft checked it). An assisted one
     // still has to, before their site is indexed.
     const origin = signup
-      ? { id: signup.tenantId, created_via: signup.via, ...(signup.via === 'self' ? { email_verified_at: new Date() } : {}), terms_version: signup.terms.terms, dpa_version: signup.terms.dpa, terms_accepted_at: new Date(), dpa_accepted_at: new Date() }
+      ? { id: signup.tenantId, created_via: signup.via, ...(signup.via === 'self' ? {
+          email_verified_at: new Date(), terms_version: signup.terms.terms, dpa_version: signup.terms.dpa,
+          terms_accepted_at: new Date(), dpa_accepted_at: new Date(),
+        } : {}) }
       : { email_verified_at: new Date() };
     const [t] = await tx<{ id: string }[]>`
       insert into tenants ${tx({ slug: spec.slug, name: spec.name, status: spec.status ?? 'trial', ...fields, trial_ends_at: (spec.status ?? 'trial') === 'trial' ? new Date(Date.now() + TRIAL_DAYS * 86400_000) : null, ...origin })}

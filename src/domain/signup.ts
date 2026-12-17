@@ -692,13 +692,14 @@ export async function publishDraft(d: Draft, reviewed = ''): Promise<Published> 
   const tenant = { id: d.tenant_id };
   const lines = [
     `Olá ${spec.owner.name},`, '',
-    `O site de ${spec.name} já está online: ${base}`,
+    setPassword ? `O site de ${spec.name} está pronto. Entre no painel e aceite os termos de serviço e o acordo de tratamento de dados para ativar o site e as marcações.`
+      : `O site de ${spec.name} já está online: ${base}`,
     ...(setPassword ? ['', 'Para entrar no painel, escolha a sua palavra-passe (link válido 7 dias):', `${base}/admin/palavra-passe/${setPassword}`] : []),
     ...(emailLogin ? ['', 'Para entrar no painel (link válido 7 dias, uma vez):', emailLogin] : []),
     ...(verify ? ['', 'Confirme o seu email para o site aparecer no Google:', `${platformBaseUrl()}/verificar/${verify}`] : []),
     '', `Pode entrar no painel em ${base}/admin, ou pedir um link em ${platformBaseUrl()}/entrar.`, '', config.platformName,
   ];
-  await emailAccount(tenant, spec.owner.email, 'welcome', `${spec.name}: o seu site está online`, lines.join('\n'));
+  await emailAccount(tenant, spec.owner.email, 'welcome', setPassword ? `${spec.name}: ative o seu site` : `${spec.name}: o seu site está online`, lines.join('\n'));
   log.info('business signed up', { tenant: spec.slug, via });
   return { tenantId: d.tenant_id, slug: spec.slug, loginUrl };
 }
@@ -777,16 +778,25 @@ export async function jobSignupHousekeeping(): Promise<{ drafts: number; warned:
     await sql`delete from signup_drafts where id = ${d.id}`;
   }
   const { emailAccount } = await import('./notify.ts');
-  const warn = await sql<{ id: string; name: string; slug: string; email: string; user_id: string }[]>`
+  const warn = await sql<{ id: string; name: string; slug: string; email: string; user_id: string; deadline: Date; locale: string }[]>`
     update tenants t set verify_warned_at = now()
     from users u where u.tenant_id = t.id and u.role = 'owner'
       and t.created_via <> 'file' and t.email_verified_at is null and t.verify_warned_at is null and t.status <> 'suspended'
       and t.created_at < now() - interval '10 days'
-    returning t.id, t.name, t.slug, u.email, u.id as user_id`;
+    returning t.id, t.name, t.slug, u.email, u.id as user_id, u.locale,
+      greatest(t.created_at + interval '14 days', t.verify_grace_until) as deadline`;
   for (const t of warn) {
     const link = `${platformBaseUrl()}/verificar/${await createToken(t.id, t.user_id, 'verify', 30 * 86400)}`;
-    await emailAccount(t, t.email, 'verify_reminder', `${t.name}: confirme o seu email`,
-      [`O site de ${t.name} fica suspenso dentro de 4 dias se o email não for confirmado.`, '', 'Confirme aqui:', link, '', config.platformName].join('\n'));
+    // A delayed job can run on or after the cutoff. Never promise four more days.
+    const en = t.locale === 'en';
+    const deadline = new Intl.DateTimeFormat(en ? 'en-GB' : 'pt-PT', {
+      timeZone: 'Europe/Lisbon', dateStyle: 'long', timeStyle: 'short',
+    }).format(t.deadline);
+    const notice = en
+      ? `Without email confirmation, your website is subject to suspension from ${deadline} (Lisbon time). Confirm now to keep or restore access.`
+      : `Sem confirmação do email, o seu site pode ser suspenso a partir de ${deadline} (hora de Lisboa). Confirme agora para manter ou recuperar o acesso.`;
+    await emailAccount(t, t.email, 'verify_reminder', t.name + (en ? ': confirm your email' : ': confirme o seu email'),
+      [notice, '', en ? 'Confirm here:' : 'Confirme aqui:', link, '', config.platformName].join('\n'));
   }
   const suspended = await sql`
     update tenants set status = 'suspended', suspended_reason = 'unverified', suspended_from = status, updated_at = now()

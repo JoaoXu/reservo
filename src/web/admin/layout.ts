@@ -5,7 +5,7 @@ import { ASSET_VERSION } from '../layout.ts';
 import { mark } from '../brand.ts';
 import { config } from '../../config.ts';
 import { formatTime } from '../../lib/time.ts';
-import { DPA_VERSION, TERMS_VERSION, platformBaseUrl } from '../../domain/legal.ts';
+import { DPA_VERSION, TERMS_VERSION, needsAcceptance, platformBaseUrl } from '../../domain/legal.ts';
 
 /** Inline bilingual text for the owner dashboard. */
 export function tr(l: Locale, pt: string, en: string): string {
@@ -182,12 +182,14 @@ export function fieldError(errors: Record<string, string>, field: string, l: Loc
  */
 function legalNotice(ctx: Ctx, tenant: NonNullable<Ctx['tenant']>, s: NonNullable<Ctx['session']>): SafeHtml | '' {
   if (tenant.status === 'demo') return '';
-  const terms = tenant.terms_version !== TERMS_VERSION;
-  const dpa = tenant.dpa_version !== DPA_VERSION;
+  const terms = needsAcceptance(tenant.terms_version, TERMS_VERSION);
+  const dpa = needsAcceptance(tenant.dpa_version, DPA_VERSION);
   if (!terms && !dpa) return '';
   const l = ctx.locale;
   const base = platformBaseUrl();
-  const text = terms && dpa
+  const text = terms && dpa && !tenant.terms_version && !tenant.dpa_version
+    ? tr(l, 'Leia e aceite os termos de serviço e o acordo de tratamento dos dados dos seus clientes.', 'Review and accept the terms of service and the agreement on processing your customers’ data.')
+    : terms && dpa
     ? tr(l, 'Há novas versões dos termos de serviço da plataforma e do acordo de tratamento dos dados dos seus clientes.', 'There are new versions of the platform’s terms of service and of the agreement on how we process your customers’ data.')
     : terms
       ? tr(l, 'Há uma nova versão dos termos de serviço da plataforma.', 'There is a new version of the platform’s terms of service.')
@@ -199,6 +201,9 @@ function legalNotice(ctx: Ctx, tenant: NonNullable<Ctx['tenant']>, s: NonNullabl
       ${terms ? html`<a href="${base}/termos" target="_blank" rel="noopener">${tr(l, 'Ler os termos', 'Read the terms')}</a>` : ''}
       ${dpa ? html`<a href="${base}/dpa" target="_blank" rel="noopener">${tr(l, 'Ler o acordo', 'Read the agreement')}</a>` : ''}</p>
     ${s.role === 'owner' && !s.impersonatedBy
-      ? html`<form method="post" action="/admin/legal">${csrfField(ctx)}<button type="submit" class="btn">${button}</button></form>`
+      ? html`<form method="post" action="/admin/legal">${csrfField(ctx)}
+          ${terms ? html`<input type="hidden" name="terms" value="${TERMS_VERSION}">` : ''}
+          ${dpa ? html`<input type="hidden" name="dpa" value="${DPA_VERSION}">` : ''}
+          <button type="submit" class="btn">${button}</button></form>`
       : html`<p class="muted">${tr(l, 'Só o responsável pode aceitá-los.', 'Only the owner can accept them.')}</p>`}</div>`;
 }
