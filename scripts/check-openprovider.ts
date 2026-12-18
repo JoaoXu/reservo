@@ -1,0 +1,62 @@
+// DOMAIN-01. Read-only reseller sandbox probe. No production host or purchase endpoint.
+import { isMain } from '../src/lib/main.ts';
+
+const base = 'https://api.sandbox.openprovider.nl/v1/domains/';
+const extensions = ['pt','com'] as const;
+type Price = { price?: { reseller?: { price?: number; currency?: string } }; is_premium?: boolean };
+type Result = Price & { domain?: string; status?: string; claim_key?: string };
+
+export async function inspectDomains(input: string, token: string, send = fetch) {
+  const name = input.trim().toLowerCase();
+  // Deliberately limited to ordinary ASCII labels for this feasibility check.
+  if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(name) || name.startsWith('xn--')) throw Error('Invalid label');
+  if (!token || /\s/.test(token)) throw Error('Missing or invalid sandbox token');
+  async function request<T>(path:string, body?:object):Promise<T> {
+    const response = await send(base+path,{
+      method:body?'POST':'GET', redirect:'error', signal:AbortSignal.timeout(8000),
+      headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+      body:body ? JSON.stringify(body) : undefined,
+    });
+    if(!response.ok) throw Error('Sandbox request failed');
+    const payload = await response.json() as {code:number;data:T};
+    if(payload.code!==0 || !payload.data) throw Error('Invalid sandbox response');
+    return payload.data;
+  }
+  const {results}=await request<{results:Result[]}>('check',{
+    domains:extensions.map(extension=>({name,extension})),with_price:true,
+  });
+  return Promise.all(extensions.map(async extension=>{
+    const domain=name+'.'+extension;
+    const matches=results.filter(item=>item.domain===domain);
+    const item=matches[0];
+    if(matches.length!==1) return {domain,status:'unknown'};
+    if(item.status==='active') return {domain,status:'taken'};
+    if(item.status!=='free') return {domain,status:'unknown'};
+    if(item.is_premium!==false || item.claim_key) return {domain,status:'review'};
+    const price=async(operation:'create'|'renew')=>{
+      const query=new URLSearchParams({'domain.name':name,'domain.extension':extension,operation,period:'1'});
+      const data=await request<Price>('prices?'+query);
+      const value=data.price?.reseller;
+      if(data.is_premium!==false || !value || !value.currency || !/^[A-Z]{3}$/.test(value.currency) ||
+        typeof value.price!=='number' || !Number.isFinite(value.price) || value.price<=0) throw Error('Price unavailable');
+      return {amount:value.price,currency:value.currency};
+    };
+    try {
+      const [registration,renewal]=await Promise.all([price('create'),price('renew')]);
+      if(registration.currency===renewal.currency) return {domain,status:'sandbox-free',registration,renewal};
+    } catch { /* Missing cost is never a quote. */ }
+    return {domain,status:'review'};
+  }));
+}
+
+if(isMain(import.meta.url)){
+  try {
+    if(process.stdin.isTTY || process.argv.length!==3) throw Error('Use stdin');
+    let token='';
+    for await(const part of process.stdin) token+=part;
+    console.log(JSON.stringify(await inspectDomains(process.argv[2],token.trim())));
+  } catch {
+    console.error('Sandbox check failed. Check the label, token and API access. Availability is unknown.');
+    process.exitCode=1;
+  }
+}

@@ -20,6 +20,8 @@ Founder deleted both internal drafts. Owner must review, issue, send and report 
 
 ## Next work
 
+**DOMAIN-01 · Astra · Research and isolated checks complete** — [Provider comparison and rollout](docs/specs/domains.md). Next validate Openprovider sandbox access, .pt requirements and renewal pricing. No live purchase, payment activation or customer prices. Dashboard and automated provisioning remain unimplemented.
+
 **BILL-03 · Astra · Hosted sandbox recovery verified** — Expired trial, cancellation and replacement checked on 80ac525. See [results](PROGRESS.md). Live subscriber evidence still pending under BILL-01 and FISC-01.
 
 OPS-01/R1 · Claude Code Fable Medium · returned · a175fc1 → 8e4449e · activity history label and reference fixed in 07d64f7.

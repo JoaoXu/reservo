@@ -4,6 +4,10 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-18 · DOMAIN-01 · Astra · research and local probe
+
+[Reseller decision](docs/specs/domains.md). Inspected official pricing and v1 schema. Typecheck and two mocked tests passed. Stripe CLI test mode with two synthetic €1 card PaymentIntents verified manual authorization, cancellation and capture. Replaying the same idempotency keys left €0 and €1 received respectively. The CLI API rejected explicit payment_method_types during initial setup. Retested using the configured methods and a test return URL. No Checkout UI, live charges, reseller requests with credentials, purchases, registration, renewal, DNS or fiscal issuance tested. No production deployment.
+
 ## 2026-12-18 · LEGAL-01/R12 · Astra · 5b5a2fc
 
 New signup terms replace only §2.2. Archived the previous template unchanged. Existing December 13 acceptances remain in force even on DPA refresh. Legacy drafts and assisted sites retain explicit acceptance. Retired the unsent proposal, script, job, notice hooks, specific notice test and Terraform switch. No data migration. The previous January plan is obsolete.
