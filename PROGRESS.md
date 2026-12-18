@@ -4,6 +4,12 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-18 · LEGAL-01/R12 · Astra · 5b5a2fc
+
+New signup terms replace only §2.2. Archived the previous template unchanged. Existing December 13 acceptances remain in force even on DPA refresh. Legacy drafts and assisted sites retain explicit acceptance. Retired the unsent proposal, script, job, notice hooks, specific notice test and Terraform switch. No data migration. The previous January plan is obsolete.
+
+Disposable PostgreSQL, synthetic verified draft and existing owner. PT and EN across 375, 390, 1280 and 1440 in Chromium and WebKit. Checked dashboard, business and style submission, unchecked publish checkbox, new terms and archived link. Automated publication tests cover stale forms and acceptance. No live signup or email.
+
 ## 2026-12-17 · LEGAL-01/R9 · Astra · e5c3496
 
 Conditional proposal publication in Terraform, a separate one-off pilot and delivery-only scheduled checks. Review the [runbook](docs/legal-access-review.md) before publishing. The proposed 25 January 2027 date was tested locally. It is not configured in the service. No terms cutover or dispatch. The existing §10.1 requires dashboard and email notice 30 days ahead.

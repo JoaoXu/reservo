@@ -4,6 +4,12 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## LEGAL-01/R12–R13 · 18 December 2026 · 5b5a2fc
+
+Claude Code Fable Medium static review found no blocker. Confirmed before and after deployment that production had only five December 13 and six legacy draft records, no earlier dated versions and no notices. Prior source archive matches e5c3496 byte for byte. Only §2.2 differs. Astra corrected the test timestamp comparison to use the immediately prior acceptance. Focused tests including the barber setup fixture and full isolated suite 177/177 passed, as did typecheck.
+
+ECS 55 stable on digest dba5f8426e055d39c0252805d812e01db7fff86157a74224879fdcbbaace63c1 matching ECR. No migration or environment change. Health, Maré, booking and admin login HTTP 200. One current-edition check failed during mixed-version rollout. After drain all four PT/EN browser checks passed on the current text, noindexed archive, clause diff and retired proposal. Local authenticated checks in [handoff](PROGRESS.md). Rollback e5c3496 would hide the new edition, so prefer a forward fix after any new acceptance. No retroactive migration.
+
 ## LEGAL-01/R9–R11 · 17 December 2026 · e5c3496
 
 Claude Code Fable Medium static R10 flagged missing bounded entry point. Added the one-off script, digest and reconciliation-only schedule. R11 found no scope escape. Changed audience or unconfirmed pilot blocks the remainder. Check actual delivery, not CLI exit status. Documented recovery constraints. Astra tested the image override and missing-date refusal locally under test configuration. Terraform validation, typecheck, 177 isolated tests and local visual checks passed. No provider send.

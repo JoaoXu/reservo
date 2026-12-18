@@ -1,8 +1,8 @@
 # Marca-me product and engineering backlog
 
-**Objective · 17 December 2026** — Help a Portuguese business publish, return, take a first booking and safely become a paying subscriber. Free onboarding and paid launch are separate.
+**Objective · 18 December 2026** — Help a Portuguese business publish, return, take a first booking and safely become a paying subscriber. Free onboarding and paid launch are separate.
 
-**Next available** — Reconcile the first genuine subscription under FISC-01. No test-account request or fictitious sales. LEGAL-01 has staged delivery tracking. Formal notices still require approved wording, date and authorization to send. Owner confirms control of all five current email addresses. Recheck recipients before any notice.
+**Next available** — Reconcile the first genuine subscription under FISC-01. No test-account request or fictitious sales. The January terms pilot was retired before sending.
 
 ## How to use this queue
 
@@ -42,33 +42,11 @@ BILL-02/R2 · Claude Code Fable Medium · returned · c4dd933 → 0c6582c · See
 
 BILL-02/R1 · Claude Code Fable Medium · returned · c4dd933 → 2711e33 · See [findings](REVIEW.md).
 
-**LEGAL-01 · P1 · Engineering safeguards deployed, notice outstanding · Astra**
+**LEGAL-01 · Astra · New registrations only · 5b5a2fc**
 
-LEGAL-01/R9 · Astra · e5c3496 deployed, controls verified off. Awaiting owner's confirmation of 25 January 2027, §2.2 proposal and formal notices to the reviewed five businesses. Recheck audience and time remaining. No automatic cutover. [Runbook](docs/legal-access-review.md).
+The 18 December edition updates §2.2. Existing dated agreements remain unchanged. No announcement or action due in January. [Version handling](docs/legal-access-review.md).
 
-LEGAL-01/R10 · Claude Code Fable Medium · returned · 37e0e78 → initial diff · runner added.
-
-LEGAL-01/R11 · Claude Code Fable Medium · returned · 37e0e78 → e5c3496 · [Operational limits](REVIEW.md).
-
-LEGAL-01/R7 · Astra · 5a29093 · Six internal tests reviewed in production. Zero unresolved legacy records at verification. Recheck for changes before publication.
-
-LEGAL-01/R8 · Claude Code Fable Medium · returned · 20eb193 → 5a29093 · [Review limits](REVIEW.md).
-
-See [proposed wording and transition](docs/legal-access-review.md). Annex I address corrected with a new DPA version. Terms unchanged. Warning recovery in c61e22a. Notice controls staged in 53b2076, disabled. No notices or terms activation. [Review](REVIEW.md) resolved the six internal tests for this proposal. Five other businesses await notice.
-
-LEGAL-01/R1 · Claude Code · returned · dc8ef10 → local candidate · assisted handoff and rollback fixes at 534f512.
-
-LEGAL-01/R2 · Claude Code · returned · dc8ef10 → 534f512 · zero existing assisted sites or drafts at preflight. Uploads protected at c8732d9. [Release review](REVIEW.md).
-
-LEGAL-01/R3 · Claude Code Fable Medium · returned · 76de636 → f9e4731 · [Findings and retest](REVIEW.md).
-
-LEGAL-01/R4 · Claude Code Fable Medium · returned · 76de636 → 5b9a9f4 · [Findings and retest](REVIEW.md).
-
-LEGAL-01/R5 · Claude Code Fable Medium · returned · a2c7d42 → 233591f · [Findings and retest](REVIEW.md).
-
-LEGAL-01/R6 · Claude Code Fable Medium · returned · a2c7d42 → d2bc2b1 · [Findings and retest](REVIEW.md).
-
-[Terms §2.2](src/legal/termos.pt.md) still describe link-only verification. Review the [draft](REVIEW.md#17-december-2026--google-production-branding) against signup and assisted onboarding, and the bilingual privacy notice against actual data use. Follow §10.1 notice timing, version the update and verify acceptance records. No silent replacement of accepted terms.
+LEGAL-01/R13 · Claude Code Fable Medium · returned · 544b895 → 5b5a2fc · [Release evidence](REVIEW.md).
 
 **PILOT-01 · P1 · Owner, staff and customer pilot tested locally · Astra**
 

@@ -2429,7 +2429,7 @@ test('data processing agreement: the standard clauses on /dpa; businesses accept
   assert.match(termsOnly.text, /Aceito os termos</);
   assert.match(termsOnly.text, /href="[^"]*\/termos"/);
   await call('POST', '/admin/dpa', { host: BARBER_HOST, cookie, form: { terms, _csrf: await csrf(BARBER_HOST, cookie) } });
-  const [t2] = await sql`select terms_version, dpa_accepted_at from tenants where slug = 'corte-fino'`;
+  const [t2] = await sql`select terms_version, terms_accepted_at, dpa_accepted_at from tenants where slug = 'corte-fino'`;
   assert.equal(t2.terms_version, 'termos-2026-12-18');
   assert.equal(t2.dpa_accepted_at.getTime(), t.dpa_accepted_at.getTime());
   // The earlier edition stays accepted even when a DPA update is due.
@@ -2441,7 +2441,7 @@ test('data processing agreement: the standard clauses on /dpa; businesses accept
   assert.equal((await call('POST','/admin/legal',{host:BARBER_HOST,cookie,form:{_csrf,dpa,terms}})).status,303);
   const [preserved]=await sql`select terms_version,terms_accepted_at,dpa_version from tenants where slug='corte-fino'`;
   assert.equal(preserved.terms_version,'termos-2026-12-13');
-  assert.equal(+preserved.terms_accepted_at,+t.terms_accepted_at);
+  assert.equal(+preserved.terms_accepted_at,+t2.terms_accepted_at);
   assert.equal(preserved.dpa_version,dpa);
   await sql`update tenants set terms_version='termos-2099-01-01' where slug='corte-fino'`;
   invalidateTenantCache();
