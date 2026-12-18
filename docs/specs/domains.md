@@ -36,13 +36,6 @@ Indicative one-year USD rates before taxes, funding, FX and processing fees from
 
 ## First integration test
 
-Use an [isolated sandbox account](https://cp.sandbox.openprovider.nl/) and [enable API access](https://support.openprovider.eu/hc/en-us/articles/360015453220-How-to-enable-API-access). Request a sandbox access token privately. Pipe it through stdin to the read-only probe. Never paste credentials into chat or put them in command arguments. Example for zsh:
-
-```zsh
-( set +x
-  read -rs 'token?Sandbox bearer token: ' || exit 1
-  printf '%s' "$token" | node scripts/check-openprovider.ts exemplo
-)
-```
+Use an [isolated sandbox account](https://cp.sandbox.openprovider.nl/) and [enable API access](https://support.openprovider.eu/hc/en-us/articles/360015453220-How-to-enable-API-access). Run `zsh -f scripts/check-openprovider.zsh` in Terminal and enter the sandbox email and password when prompted. The password stays hidden. The script exchanges it for an in-memory token using sandbox login. No credentials are saved. Never put secrets in arguments or chat. An optional first argument replaces the generated test label. The TypeScript probe still accepts a sandbox token via stdin without `--login`.
 
 The probe takes one ASCII label and uses only sandbox [availability and price endpoints](https://developer.openprovider.com/data/swagger.json). It does not offer a retail quote or infer real-world availability. Confirm [create and renew operations](https://support.openprovider.eu/hc/en-us/articles/360023776313), registrant field requirements, asynchronous outcomes, sandbox coverage and production terms before enabling checkout. Test lost races, price changes, delayed verification, worker restarts, duplicate events, refund handling, cancellation and ownership transfer. Prove DNS and TLS on a controlled domain before any customer rollout.

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {inspectDomains} from '../scripts/check-openprovider.ts';
+import {inspectDomains, sandboxLogin} from '../scripts/check-openprovider.ts';
 
 test('sandbox lookup pairs exact domains and separate reseller prices without exposing provider data',async()=>{
   const seen:string[]=[];
@@ -35,4 +35,28 @@ test('missing, duplicate, reserved, premium and failed lookups never imply avail
   for(const name of ['bad.pt','-label','xn--abc','a/b','a'.repeat(64)]){
     await assert.rejects(inspectDomains(name,'fixture',async()=>{throw Error('network called')}),/Invalid label/);
   }
+});
+
+test('sandbox login keeps credentials in the JSON body and preserves password characters', async()=>{
+  const input = 'test@example.invalid\n $&+é \\ \n';
+  const token = await sandboxLogin(input, async(url,init)=>{
+    assert.equal(url,'https://api.sandbox.openprovider.nl/v1/auth/login');
+    assert.equal(init?.method,'POST');
+    assert.equal(init?.redirect,'error');
+    assert.ok(init?.signal);
+    assert.deepEqual(JSON.parse(String(init.body)),{username:'test@example.invalid',password:' $&+é \\ '});
+    return Response.json({code:0,data:{token:'fixture'}});
+  });
+  assert.equal(token,'fixture');
+});
+
+test('bad input, denied login and malformed replies cannot pass or leak diagnostics',async()=>{
+  for(const input of ['','test\n\n','test\npass\nextra\n']){
+    await assert.rejects(sandboxLogin(input,async()=>assert.fail()),/Invalid input/);
+  }
+  for(const response of [
+    new Response('private',{status:403}), new Response('private'),
+    Response.json({code:1,data:{token:'private'}}), Response.json({code:0,data:{token:'bad token'}}),
+    Response.json({code:0,data:{}})
+  ]) await assert.rejects(sandboxLogin('test\npass\n',async()=>response),{message:'Sandbox login failed'});
 });
