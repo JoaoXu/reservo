@@ -2,6 +2,7 @@
 import { isMain } from '../src/lib/main.ts';
 
 const base = 'https://api.sandbox.openprovider.nl/v1/domains/';
+class SandboxFailure extends Error {}
 const extensions = ['pt','com'] as const;
 type Price = { price?: { reseller?: { price?: number; currency?: string } }; is_premium?: boolean };
 type Result = Price & { domain?: string; status?: string; claim_key?: string };
@@ -17,9 +18,9 @@ export async function inspectDomains(input: string, token: string, send = fetch)
       headers:{authorization:'Bearer '+token,'content-type':'application/json'},
       body:body ? JSON.stringify(body) : undefined,
     });
-    if(!response.ok) throw Error('Sandbox request failed');
+    if(!response.ok) throw new SandboxFailure('http-'+response.status);
     const payload = await response.json() as {code:number;data:T};
-    if(payload.code!==0 || !payload.data) throw Error('Invalid sandbox response');
+    if(payload.code!==0 || !payload.data) throw new SandboxFailure(Number.isSafeInteger(payload.code) ? 'provider-'+payload.code : 'invalid-response');
     return payload.data;
   }
   const {results}=await request<{results:Result[]}>('check',{
@@ -32,20 +33,29 @@ export async function inspectDomains(input: string, token: string, send = fetch)
     if(matches.length!==1) return {domain,status:'unknown'};
     if(item.status==='active') return {domain,status:'taken'};
     if(item.status!=='free') return {domain,status:'unknown'};
-    if(item.is_premium!==false || item.claim_key) return {domain,status:'review'};
+    if(item.claim_key) return {domain,status:'review',reason:'claim-required'};
+    if(item.is_premium===true) return {domain,status:'review',reason:'premium'};
     const price=async(operation:'create'|'renew')=>{
-      const query=new URLSearchParams({'domain.name':name,'domain.extension':extension,operation,period:'1'});
-      const data=await request<Price>('prices?'+query);
-      const value=data.price?.reseller;
-      if(data.is_premium!==false || !value || !value.currency || !/^[A-Z]{3}$/.test(value.currency) ||
-        typeof value.price!=='number' || !Number.isFinite(value.price) || value.price<=0) throw Error('Price unavailable');
-      return {amount:value.price,currency:value.currency};
+      const query=new URLSearchParams({'domain.name':name,'domain.extension':extension,operation});
+      if(operation==='create') query.set('period','1');
+      try {
+        const data=await request<Price>('prices?'+query);
+        if(data.is_premium===true) return {issue:'premium'};
+        const value=data.price?.reseller;
+        if(!value || typeof value.currency!=='string' || !/^[A-Z]{3}$/.test(value.currency) ||
+          typeof value.price!=='number' || !Number.isFinite(value.price) || value.price<=0) return {issue:'invalid-reseller-price'};
+        const cost={amount:value.price,currency:value.currency};
+        return data.is_premium===false ? cost : {...cost,issue:'premium-unconfirmed'};
+      } catch(error) {
+        return {issue:error instanceof SandboxFailure ? error.message : 'request-failed'};
+      }
     };
-    try {
-      const [registration,renewal]=await Promise.all([price('create'),price('renew')]);
-      if(registration.currency===renewal.currency) return {domain,status:'sandbox-free',registration,renewal};
-    } catch { /* Missing cost is never a quote. */ }
-    return {domain,status:'review'};
+    const [registration,renewal]=await Promise.all([price('create'),price('renew')]);
+    const reason=item.is_premium!==false ? 'check-premium-unconfirmed'
+      : 'issue' in registration || 'issue' in renewal ? 'price-unconfirmed'
+      : registration.currency!==renewal.currency ? 'currency-mismatch' : null;
+    if(reason) return {domain,status:'review',reason,registration,renewal};
+    return {domain,status:'sandbox-free',registration,renewal};
   }));
 }
 

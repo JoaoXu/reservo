@@ -20,7 +20,7 @@ Founder deleted both internal drafts. Owner must review, issue, send and report 
 
 ## Next work
 
-**DOMAIN-01 · Astra · awaiting authenticated sandbox check** — [Provider comparison and rollout](docs/specs/domains.md). Sandbox API enabled. Owner runs the hidden Terminal prompt and shares only the result. Verify .pt requirements and renewal pricing next. No customer prices, dashboard, payment activation or provisioning yet.
+**DOMAIN-01 · Astra · authenticated lookup verified, pricing pending** — [Provider comparison and rollout](docs/specs/domains.md). Owner reruns updated sandbox probe to diagnose review results for both extensions. Verify .pt requirements and renewal pricing before checkout. No production changes.
 
 **BILL-03 · Astra · Hosted sandbox recovery verified** — Expired trial, cancellation and replacement checked on 80ac525. See [results](PROGRESS.md). Live subscriber evidence still pending under BILL-01 and FISC-01.
 

@@ -60,3 +60,28 @@ test('bad input, denied login and malformed replies cannot pass or leak diagnost
     Response.json({code:0,data:{}})
   ]) await assert.rejects(sandboxLogin('test\npass\n',async()=>response),{message:'Sandbox login failed'});
 });
+
+test('review reports only safe per-operation evidence and sends period only for create',async()=>{
+  const seen:string[]=[];
+  const data=(value:object)=>Response.json({code:0,data:value});
+  const result=await inspectDomains('estudio','fixture',async url=>{
+    const u=new URL(String(url));
+    if(u.pathname.endsWith('/check')) return data({results:[
+      {domain:'estudio.pt',status:'free'},
+      {domain:'estudio.com',status:'free',is_premium:false},
+    ]});
+    seen.push(u.search);
+    if(u.searchParams.get('operation')==='create') return data({price:{reseller:{price:10,currency:'EUR'}}});
+    if(u.searchParams.get('domain.extension')==='pt') return new Response('private',{status:429});
+    return Response.json({code:123,desc:'private'});
+  });
+  assert.equal(seen.length,4);
+  for(const query of seen) assert.match(query,/operation=(create&period=1|renew)$/);
+  assert.equal(result[0].reason,'check-premium-unconfirmed');
+  assert.equal(result[1].reason,'price-unconfirmed');
+  assert.deepEqual(result[0].registration,{amount:10,currency:'EUR',issue:'premium-unconfirmed'});
+  assert.deepEqual(result[0].renewal,{issue:'http-429'});
+  assert.deepEqual(result[1].renewal,{issue:'provider-123'});
+  assert.ok(result.every(row=>row.status==='review'));
+  assert.doesNotMatch(JSON.stringify(result),/private|fixture/);
+});
