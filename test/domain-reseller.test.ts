@@ -77,11 +77,50 @@ test('review reports only safe per-operation evidence and sends period only for 
   });
   assert.equal(seen.length,4);
   for(const query of seen) assert.match(query,/operation=(create&period=1|renew)$/);
-  assert.equal(result[0].reason,'check-premium-unconfirmed');
+  assert.equal(result[0].reason,'price-unconfirmed');
   assert.equal(result[1].reason,'price-unconfirmed');
   assert.deepEqual(result[0].registration,{amount:10,currency:'EUR',issue:'premium-unconfirmed'});
   assert.deepEqual(result[0].renewal,{issue:'http-429'});
   assert.deepEqual(result[1].renewal,{issue:'provider-123'});
   assert.ok(result.every(row=>row.status==='review'));
   assert.doesNotMatch(JSON.stringify(result),/private|fixture/);
+});
+
+test('sandbox replay requires both standard prices when the check uses zero or omits the flag',async()=>{
+  for(const flag of [{is_premium:0},{}]){
+    const results=await inspectDomains('estudio','fixture',async url=>{
+      const u=new URL(String(url));
+      if(u.pathname.endsWith('/check')) return Response.json({code:0,data:{results:
+        ['pt','com'].map(ext=>({domain:'estudio.'+ext,status:'free',...flag}))}});
+      const rates=u.searchParams.get('domain.extension')==='pt' ? [11.98,40.98] : [11.56,16.39];
+      const price=rates[u.searchParams.get('operation')==='create'?0:1];
+      return Response.json({code:0,data:{is_premium:false,price:{reseller:{price,currency:'EUR'}}}});
+    });
+    const eur=(amount:number)=>({amount,currency:'EUR'});
+    assert.deepEqual(results,[
+      {domain:'estudio.pt',status:'sandbox-free',registration:eur(11.98),renewal:eur(40.98)},
+      {domain:'estudio.com',status:'sandbox-free',registration:eur(11.56),renewal:eur(16.39)},
+    ]);
+  }
+});
+
+test('premium or contradictory evidence never clears an ordinary sandbox lookup',async()=>{
+  for(const check of [{is_premium:1},{is_premium:'0'},{is_premium:null},{is_premium:false,premium:{price:{renew:90}}}]){
+    let calls=0;
+    const [result]=await inspectDomains('estudio','fixture',async()=>{
+      calls++;
+      return Response.json({code:0,data:{results:[{domain:'estudio.pt',status:'free',...check}]}});
+    });
+    assert.equal(result.status,'review');
+    assert.equal(calls,1);
+  }
+  for(const override of [{is_premium:true},{is_premium:undefined},{is_premium:0},{price:{reseller:{price:10,currency:'USD'}}}]){
+    const [result]=await inspectDomains('estudio','fixture',async url=>{
+      const u=new URL(String(url));
+      if(u.pathname.endsWith('/check')) return Response.json({code:0,data:{results:[{domain:'estudio.pt',status:'free'}]}});
+      return Response.json({code:0,data:{is_premium:false,price:{reseller:{price:10,currency:'EUR'}},
+        ...(u.searchParams.get('operation')==='renew'?override:{})}});
+    });
+    assert.equal(result.status,'review');
+  }
 });

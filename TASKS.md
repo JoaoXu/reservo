@@ -20,7 +20,7 @@ Founder deleted both internal drafts. Owner must review, issue, send and report 
 
 ## Next work
 
-**DOMAIN-01 · Astra · authenticated lookup verified, pricing pending** — [Provider comparison and rollout](docs/specs/domains.md). Owner reruns updated sandbox probe to diagnose review results for both extensions. Verify .pt requirements and renewal pricing before checkout. No production changes.
+**DOMAIN-01 · Astra · sandbox prices verified, revised parser locally tested** — [Provider comparison and rollout](docs/specs/domains.md). Next verify parser on authenticated rerun, investigate .pt contact verification before payment and reconcile .com production rates. No order or customer checkout enabled.
 
 **BILL-03 · Astra · Hosted sandbox recovery verified** — Expired trial, cancellation and replacement checked on 80ac525. See [results](PROGRESS.md). Live subscriber evidence still pending under BILL-01 and FISC-01.
 

@@ -5,7 +5,7 @@ const base = 'https://api.sandbox.openprovider.nl/v1/domains/';
 class SandboxFailure extends Error {}
 const extensions = ['pt','com'] as const;
 type Price = { price?: { reseller?: { price?: number; currency?: string } }; is_premium?: boolean };
-type Result = Price & { domain?: string; status?: string; claim_key?: string };
+type Result = { is_premium?: boolean | 0 | 1; premium?: {price?: Record<string,number>}; domain?: string; status?: string; claim_key?: string };
 
 export async function inspectDomains(input: string, token: string, send = fetch) {
   const name = input.trim().toLowerCase();
@@ -34,7 +34,16 @@ export async function inspectDomains(input: string, token: string, send = fetch)
     if(item.status==='active') return {domain,status:'taken'};
     if(item.status!=='free') return {domain,status:'unknown'};
     if(item.claim_key) return {domain,status:'review',reason:'claim-required'};
-    if(item.is_premium===true) return {domain,status:'review',reason:'premium'};
+    // The check guide uses 0/1, the REST schema uses booleans. Price calls must
+    // independently and explicitly confirm standard rates for both operations.
+    if(item.is_premium===true || item.is_premium===1) return {domain,status:'review',reason:'premium'};
+    if(item.is_premium!==undefined && item.is_premium!==false && item.is_premium!==0)
+      return {domain,status:'review',reason:'invalid-premium-flag'};
+    if(item.premium!=null){
+      const amounts=item.premium.price;
+      if(!amounts || typeof amounts!=='object' || Array.isArray(amounts) ||
+        Object.values(amounts).some(amount=>amount!==0)) return {domain,status:'review',reason:'premium-details'};
+    }
     const price=async(operation:'create'|'renew')=>{
       const query=new URLSearchParams({'domain.name':name,'domain.extension':extension,operation});
       if(operation==='create') query.set('period','1');
@@ -51,8 +60,7 @@ export async function inspectDomains(input: string, token: string, send = fetch)
       }
     };
     const [registration,renewal]=await Promise.all([price('create'),price('renew')]);
-    const reason=item.is_premium!==false ? 'check-premium-unconfirmed'
-      : 'issue' in registration || 'issue' in renewal ? 'price-unconfirmed'
+    const reason='issue' in registration || 'issue' in renewal ? 'price-unconfirmed'
       : registration.currency!==renewal.currency ? 'currency-mismatch' : null;
     if(reason) return {domain,status:'review',reason,registration,renewal};
     return {domain,status:'sandbox-free',registration,renewal};

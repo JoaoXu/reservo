@@ -24,6 +24,14 @@ Indicative one-year USD rates before taxes, funding, FX and processing fees from
 
 [Basic S](https://www.openprovider.com/membership-pricing) advertised $4.99 introductory versus $49.99 standard per year before VAT, up to 100 operations. Budget at standard rates. One .pt renewal saves $35.27, so two cover a standard membership year. At ten .pt renewals the annual cost is $157.89 with membership versus $460.60 without. Ten first registrations alone save only $38. Check the balance, eligibility and remaining operations before quoting. Never silently switch to a higher tier or enable automatic funding. Do not commit retail prices based on a promotion.
 
+## Sandbox findings
+
+18 December 2026. Registration / renewal in the sandbox API came to €11.98 / €40.98 for .pt and €11.56 / €16.39 for .com. The latter differed from the sandbox panel (€10.70 / €15.17). Reconcile currency conversion, fees and production account rates before setting retail prices.
+
+The [check guide](https://openprovider.help/books/api-integrations/page/2-domains-api-check-domain) lists numeric flags and the [price guide](https://openprovider.help/books/api-integrations/page/3-domains-api-how-to-retrieve-domain-price) uses booleans. In this read-only probe, an omitted availability flag or zero can pass only if both operation prices explicitly confirm standard rates. No sandbox result permits an order.
+
+[Openprovider .pt requirements](https://openprovider.help/books/domains/page/pt) include tax identification matching the holder country. The registry may reuse an existing contact with the same identifier. Verify the holder before proceeding. New contacts can require email and identity checks within 14 days. REQ is pending until ACT. Test whether validation can finish before payment authorization. Block automated checkout if the authorization cannot cover the remaining verification period. Handle subsequent registry proof requests separately.
+
 ## Purchase and recovery
 
 1. Owner-only dashboard. Authenticate and rate-limit searches. Show .pt and .com with first-year and renewal prices in EUR, including applicable charges. Treat availability as time-sensitive. An empty DNS response proves nothing. An unavailable name may belong to the owner, so offer a connection path. Exclude premium, restricted, ambiguous and unsupported names from automatic orders.

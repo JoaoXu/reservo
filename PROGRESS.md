@@ -4,6 +4,10 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-18 · DOMAIN-01 · Astra · sandbox price evidence after 975ae35
+
+Owner's authenticated run returned free availability and both standard API prices for both extensions. [Evidence and constraints](docs/specs/domains.md#sandbox-findings). Check flag was neither boolean true nor false. Exact representation unknown. Updated probe and tested synthetic variants against reported prices. Seven mocked tests and typecheck passed after correcting a test type error. Pending authenticated retest. No deployment.
+
 ## 2026-12-18 · DOMAIN-01 · Astra · price diagnostics after 3bdf910
 
 Owner's sandbox run returned review for both extensions, confirming authentication and free status only. Sandbox dashboard showed .pt €11.98 create / €40.98 renew and .com €10.70 / €15.17. These are test figures. Aligned period with [create only](https://openprovider.help/books/api-integrations/page/3-domains-api-how-to-retrieve-domain-price) and added redacted diagnostics without permitting ambiguous quotes. Five mock tests and typecheck passed. Original cause unresolved pending authenticated rerun. No purchase or deployment.
