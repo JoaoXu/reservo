@@ -2059,16 +2059,7 @@ test('ops: founder setup and sign-in with a code, the business list, suspend/rea
   assert.match(filtered.text, /assistido/);
   assert.doesNotMatch(filtered.text, /Maré/);
 
-  const proposal='/ops/termos/proposta-2026-12-17';
-  assert.equal((await call('GET',proposal,{host:APP})).headers.location,'/ops/entrar');
-  for (const lang of ['en','pt']) {
-    const draft=await call('GET',proposal+'?lang='+lang,{host:APP,cookie});
-    assert.equal(draft.status,200);
-    assert.match(draft.text,lang==='en'?/Internal preview/:/Pré-visualização interna/);
-    assert.match(draft.text,/96 horas/);
-    assert.doesNotMatch(draft.text,/é suspensa ao 14/);
-    assert.match((await call('GET','/termos',{host:APP})).text,/é suspensa ao 14/);
-  }
+  assert.doesNotMatch(home.text,/proposta-2026-12-17/);
   assert.doesNotMatch(home.text,/id="verification"/);
   // Refused InvoiceXpress access shows while still queued, above older reviews, with what to do.
   assert.doesNotMatch(home.text, /InvoiceXpress recusou o acesso/);
@@ -2423,7 +2414,7 @@ test('data processing agreement: the standard clauses on /dpa; businesses accept
   const accept = await call('POST', '/admin/legal', { host: BARBER_HOST, cookie, form: {_csrf,terms,dpa} });
   assert.equal(accept.status, 303);
   const [t] = await sql`select terms_version, terms_accepted_at, dpa_version, dpa_accepted_at from tenants where slug = 'corte-fino'`;
-  assert.equal(t.terms_version, 'termos-2026-12-13');
+  assert.equal(t.terms_version, 'termos-2026-12-18');
   assert.equal(t.dpa_version, 'dpa-2026-12-17');
   assert.ok(t.dpa_accepted_at instanceof Date && t.terms_accepted_at instanceof Date);
   const after = await call('GET', '/admin', { host: BARBER_HOST, cookie });
@@ -2439,8 +2430,19 @@ test('data processing agreement: the standard clauses on /dpa; businesses accept
   assert.match(termsOnly.text, /href="[^"]*\/termos"/);
   await call('POST', '/admin/dpa', { host: BARBER_HOST, cookie, form: { terms, _csrf: await csrf(BARBER_HOST, cookie) } });
   const [t2] = await sql`select terms_version, dpa_accepted_at from tenants where slug = 'corte-fino'`;
-  assert.equal(t2.terms_version, 'termos-2026-12-13');
+  assert.equal(t2.terms_version, 'termos-2026-12-18');
   assert.equal(t2.dpa_accepted_at.getTime(), t.dpa_accepted_at.getTime());
+  // The earlier edition stays accepted even when a DPA update is due.
+  await sql`update tenants set terms_version='termos-2026-12-13',dpa_version=null where slug='corte-fino'`;
+  invalidateTenantCache();
+  const dpaOnly=await call('GET','/admin',{host:BARBER_HOST,cookie});
+  assert.doesNotMatch(dpaOnly.text,/name="terms"/);
+  assert.match(dpaOnly.text,/name="dpa"/);
+  assert.equal((await call('POST','/admin/legal',{host:BARBER_HOST,cookie,form:{_csrf,dpa,terms}})).status,303);
+  const [preserved]=await sql`select terms_version,terms_accepted_at,dpa_version from tenants where slug='corte-fino'`;
+  assert.equal(preserved.terms_version,'termos-2026-12-13');
+  assert.equal(+preserved.terms_accepted_at,+t.terms_accepted_at);
+  assert.equal(preserved.dpa_version,dpa);
   await sql`update tenants set terms_version='termos-2099-01-01' where slug='corte-fino'`;
   invalidateTenantCache();
   try {
@@ -2453,10 +2455,27 @@ test('data processing agreement: the standard clauses on /dpa; businesses accept
   }
 });
 
+test('new registrations receive the corrected verification clause and the previous edition stays available',async ()=>{
+  for(const lang of ['pt','en']){
+    const get=(path:string)=>call('GET',path+'?lang='+lang,{host:'app.localhost'});
+    const current=await get('/termos');
+    assert.match(current.text,/href="\/termos\/2026-12-13"/);
+    assert.match(current.text,/código de seis algarismos/);
+    assert.match(current.text,/96 horas/);
+    assert.doesNotMatch(current.text,/é suspensa ao 14/);
+    const previous=await get('/termos/2026-12-13');
+    assert.equal(previous.status,200);
+    assert.match(previous.text,/termos-2026-12-13/);
+    assert.match(previous.text,/é suspensa ao 14/);
+    assert.match(previous.text,/noindex/);
+    assert.equal((await get('/termos/proposta-2026-12-17')).status,404);
+  }
+});
+
 test('terms of service: the final text on /termos, filled in and indexable', async () => {
   const page = await call('GET', '/termos', { host: 'app.localhost' });
   assert.equal(page.status, 200);
-  for (const s of ['termos-2026-12-13', '1. Quem somos', '10.6', 'comarca de Lisboa', 'acresce à taxa legal', 'href="/dpa"', 'href="https://www.cnpd.pt"']) assert.ok(page.text.includes(s), s);
+  for (const s of ['termos-2026-12-18', '1. Quem somos', '10.6', 'comarca de Lisboa', 'acresce à taxa legal', 'href="/dpa"', 'href="https://www.cnpd.pt"']) assert.ok(page.text.includes(s), s);
   assert.doesNotMatch(page.text, /\{\{|provisório|advogado/);
   assert.doesNotMatch(page.text, /<meta name="robots" content="noindex/);
 });

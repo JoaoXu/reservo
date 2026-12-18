@@ -24,7 +24,7 @@ import {
   tokenSignIn, tokenSignInPage,
 } from './web/admin/auth.ts';
 import {
-  dpaPage, signupPreview, signupResume, signupSave, signupSlugCheck, signupStart, signupStep, proposedTermsPage, termsPage, verifyEmail,
+  dpaPage, signupPreview, signupResume, signupSave, signupSlugCheck, signupStart, signupStep, previousTermsPage, termsPage, verifyEmail,
 } from './web/signup.ts';
 import { platformPrivacy } from './web/platform-privacy.ts';
 import { recoveryPage, recoverySubmit } from './web/recovery.ts';
@@ -46,7 +46,7 @@ import { pageAdd, pageDelete, pageDeleteConfirm, pageMove, siteAdminPage, siteDi
 import { hideOnboarding } from './web/admin/onboarding.ts';
 import { contactSubmit, homePage as platformHomePage, tourPage } from './web/home.ts';
 import {
-  opsAssisted, opsBusiness, opsDelivery, opsContactHandled, opsContacts, opsExtend, opsHome, opsTermsPreview, opsRetryTerms, opsRetryVerification, opsImpersonate, opsLoginPage, opsLoginSubmit, opsLogout, opsReactivate, opsSetupPage, opsSetupSubmit, opsSuspend,
+  opsAssisted, opsBusiness, opsDelivery, opsContactHandled, opsContacts, opsExtend, opsHome, opsRetryVerification, opsImpersonate, opsLoginPage, opsLoginSubmit, opsLogout, opsReactivate, opsSetupPage, opsSetupSubmit, opsSuspend,
   requireFounder,
 } from './web/ops.ts';
 import {
@@ -94,7 +94,7 @@ const signup = new Router()
   .get('/verificar/:token', verifyEmail)
   .get('/privacidade', platformPrivacy)
   .get('/termos', termsPage)
-  .get('/termos/proposta-2026-12-17', proposedTermsPage)
+  .get('/termos/2026-12-13', previousTermsPage)
   .get('/robots.txt', platformRobotsTxt)
   .get('/sitemap.xml', platformSitemapXml)
   .get('/_design', designGallery)
@@ -104,10 +104,8 @@ const signup = new Router()
 const f = requireFounder;
 const ops = new Router()
   .get('/ops', f(opsHome))
-  .get('/ops/termos/proposta-2026-12-17', f(opsTermsPreview))
   .post('/ops/faturacao/envio', f(opsDelivery))
   .post('/ops/verificacao/repetir', f(opsRetryVerification))
-  .post('/ops/termos/repetir', f(opsRetryTerms))
   .get('/ops/entrar', (ctx) => opsLoginPage(ctx))
   .post('/ops/entrar', opsLoginSubmit)
   .post('/ops/sair', f(opsLogout))

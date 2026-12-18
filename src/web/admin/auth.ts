@@ -1,5 +1,4 @@
 import { bookingsPaused } from '../../domain/booking-access.ts';
-import { dashboardNotice } from '../../domain/terms-notice.ts';
 import { config } from '../../config.ts';
 import { sql, type Tx } from '../../db.ts';
 import { html } from '../../lib/html.ts';
@@ -44,9 +43,6 @@ export function requireAdmin(h: Handler): Handler {
             </form>` : html`<p>${tr(l,'Só o responsável pelo negócio pode ativar o site.', 'Only the business owner can activate this site.')}</p>`}
         </section>`,
       });
-    }
-    if (ctx.method==='GET' && ctx.session.role==='owner' && !ctx.session.impersonatedBy && config.noticeDate) {
-      ctx.termsNoticeDate = await dashboardNotice(ctx.tenant!.id,ctx.session.userId);
     }
     if (ctx.path !== '/admin/billing') ctx.bookingsPaused = await bookingsPaused(ctx.tenant!.id);
     return h(ctx);

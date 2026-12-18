@@ -1,4 +1,3 @@
-import { noticeCopy } from '../../domain/terms-notice.ts';
 import { html, type SafeHtml } from '../../lib/html.ts';
 import { tb, type Locale } from '../../lib/i18n.ts';
 import type { Ctx } from '../../http/core.ts';
@@ -103,7 +102,6 @@ ${s ? html`<nav class="adm-nav" aria-label="${tr(l, 'Painel', 'Dashboard')}">
         : html`<a href="/admin/billing">${tr(l,'Ver opções do plano','Review plan options')}</a>`
       : tr(l,'Contacte o responsável pelo negócio.','Contact the business owner.')}
   </p></div>` : ''}
-  ${ctx.termsNoticeDate && s?.role==='owner' && !s.impersonatedBy ? advanceNotice(ctx.termsNoticeDate,l) : ''}
   ${s ? legalNotice(ctx, tenant, s) : ''}
   ${tenant.status === 'demo' ? html`<p class="adm-demo">${tr(l, 'Modo demonstração: os pagamentos são simulados e não são enviadas mensagens reais.', 'Demo mode: payments are simulated and no real messages are sent.')}</p>` : ''}
   ${opts.flash ? html`<p class="flash flash-${opts.flash.kind}" role="status">${opts.flash.text}</p>` : ''}
@@ -216,14 +214,4 @@ function legalNotice(ctx: Ctx, tenant: NonNullable<Ctx['tenant']>, s: NonNullabl
           ${dpa ? html`<input type="hidden" name="dpa" value="${DPA_VERSION}">` : ''}
           <button type="submit" class="btn">${button}</button></form>`
       : html`<p class="muted">${tr(l, 'Só o responsável pode aceitá-los.', 'Only the owner can accept them.')}</p>`}</div>`;
-}
-
-function advanceNotice(date:string,l:Locale) {
-  const c = noticeCopy(date,l==='en');
-  return html`<div class="adm-demo adm-dpa">
-    <details><summary><strong>${c.subject}</strong></summary>
-      <p>${c.summary}</p><p><a href="${c.current}">${tr(l,'Termos em vigor','Current terms')}</a>
-      · <a href="${c.proposed}">${tr(l,'Ler a proposta','Read proposed terms')}</a></p>
-      <p>${c.cancel} <a href="mailto:${c.contact}">${c.contact}</a>.</p>
-    </details></div>`;
 }

@@ -14,7 +14,7 @@
 
 **2.1** O responsável é a pessoa que cria a conta e aceita estes termos. Só o responsável pode aceitar novas versões dos termos e do acordo de dados.
 
-**2.2** O responsável confirma o seu email através de uma ligação enviada no registo. Uma conta sem email confirmado recebe um aviso ao 10.º dia e é suspensa ao 14.º dia.
+**2.2** Se criar o site por conta própria, confirme o email com o código de seis algarismos que enviamos por email ou use uma conta Google com email verificado. Se prepararmos o site consigo, confirme o email através da ligação de boas-vindas e ative o site no painel. Se o email continuar por confirmar, enviamos um aviso a partir do 10.º dia. A conta pode ser suspensa a partir do 14.º dia, mas só depois de decorridas 96 horas desde o envio do aviso e de terminado qualquer prazo adicional concedido.
 
 **2.3** O responsável responde por tudo o que for feito com o seu acesso. Se a plataforma passar a permitir acessos para a equipa, responde também pelo que a equipa fizer na conta.
 

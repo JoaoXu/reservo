@@ -16,7 +16,6 @@ export interface Session {
 
 export interface Ctx {
   bookingsPaused?: boolean;
-  termsNoticeDate?: string;
   /** Set while an editor page renders: the draft state its forms are made from (see admin csrfField). */
   draftToken?: { draftId: string; rev: number };
   req: IncomingMessage;

@@ -15,13 +15,10 @@ import {
 } from '../domain/ops.ts';
 import { DIRECTION_INFO, directionOf } from '../domain/design.ts';
 import { tenantBaseUrl } from '../domain/tenants.ts';
-import { jobTermsNotices, noticeReport, noticeDate, noticeCopy } from '../domain/terms-notice.ts';
-import { platformPage, startAssisted, proposedTerms } from './signup.ts';
+import { platformPage, startAssisted } from './signup.ts';
 import { tr } from './admin/layout.ts';
 
-import { renderMarkdown } from '../lib/markdown.ts';
 import { sendVerificationWarning } from '../domain/signup.ts';
-import { TERMS_VERSION } from '../domain/legal.ts';
 
 const TZ = 'Europe/Lisbon';
 type OpsHandler = (ctx: Ctx, f: Founder) => Promise<Reply> | Reply;
@@ -180,49 +177,6 @@ export async function opsRetryVerification(ctx: Ctx, f: Founder): Promise<Reply>
   return redirect(result === 'accepted' ? '/ops?ok=reminded' : '/ops?warning=held');
 }
 
-export async function opsRetryTerms(ctx: Ctx, f: Founder): Promise<Reply> {
-  const body = await readBody(ctx);
-  if (body.confirm!=='yes') throw new HttpError(400,tr(ctx.locale,'Verifique o envio primeiro.','Check delivery first.'));
-  const sent = await jobTermsNotices({attempt:String(body.attempt ?? ''),founder:f.email});
-  if (!sent) throw new HttpError(409,tr(ctx.locale,'Envio não confirmado. Consulte o último estado antes de repetir.','Send unconfirmed. Check the latest status before retrying.'));
-  return redirect('/ops/termos/proposta-2026-12-17?ok=reminded');
-}
-
-// Internal comparison only. Retire this proposal when the underlying version changes.
-export async function opsTermsPreview(ctx: Ctx, f: Founder): Promise<Reply> {
-  const l = ctx.locale;
-  const title = tr(l, 'Proposta de alteração aos termos', 'Proposed terms update');
-  const proposed = proposedTerms();
-  const report = await noticeReport();
-  const date = noticeDate();
-  const pending = report.filter(t=>!t.internalTest && (!t.eligible || !t.posted || t.mail!=='delivered'));
-  return opsPage(ctx, f, { title, body: html`<article class="prose legal">
-    <h1>${title}</h1>
-    <p>${date ? noticeCopy(date,l==='en').subject : tr(l,'Pré-visualização interna de 17/12/2026. Apenas a secção 2.2 muda. Ainda não há data de entrada em vigor.',
-      'Internal preview dated 17 December 2026. Only section 2.2 changes. No effective date has been set.')}</p>
-    ${flash(ctx)}
-    <details class="panel">
-      <summary>${tr(l,'Avisos aos negócios','Business notices')} · ${report.length}</summary>
-      <p>${date && config.noticeDispatch ? tr(l,'Envio autorizado.','Dispatch enabled.') : tr(l,'Envio desativado.','Dispatch disabled.')}</p>
-      <p>${tr(l,'O painel regista a publicação. Confirme a entrega de cada email na Brevo antes de alterar os termos.',
-        'Dashboard status records publication. Verify each delivery in Brevo before changing the terms.')}</p>
-      <p>${tr(l,'Por resolver','Outstanding')} · ${pending.length}</p>
-      <ul>${report.map(t=>html`<li><a href="/ops/negocios/${t.id}">${t.name}</a> · ${t.internalTest ? tr(l,'Teste interno revisto · sem aviso','Reviewed internal test · no notice')
-        : !t.eligible ? tr(l,'Verificar conta','Check account')
-        : !date ? tr(l,'Aguarda data','Awaiting date')
-        : t.late ? tr(l,'Prazo insuficiente','Insufficient notice')
-        : t.posted ? tr(l,'Publicado no painel','Posted on dashboard') : tr(l,'Por publicar','Awaiting publication')}
-        ${t.mail==='delivered'?tr(l,' · Entrega confirmada',' · Delivery confirmed'):t.mail ? tr(l,t.mail==='accepted'?' · Email aceite pela Brevo':' · Verificar envio',t.mail==='accepted'?' · Email accepted by Brevo':' · Check delivery'):''}
-        ${t.retry ? html`<form method="post" action="/ops/termos/repetir" class="form">${csrf(f)}
-          <input type="hidden" name="attempt" value="${t.retry}">
-          <label class="check"><input type="checkbox" name="confirm" value="yes" required> ${tr(l,'Confirmei na Brevo que a entrega falhou e resolvi a causa.','I confirmed delivery failed in Brevo and resolved the cause.')}</label>
-          <button type="submit" class="btn btn-quiet">${tr(l,'Reenviar aviso','Retry notice')}</button>
-        </form>` : ''}</li>`)}</ul>
-    </details>
-    <p><a href="/termos">${tr(l,'Consultar os termos em vigor','Read the current terms')}</a> · ${TERMS_VERSION}</p>
-    ${renderMarkdown(proposed)}</article>` });
-}
-
 async function subscriptionPanel(ctx: Ctx, id?: string): Promise<SafeHtml | ''> {
   const cases = await subscriptionReviews(id);
   if (!cases.length) return '';
@@ -285,7 +239,6 @@ export async function opsHome(ctx: Ctx, f: Founder): Promise<Reply> {
           <button type="submit" class="btn btn-quiet">${tr(l,'Reenviar aviso','Retry reminder')}</button>
         </form>` : ''}</li>`)}</ul>
     </section>` : ''}
-    ${TERMS_VERSION==='termos-2026-12-13' ? html`<p><a href="/ops/termos/proposta-2026-12-17">${tr(l,'Pré-visualizar a proposta de alteração aos termos','Preview proposed terms')}</a></p>` : ''}
     ${exceptions.length || page>1 ? html`<section id="billing" class="panel ops-fiscal"><h2>${tr(l,'Faturação a verificar','Billing needs review')}</h2>
       ${exceptions.some(e=>['provider_access','manual_access'].includes(e.issue)) ? html`<p class="flash flash-error">${tr(l,'O InvoiceXpress recusou o acesso e a emissão está parada. Verifique a conta e a chave de API. A fila tenta de novo automaticamente a cada 15 minutos.','InvoiceXpress refused access and issuing is on hold. Check the account and the API key. The queue retries automatically every 15 minutes.')}</p>` : ''}
       <p>${tr(l,'Confira a referência na Stripe e no InvoiceXpress antes de emitir ou reenviar documentos.','Check Stripe and InvoiceXpress before issuing or resending documents.')}</p>

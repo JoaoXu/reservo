@@ -31,7 +31,7 @@ interface Outgoing {
 
 type Delivery = 'accepted' | 'failed' | 'skipped';
 
-async function deliver(m: Outgoing, reservation?: { id: string; deadline?: Date }): Promise<Delivery> {
+async function deliver(m: Outgoing, reservation?: { id: string; deadline: Date }): Promise<Delivery> {
   const offline = m.channel === 'email' ? config.notify.emailProvider === 'log'
     : m.channel === 'sms' ? config.notify.smsProvider === 'log' : config.notify.whatsappProvider === 'log' || !m.waTemplate;
   // Persist the attempt before dispatch. If the provider accepts and the
@@ -45,30 +45,14 @@ async function deliver(m: Outgoing, reservation?: { id: string; deadline?: Date 
     select ${m.tenant.id}, ${m.bookingId}, ${m.channel}, ${m.template}, ${maskRecipient(m.to)}, 'unconfirmed'
     ${current} returning id`;
   if (!attempt) return 'skipped';
-  let noticeAcknowledged = false;
   let status: Delivery = 'skipped', error: string | null = null;
   if (!offline && m.tenant.status !== 'demo' && m.tenant.status !== 'suspended') {
     try {
-      if (m.channel === 'email') {
-        const response = await sendEmail(m);
-        if (m.template.startsWith('terms_notice:') && response) {
-          noticeAcknowledged = true;
-          const receipt = await response.json() as { messageId?: unknown };
-          if (typeof receipt.messageId !== 'string' || !receipt.messageId || receipt.messageId.length>300)
-            throw new Error('Missing notice reference');
-          await sql`insert into audit_log(tenant_id,action,details)
-            values (${m.tenant.id},'terms.submitted',${sql.json({attempt:attempt.id,messageId:receipt.messageId})})`;
-        }
-      }
+      if (m.channel === 'email') await sendEmail(m);
       else if (m.channel === 'sms') await sendSms(m);
       else await sendWhatsapp(m);
       status = 'accepted';
     } catch (err) {
-      if (noticeAcknowledged) {
-        // Keep the reservation unconfirmed. No automatic replay after a 2xx.
-        log.warn('Notice accepted without a recorded reference', { attempt: attempt.id });
-        return 'failed';
-      }
       status = 'failed';
       error = String((err as Error).message).slice(0, 300);
       log.warn('notification failed', { tenant: m.tenant.slug, channel: m.channel, template: m.template, err });
@@ -76,11 +60,11 @@ async function deliver(m: Outgoing, reservation?: { id: string; deadline?: Date 
   } else if (!config.isProd && offline) {
     log.info('notification (not sent)', { channel: m.channel, to: maskRecipient(m.to), text: m.text });
   }
-  if (reservation?.deadline && status === 'accepted') {
+  if (reservation && status === 'accepted') {
     // Commit both markers together. An interrupted write leaves an uncertain attempt on hold.
     await sql.begin(async tx => {
       await tx`update tenants set verify_warned_at=now(),
-        verify_grace_until=greatest(verify_grace_until,${reservation.deadline!})
+        verify_grace_until=greatest(verify_grace_until,${reservation.deadline})
         where id=${m.tenant.id} and email_verified_at is null and verify_warned_at is null`;
       await tx`update notifications set status='accepted' where id=${attempt.id}`;
     });
@@ -102,10 +86,6 @@ function platformSender(id: string): Tenant {
  */
 export async function emailAccount(t: { id: string }, to: string, template: string, subject: string, text: string): Promise<Delivery> {
   return deliver({ tenant: platformSender(t.id), bookingId: null, template, channel: 'email', to, subject, text });
-}
-
-export function deliverTermsNotice(id: string, attempt: string, template: string, to: string, subject: string, text: string) {
-  return deliver({ tenant: platformSender(id), bookingId: null, channel: 'email', template, to, subject, text }, { id: attempt });
 }
 
 // Reserve under the tenant row lock, then release it before the network call.
@@ -183,13 +163,13 @@ function maskRecipient(to: string): string {
   return to.replace(/^(\+\d{3})\d+(\d{3})$/, '$1•••$2');
 }
 
-async function postJson(url: string, headers: Record<string, string>, body: unknown, retryTransient = true): Promise<Response> {
+async function postJson(url: string, headers: Record<string, string>, body: unknown, retryTransient = true): Promise<void> {
   // Retry explicit transient rejections only. A timeout may already have
   // reached the provider, so replaying it risks a duplicate notification.
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', ...headers },
       body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
-    if (res.ok) return res;
+    if (res.ok) return;
     await res.body?.cancel();
     const delay = res.headers.get('retry-after');
     const ms = delay === null ? 300 * 2 ** attempt : Number(delay) * 1000;
@@ -199,7 +179,7 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
   }
 }
 
-async function sendEmail(m: Outgoing): Promise<Response | undefined> {
+async function sendEmail(m: Outgoing): Promise<void> {
   if (config.notify.emailProvider === 'log') {
     // The text can hold sign-in links: production logs leave it out.
     log.info('email (not sent)', { to: maskRecipient(m.to), subject: m.subject, ...(config.isProd ? {} : { text: m.text }) });
@@ -219,14 +199,14 @@ async function sendEmail(m: Outgoing): Promise<Response | undefined> {
     <p style="border-top:1px solid #dedfd8;padding-top:20px">${body}</p>
     <a style="display:inline-block;background:#194e40;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px" href="${escapeHtml(action.url)}">${escapeHtml(action.label)}</a>
   </div>` : `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1e2b2a">${body}</div>`;
-  return postJson('https://api.brevo.com/v3/smtp/email', { 'api-key': config.notify.brevoApiKey }, {
+  await postJson('https://api.brevo.com/v3/smtp/email', { 'api-key': config.notify.brevoApiKey }, {
     sender: { name: m.tenant.name, email: config.notify.emailFrom },
     replyTo: m.tenant.content.email ? { email: m.tenant.content.email, name: m.tenant.name } : undefined,
     to: [{ email: m.to }],
     subject: m.subject,
     textContent: m.text,
     htmlContent: htmlBody,
-  }, m.template !== 'verify_reminder' && !m.template.startsWith('terms_notice:'));
+  }, m.template !== 'verify_reminder');
 }
 
 async function sendSms(m: Outgoing): Promise<void> {

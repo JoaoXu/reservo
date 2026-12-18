@@ -1,4 +1,3 @@
-import { noticeDate, noticeCopy, proposalBase, upcoming } from '../domain/terms-notice.ts';
 // The sign-up and the other platform pages (the platform's own domain, not a
 // business's): /criar, /entrar (sign-in links by email), /verificar/:token
 // (confirm the email), /termos and /dpa.
@@ -17,7 +16,7 @@ import { SIGNUP_COOKIE } from '../domain/signup.ts';
 import type { Locale } from '../lib/i18n.ts';
 import { html, raw, type SafeHtml } from '../lib/html.ts';
 import { renderMarkdown } from '../lib/markdown.ts';
-import { TERMS_DATE, platformHomeUrl } from '../domain/legal.ts';
+import { TERMS_DATE, PREVIOUS_TERMS_DATE, PREVIOUS_TERMS_VERSION, platformHomeUrl } from '../domain/legal.ts';
 import { readFileSync } from 'node:fs';
 import { FieldErrors, email as emailField, phone as phoneField, str } from '../lib/validate.ts';
 import { config } from '../config.ts';
@@ -1285,6 +1284,7 @@ export async function verifyEmail(ctx: Ctx): Promise<Reply> {
     <p><a class="btn" href="https://${tenant.slug}.${config.platformDomain}/admin">${tr(l, 'Ir para o painel', 'Go to the dashboard')}</a></p>` });
 }
 
+const PREVIOUS_TERMS = readFileSync(new URL('../legal/termos-2026-12-13.pt.md', import.meta.url), 'utf8');
 const TERMS_SOURCE = readFileSync(new URL('../legal/termos.pt.md', import.meta.url), 'utf8');
 const DPA_SOURCE = readFileSync(new URL('../legal/dpa.pt.md', import.meta.url), 'utf8');
 
@@ -1309,22 +1309,14 @@ export const dpaText = (): string => fillLegal(DPA_SOURCE);
 const legalDate = (l: string, iso: string): string =>
   new Intl.DateTimeFormat(l === 'en' ? 'en-GB' : 'pt-PT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
 
-export function proposedTerms(): string {
-  const current = termsText();
-  const clause = /^\*\*2\.2\*\* .+$/m;
-  if (TERMS_VERSION !== proposalBase || !clause.test(current)) throw new HttpError(404, 'Unavailable');
-  return current.replace(clause, '**2.2** Se criar o site por conta própria, confirme o email com o código de seis algarismos que enviamos por email ou use uma conta Google com email verificado. Se prepararmos o site consigo, confirme o email através da ligação de boas-vindas e ative o site no painel. Se o email continuar por confirmar, enviamos um aviso a partir do 10.º dia. A conta pode ser suspensa a partir do 14.º dia, mas só depois de decorridas 96 horas desde o envio do aviso e de terminado qualquer prazo adicional concedido.');
-}
-
-export function proposedTermsPage(ctx: Ctx): Reply {
-  const date = noticeDate();
-  if (!date || !upcoming(date)) throw new HttpError(404, 'Unavailable');
-  const copy = noticeCopy(date, ctx.locale==='en');
-  return platformPage(ctx, {title:copy.subject,noindex:true,body:html`<article class="prose legal">
-    <h1>${copy.subject}</h1><p>${copy.summary}</p>
-    <p><a href="${copy.current}">${tr(ctx.locale,'Termos em vigor','Current terms')}</a></p>
-    <p>${copy.cancel} <a href="mailto:${copy.contact}">${copy.contact}</a>.</p>
-    ${renderMarkdown(proposedTerms())}</article>`});
+export function previousTermsPage(ctx: Ctx): Reply {
+  const l = ctx.locale;
+  const date = legalDate(l, PREVIOUS_TERMS_DATE);
+  return platformPage(ctx, { title: tr(l, 'Termos anteriores', 'Previous terms'), noindex:true, body: html`<article class="prose legal">
+    <h1>Termos de serviço</h1>
+    <p class="muted">${tr(l, `Versão ${PREVIOUS_TERMS_VERSION}, de ${date}.`, `Version ${PREVIOUS_TERMS_VERSION}, ${date}. These terms are in Portuguese.`)}</p>
+    <p><a href="/termos">${tr(l,'Ver termos para novos registos','View terms for new registrations')}</a></p>
+    ${renderMarkdown(fillLegal(PREVIOUS_TERMS))}</article>` });
 }
 
 export function termsPage(ctx: Ctx): Reply {
@@ -1333,6 +1325,7 @@ export function termsPage(ctx: Ctx): Reply {
   return platformPage(ctx, { title: tr(l, 'Termos de serviço', 'Terms of service'), body: html`<article class="prose legal">
     <h1>Termos de serviço</h1>
     <p class="muted">${tr(l, `Versão ${TERMS_VERSION}, de ${date}.`, `Version ${TERMS_VERSION}, ${date}. These terms are in Portuguese.`)}</p>
+    <p>${tr(l,'Aplicável a novos registos.','Applies to new registrations.')} <a href="/termos/2026-12-13">${tr(l,'Versão anterior','Previous version')}</a></p>
     ${renderMarkdown(termsText())}</article>` });
 }
 
