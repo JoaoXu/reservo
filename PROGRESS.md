@@ -4,6 +4,10 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-18 · DOMAIN-01 · Astra · owner preview after 0de4f93
+
+Shared the sandbox probe with an opt-in demo owner settings tab for .pt and .com. [Local instructions](docs/specs/domains.md#owner-search-preview). No production route activation, orders, DNS changes or charges. Login token only in memory. Next run the preview with owner-entered sandbox credentials, compare availability to the CLI and check provider-managed verification before enabling any paid workflow.
+
 ## 2026-12-18 · DOMAIN-01 · Astra · sandbox price evidence after 975ae35
 
 Owner's authenticated run returned free availability and both standard API prices for both extensions. [Evidence and constraints](docs/specs/domains.md#sandbox-findings). Check flag was neither boolean true nor false. Exact representation unknown. Updated probe and tested synthetic variants against reported prices. Seven mocked tests and typecheck passed after correcting a test type error. Pending authenticated retest. No deployment.

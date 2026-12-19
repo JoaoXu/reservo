@@ -10,16 +10,19 @@ import { createAccount, onboardingLink, requestMbWay, retrieveAccount, stripeCon
 import { log } from '../../lib/log.ts';
 import { adminPage, csrfField, fieldError, flashFrom, tr } from './layout.ts';
 
+import { domainSearch, canSearch } from './domain-search.ts';
+
 const SECTIONS = ['booking', 'payments', 'alerts'] as const;
 type Section = (typeof SECTIONS)[number];
 
-function sectionNav(ctx: Ctx, current: Section): SafeHtml {
+function sectionNav(ctx: Ctx, current: Section | 'domains'): SafeHtml {
   const l = ctx.locale;
   const names: Record<Section, [string, string]> = {
     booking: ['Negócio e marcações', 'Business and bookings'],
     payments: ['Pagamentos', 'Payments'], alerts: ['Avisos', 'Alerts'],
   };
-  return html`<nav class="tabs" aria-label="${tr(l, 'Secções', 'Sections')}">${SECTIONS.map((s) => html`<a href="/admin/settings?s=${s}" ${s === current ? html`aria-current="page"` : ''}>${tr(l, names[s][0], names[s][1])}</a>`)}</nav>`;
+  return html`<nav class="tabs" aria-label="${tr(l, 'Secções', 'Sections')}">${SECTIONS.map((s) => html`<a href="/admin/settings?s=${s}" ${s === current ? html`aria-current="page"` : ''}>${tr(l, names[s][0], names[s][1])}</a>`)}
+    ${canSearch(ctx) ? html`<a href="/admin/settings?s=domains" ${current === 'domains' ? html`aria-current="page"` : ''}>${tr(l,'Domínios','Domains')}</a>` : ''}</nav>`;
 }
 
 const BUSINESS_NAMES: Record<BusinessType, [string, string]> = {
@@ -32,6 +35,7 @@ export async function settingsPage(ctx: Ctx, errors: Record<string, string> = {}
   const l = ctx.locale;
   // Texts and look moved to the Website page; keep old links working.
   const asked = ctx.query.get('s');
+  if (asked === 'domains') return domainSearch(ctx, sectionNav(ctx,'domains'));
   if (asked === 'studio' || asked === 'look') return redirect(`/admin/site?s=${asked === 'studio' ? 'texts' : 'look'}`);
   const section = (SECTIONS as readonly string[]).includes(asked ?? '') ? (asked as Section) : 'booking';
   let form: SafeHtml;
@@ -82,7 +86,8 @@ export async function settingsPage(ctx: Ctx, errors: Record<string, string> = {}
 
 export async function settingsSave(ctx: Ctx): Promise<Reply> {
   const t = ctx.tenant!;
-  const section = ctx.query.get('s') as Section;
+  const section = ctx.query.get('s') as Section | 'domains';
+  if (section === 'domains') return domainSearch(ctx, sectionNav(ctx,'domains'));
   if (!(SECTIONS as readonly string[]).includes(section)) throw new HttpError(400, 'Unknown section');
   const body = await readBody(ctx);
   const errs = new FieldErrors();

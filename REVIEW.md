@@ -4,6 +4,10 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## 2026-12-18 · DOMAIN-01 · Astra self-check after 0de4f93
+
+Typecheck and 185/185 tests passed on disposable Postgres, including CSRF, access, limits and provider error handling. Inspected Chromium results at 375 and 1440 in PT and EN with a fake lookup and local seeded demo. Invalid input, retry after failure, long name and success passed. Launcher hidden-input test reached healthz using mock authentication. Claude CLI unavailable. No independent signoff, authenticated dashboard lookup, purchase or deployment.
+
 ## LEGAL-01/R12–R13 · 18 December 2026 · 5b5a2fc
 
 Claude Code Fable Medium static review found no blocker. Confirmed before and after deployment that production had only five December 13 and six legacy draft records, no earlier dated versions and no notices. Prior source archive matches e5c3496 byte for byte. Only §2.2 differs. Astra corrected the test timestamp comparison to use the immediately prior acceptance. Focused tests including the barber setup fixture and full isolated suite 177/177 passed, as did typecheck.

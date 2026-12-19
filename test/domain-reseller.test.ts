@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {inspectDomains, sandboxLogin} from '../scripts/check-openprovider.ts';
+import {inspectDomains} from '../src/domain/openprovider.ts';
+import {sandboxLogin} from '../scripts/check-openprovider.ts';
 
 test('sandbox lookup pairs exact domains and separate reseller prices without exposing provider data',async()=>{
   const seen:string[]=[];
@@ -32,7 +33,7 @@ test('missing, duplicate, reserved, premium and failed lookups never imply avail
     assert.ok(results.every(x=>['unknown','review'].includes(x.status)));
   }
   await assert.rejects(inspectDomains('estudio','fixture',async()=>Response.json({code:1,data:{results:[free]}})));
-  for(const name of ['bad.pt','-label','xn--abc','a/b','a'.repeat(64)]){
+  for(const name of ['bad.pt','Kelvin','-label','xn--abc','a/b','a'.repeat(64)]){
     await assert.rejects(inspectDomains(name,'fixture',async()=>{throw Error('network called')}),/Invalid label/);
   }
 });

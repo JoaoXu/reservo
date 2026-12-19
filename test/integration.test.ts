@@ -774,6 +774,7 @@ test('only the owner can change the website', async () => {
   assert.doesNotMatch((await call('GET', '/admin/bookings?v=all&client=' + tenantId, { cookie })).text, /href="\/admin\/customers/);
   assert.doesNotMatch(agenda.text, /href="\/admin\/customers"/);
   assert.equal((await call('GET', '/admin/customers', { cookie })).status, 403);
+  assert.equal((await call("GET", "/admin/settings?s=domains", { cookie })).status, 403);
   const token = /name="_csrf" value="([^"]+)"/.exec(agenda.text)![1];
   assert.equal((await call('POST', '/admin/site/publish', { cookie, form: { _csrf: token } })).status, 403);
 });
@@ -5862,4 +5863,42 @@ test('password portfolio boundaries and throttled businesses respect tenant scop
   const capped=await login();
   assert.equal(capped.status,401);
   assert.doesNotMatch(capped.text,/acct-test-/);
+});
+
+test('domain preview is off by default, owner-only, CSRF protected and rate limited',async()=>{
+  const {setSandboxLookup,canSearch}=await import('../src/web/admin/domain-search.ts');
+  const path='/admin/settings?s=domains';
+  const cookie=await login('localhost','demo@reservo.pt','mare-demo-2026');
+  const token=await csrf('localhost',cookie);
+  const post=(name:string,_csrf=token)=>call('POST',path,{cookie,form:{name,_csrf}});
+  assert.equal((await call('GET',path,{cookie})).status,404);
+  assert.equal((await post('estudio')).status,404);
+  const seen:string[]=[];
+  setSandboxLookup(async label=>{
+    seen.push(label);
+    if(label==='retry') throw Error('private');
+    return [{domain:label+'.pt',status:'sandbox-free',registration:{amount:11.98,currency:'EUR'},renewal:{amount:40.98,currency:'EUR'}},
+      {domain:label+'.com',status:'taken'}];
+  });
+  try {
+    assert.equal(canSearch({tenant:{status:'demo'},session:{role:'owner',impersonatedBy:'ops'}} as import('../src/http/core.ts').Ctx),false);
+    assert.equal((await call('GET',path)).status,303);
+    assert.equal((await post('estudio','bad')).status,403);
+    const invalid=await post('<script>alert(1)</script>');
+    assert.equal(invalid.status,422);
+    assert.doesNotMatch(invalid.text,/<script>alert/);
+    assert.deepEqual(seen,[]);
+    const failed=await post('retry');
+    assert.equal(failed.status,503);
+    assert.doesNotMatch(failed.text,/private/);
+    const page=await post(' Estudio.PT ');
+    assert.equal(page.status,200);
+    assert.match(page.text,/estudio\.pt/);
+    assert.match(page.text,/estudio\.com/);
+    assert.doesNotMatch(page.text,/40\.98/);
+    assert.deepEqual(seen,['retry','estudio']);
+    for(let i=0;i<8;i++) assert.equal((await post('test')).status,200);
+    assert.equal((await post('test')).status,429);
+    assert.equal(seen.length,10);
+  } finally { setSandboxLookup(undefined); }
 });
