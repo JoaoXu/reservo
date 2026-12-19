@@ -1,3 +1,9 @@
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { rehearse } from '../scripts/register-openprovider.ts';
+import type { TestContext } from 'node:test';
+
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {inspectDomains} from '../src/domain/openprovider.ts';
@@ -123,5 +129,115 @@ test('premium or contradictory evidence never clears an ordinary sandbox lookup'
         ...(u.searchParams.get('operation')==='renew'?override:{})}});
     });
     assert.equal(result.status,'review');
+  }
+});
+
+async function simulator(t:TestContext) {
+  const dir=await mkdtemp(join(tmpdir(),'marcame-domain-'));
+  t.after(()=>rm(dir,{recursive:true}));
+  const state={contacts:0,orders:0,checks:0,priceChange:false,timeout:false,contactTimeout:false,
+    requireField:false,listed:true,receipt:42,holder:'EX123456-GB',status:'ACT',renew:'off',premium:false};
+  const calls:{url:URL;body:Record<string,unknown>;init:RequestInit}[]=[];
+  let name='';
+  const send:typeof fetch=async (url,init={})=>{
+    const u=new URL(String(url));
+    const body=JSON.parse(String(init.body??'{}'));
+    calls.push({url:u,body,init});
+    const ok=(data:unknown)=>Response.json({code:0,data});
+    switch(u.pathname) {
+      case '/v1/domains/additional-data/customers':
+        return ok(u.searchParams.get('domain.extension')==='pt'||state.requireField ? [{name:'tax_id',required:true}]:[]);
+      case '/v1/domains/additional-data': return ok([]);
+      case '/v1/domains/check':
+        name=body.domains[0].name;
+        state.checks++;
+        return ok({results:[{domain:name+'.com',status:'free',is_premium:false}]});
+      case '/v1/domains/prices':
+        return ok({is_premium:false,price:{reseller:{currency:'EUR',price:state.priceChange && state.checks>1?14:12}}});
+      case '/v1/customers':
+        state.contacts++;
+        if(state.contactTimeout) throw Error('private');
+        return ok({handle:'EX123456-GB'});
+      case '/v1/domains':
+        if(init.method==='POST'){
+          state.orders++;
+          if(state.timeout) throw Error('private');
+          return ok({id:state.receipt,status:'ACT',auth_code:'private'});
+        }
+        return ok(state.listed ? {total:1,results:[{id:42}]}:{total:0,results:[]});
+      case '/v1/domains/42':
+        return ok({id:42,domain:{name,extension:'com'},owner_handle:state.holder,status:state.status,
+          is_deleted:false,is_premium:state.premium,autorenew:state.renew,auth_code:'private'});
+      default: throw Error('Unexpected request');
+    }
+  };
+  return {state,dir,calls,run:()=>rehearse('secret-fixture',dir,send)};
+}
+
+test('sandbox order verifies the actual record, resumes pending orders and never persists credentials',async t=>{
+  const {state,dir,calls,run}=await simulator(t);
+  state.status='REQ';
+  const first=await run();
+  assert.equal(first.status,'pending');
+  assert.deepEqual(first.pt,{holder:['tax_id'],registration:[]});
+  state.status='ACT';
+  assert.equal((await run()).status,'active');
+  assert.equal(state.orders,1);
+  assert.equal(state.contacts,1);
+  for(const {url,init} of calls){
+    assert.equal(url.origin,'https://api.sandbox.openprovider.nl');
+    assert.equal(init.redirect,'error');
+    assert.ok(init.signal);
+    assert.equal(new Headers(init.headers).get('authorization'),'Bearer secret-fixture');
+  }
+  const order=calls.find(c=>c.url.pathname==='/v1/domains' && c.init.method==='POST')!.body;
+  assert.equal(order.autorenew,'off');
+  assert.equal(order.accept_premium_fee,0);
+  assert.equal(order.accept_eap_fee,0);
+  assert.deepEqual(order.domain,{name:first.domain.split('.')[0],extension:'com'});
+  for(const file of await readdir(dir)) assert.doesNotMatch(await readFile(join(dir,file),'utf8'),/private|secret-fixture|@/);
+});
+
+test('missing replies never authorize a second sandbox write',async t=>{
+  const {state,run}=await simulator(t);
+  state.timeout=true;
+  const result=await run();
+  assert.equal(result.status,'review');
+  assert.doesNotMatch(JSON.stringify(result),/private/);
+  state.listed=false;
+  assert.equal((await run()).status,'unresolved');
+  state.listed=true;
+  assert.equal((await run()).status,'active');
+  assert.equal(state.orders,1);
+  const other=await simulator(t);
+  other.state.contactTimeout=true;
+  await other.run();await other.run();
+  assert.equal(other.state.contacts,1);
+  assert.equal(other.state.orders,0);
+});
+
+test('parallel sandbox submissions, changed costs and unhandled requirements fail safely',async t=>{
+  const {state,run}=await simulator(t);
+  await Promise.allSettled(Array.from({length:6},run));
+  assert.equal((await run()).status,'active');
+  assert.equal(state.contacts,1);
+  assert.equal(state.orders,1);
+  const changed=await simulator(t);
+  changed.state.priceChange=true;
+  assert.equal((await changed.run()).status,'quote-changed');
+  assert.equal(changed.state.orders,0);
+  const blocked=await simulator(t);
+  blocked.state.requireField=true;
+  assert.equal((await blocked.run()).status,'requirements-review');
+  assert.equal(blocked.state.contacts,0);
+});
+
+test('sandbox success cannot override mismatched identity, premium, renewal or unexpected status',async t=>{
+  for(const mismatch of [{receipt:43},{holder:'OTHER'},{premium:true},{renew:'on'},{status:'DEL'}]){
+    const {state,run}=await simulator(t);
+    Object.assign(state,mismatch);
+    assert.equal((await run()).status,'review');
+    assert.equal((await run()).status,'review');
+    assert.equal(state.orders,1);
   }
 });

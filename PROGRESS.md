@@ -4,6 +4,10 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-19 · DOMAIN-01 · Astra · isolated registration after 6dc4b3c
+
+Added [single sandbox registration rehearsal](docs/specs/domains.md#single-sandbox-registration-rehearsal). Owner needs to enter sandbox credentials locally. Prior preview only allows searches. No actual create call made. Keep checkout disabled pending holder verification and payment timing.
+
 ## 2026-12-19 · DOMAIN-01 · Astra · a53be83 authenticated sandbox
 
 Owner started the local preview. Verified the revised parser through the dashboard using Openprovider sandbox responses. Next validate hosted .pt verification triggers, status reporting and actual costs before payment automation. No production changes.

@@ -20,7 +20,7 @@ Founder deleted both internal drafts. Owner must review, issue, send and report 
 
 ## Next work
 
-**DOMAIN-01 · Astra · authenticated sandbox search verified** — [Sandbox preview and next steps](docs/specs/domains.md#owner-search-preview). Next verify hosted .pt identity workflow, production prices and payment timing before checkout. Independent review pending. No deployment.
+**DOMAIN-01 · Astra · registration rehearsal locally tested** — Owner runs [sandbox rehearsal](docs/specs/domains.md#single-sandbox-registration-rehearsal) and shares redacted JSON. Next inspect response, verify .pt identity workflow, production costs and payment timing. Independent review pending. No deployment.
 
 **BILL-03 · Astra · Hosted sandbox recovery verified** — Expired trial, cancellation and replacement checked on 80ac525. See [results](PROGRESS.md). Live subscriber evidence still pending under BILL-01 and FISC-01.
 
