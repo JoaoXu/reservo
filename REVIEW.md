@@ -4,6 +4,10 @@ Astra records findings and release evidence here, newest first. Attribute indepe
 
 **Entry format** — Date · ID · reviewer · revision/environment. For a finding include severity, reproduction, expected vs actual, owner and retest result. For release include the deployed revision, scope, rollback target, health, journeys and omissions. Identify self-checks, mocks and blocked checks. Return unresolved work to TASKS.md.
 
+## 2026-12-19 · DOMAIN-01 · Astra self-check · a53be83
+
+Chromium on localhost:3281 using the owner's authenticated sandbox and local demo owner. PT desktop 1440px showed the previous CLI label available for both suffixes. A malformed double suffix returned 422. Mobile 375px showed both Google domains taken and a fresh mixed-case .PT label available under both extensions. Three successful searches took 1.1–2.6 seconds with no horizontal overflow. EN and provider failures covered only by previous local simulations. No orders, identity checks, DNS, production prices or payments exercised.
+
 ## 2026-12-18 · DOMAIN-01 · Astra self-check after 0de4f93
 
 Typecheck and 185/185 tests passed on disposable Postgres, including CSRF, access, limits and provider error handling. Inspected Chromium results at 375 and 1440 in PT and EN with a fake lookup and local seeded demo. Invalid input, retry after failure, long name and success passed. Launcher hidden-input test reached healthz using mock authentication. Claude CLI unavailable. No independent signoff, authenticated dashboard lookup, purchase or deployment.

@@ -4,6 +4,10 @@ Implementation evidence, newest first. The implementer (normally Astra) prepends
 
 **Entry format** — Date · task ID · implementer · revision or checkout. State what changed, checks and environment, limits, blockers and next action for the reviewer. On interruption include unfinished files and the safe point to resume. Never paste credentials, private links or customer data.
 
+## 2026-12-19 · DOMAIN-01 · Astra · a53be83 authenticated sandbox
+
+Owner started the local preview. Verified the revised parser through the dashboard using Openprovider sandbox responses. Next validate hosted .pt verification triggers, status reporting and actual costs before payment automation. No production changes.
+
 ## 2026-12-18 · DOMAIN-01 · Astra · owner preview after 0de4f93
 
 Shared the sandbox probe with an opt-in demo owner settings tab for .pt and .com. [Local instructions](docs/specs/domains.md#owner-search-preview). No production route activation, orders, DNS changes or charges. Login token only in memory. Next run the preview with owner-entered sandbox credentials, compare availability to the CLI and check provider-managed verification before enabling any paid workflow.
